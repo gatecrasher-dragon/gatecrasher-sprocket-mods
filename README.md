@@ -16,3 +16,7 @@ Download the zip from Releases and extract it into the Sprocket game folder, so 
 Needs the .NET SDK and a Sprocket install with BepInEx (the projects reference the game's interop assemblies).
 
     dotnet build -c Release
+
+## Licence
+
+The source code, models and textures are under the MIT licence (see `LICENSE`). The audio files in `AmmoOverhaul/Resources` are not covered by it and may not be reused under it.
