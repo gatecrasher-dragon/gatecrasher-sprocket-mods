@@ -57,7 +57,7 @@ namespace AmmoOverhaul
                 ShellSlotBlueprint slot = null;
                 if (rack == null || !__instance.blueprintSource.TryGetBlueprint(rack.ShellSlotBlueprintID, out slot) || slot == null) return;
                 int ammoKind = kind != RackKind.Charge ? AmmoCapacity.AmmoTypeOf(rack, slot) : AmmoKinds.AP;
-                if (kind == RackKind.Vanilla && ammoKind == AmmoKinds.AP && !NeckedCase.IsNecked(slot)) return; // vanilla rack, vanilla round: vanilla mass
+                if (kind == RackKind.Vanilla && ammoKind == AmmoKinds.AP && NeckedCase.IsStandard(slot)) return; // vanilla rack, vanilla round: vanilla mass
                 if (__instance.Mass != null)
                     __instance.Mass.Value = Math.Max(0, capacity) * RackMassPatch.PerPiece(kind, slot, ammoKind);
             }

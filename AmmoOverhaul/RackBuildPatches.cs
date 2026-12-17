@@ -129,7 +129,7 @@ namespace AmmoOverhaul
                 }
                 // Ordinary racks of a shell size that has a Magazine carry spare magazines.
                 if (kind == RackKind.Vanilla && MagazineSpares.Apply(__instance, slot, PerPiece(RackKind.Vanilla, slot, ammoKind))) return;
-                if (kind == RackKind.Vanilla && !aphe && !NeckedCase.IsNecked(slot)) return; // vanilla mass untouched
+                if (kind == RackKind.Vanilla && !aphe && NeckedCase.IsStandard(slot)) return; // vanilla mass untouched
                 float each = PerPiece(kind, slot, ammoKind);
                 int capacity = Math.Max(0, __instance.capacity);
                 __instance.SetMass(capacity * each, MassType.Ammunition);

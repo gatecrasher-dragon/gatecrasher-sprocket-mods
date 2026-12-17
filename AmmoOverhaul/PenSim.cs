@@ -347,12 +347,30 @@ namespace AmmoOverhaul
             catch { return 0f; }
         }
 
-        /// <summary>AP shell mass at this calibre: the own gun's, scaled by calibre cubed; else a 3.2-calibre steel slug.</summary>
+        /// <summary>
+        /// AP shot mass at this calibre. The own gun's calibre: its shell size's figure (what the ammunition data
+        /// shows). Any other calibre: the game's own formula for a shell of that calibre, so it does not depend on
+        /// the gun fitted. Every other round type is this mass times its own factor, unchanged.
+        /// </summary>
         private static float ApMass(float d)
         {
-            if (ownApMassKg > 0f && ownCalibreMm > 0f)
-                return ownApMassKg * MathF.Pow(d * 1000f / ownCalibreMm, 3f);
+            float mm = d * 1000f;
+            if (ownApMassKg > 0f && ownCalibreMm > 0f && Math.Abs(mm - ownCalibreMm) < 0.5f) return ownApMassKg;
+            float game = GameApMass(mm);
+            if (game > 0f) return game;
+            if (ownApMassKg > 0f && ownCalibreMm > 0f) return ownApMassKg * MathF.Pow(mm / ownCalibreMm, 3f);
             return 7850f * MathF.PI * 0.25f * d * d * 3.2f * d;
+        }
+
+        /// <summary>The game's AP shot mass (kg) for a calibre in mm; 0 if it cannot be read.</summary>
+        private static float GameApMass(float mm)
+        {
+            try
+            {
+                float m = Sprocket.ProjectilePhysicsSystems.ShellProperties.GetProjectileMass((ushort)Math.Clamp((int)Math.Round(mm), 1, ushort.MaxValue));
+                return float.IsFinite(m) && m > 0f ? m : 0f;
+            }
+            catch { return 0f; }
         }
 
         /// <summary>Speed after flying this far: the game's drag (own round, scaled by calibre squared) over the scaled mass.</summary>
@@ -453,9 +471,16 @@ namespace AmmoOverhaul
                         catch { ownChargeKg = 0f; }
                         var ap = AmmoKinds.Entry(slot, AmmoKinds.AP);
                         ownDef = GunSight.Definition(ap);
-                        try { if (ownDef != null) ownApMassKg = ownDef.Mass; } catch { }
+                        // The AP shot's mass as the ammunition data shows it: the shell size's own figure. The
+                        // registered AP round carries its set Length (%) already, and the last gun's figure must
+                        // not linger, so those are only fallbacks.
+                        float slotMass = 0f, defMass = 0f;
+                        try { slotMass = slot.ProjectileMass; } catch { }
+                        try { if (ownDef != null) defMass = ownDef.Mass / Math.Max(0.01f, ShellLength.Factor(slot, AmmoKinds.AP)); } catch { }
+                        ownApMassKg = slotMass > 0f ? slotMass : defMass;
                         if (ownApMassKg <= 0f)
                             try { ownApMassKg = CannonUi.ApMass(); } catch { }
+                        Plugin.Verb($"Penetration simulator: AP mass {ownApMassKg:0.###} kg (shell size {slotMass:0.###} kg, registered round at usual length {defMass:0.###} kg, game formula for {slot.Diameter} mm {GameApMass(slot.Diameter):0.###} kg).");
                         if (ap != null)
                             foreach (var fd in ap.functionDefinitions)
                             {

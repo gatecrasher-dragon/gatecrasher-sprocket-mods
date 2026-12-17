@@ -267,7 +267,9 @@ namespace AmmoOverhaul
         {
             public ShellSlotBlueprint KeepAlive;
             public RodSettings Apds, Apfsds;
-            public bool Necked, Bag;
+            public bool Bag;
+            /// <summary>Propellant as a ratio of the straight case's (see NeckedCase.Charge): 0 = unset (1), infinity = the most the necked case holds.</summary>
+            public float Propellant;
             /// <summary>Autocannon magazine style (Magazines.Style): 0 box, 1 shell tray, 2 drum.</summary>
             public int Magazine;
             /// <summary>Projectile length per round type as a ratio of the usual, where set (see ShellLength).</summary>
@@ -346,17 +348,20 @@ namespace AmmoOverhaul
             e.Magazine = Math.Clamp(style, 0, 2);
         }
 
-        /// <summary>The shell slot uses a necked (bottlenecked) case: see NeckedCase.</summary>
-        internal static bool Necked(ShellSlotBlueprint slot)
+        /// <summary>The shell slot uses a necked (bottlenecked) case: its propellant is set above the straight case's.</summary>
+        internal static bool Necked(ShellSlotBlueprint slot) => NeckedCase.IsNecked(slot);
+
+        /// <summary>Propellant ratio as stored (0 = unset, infinity = the necked case's most); read it through NeckedCase.Charge.</summary>
+        internal static float Propellant(ShellSlotBlueprint slot)
         {
-            try { return slot != null && entries.TryGetValue(slot.Pointer, out var e) && e.Necked; } catch { return false; }
+            try { return slot != null && entries.TryGetValue(slot.Pointer, out var e) ? e.Propellant : 0f; } catch { return 0f; }
         }
 
-        internal static void SetNecked(ShellSlotBlueprint slot, bool necked)
+        internal static void SetPropellant(ShellSlotBlueprint slot, float ratio)
         {
             if (slot == null) return;
             if (!entries.TryGetValue(slot.Pointer, out var e)) entries[slot.Pointer] = e = new Entry { KeepAlive = slot };
-            e.Necked = necked;
+            e.Propellant = Math.Abs(ratio - 1f) < 1e-4f ? 0f : ratio;
         }
 
         private static readonly Dictionary<IntPtr, Entry> entries = new();
@@ -385,9 +390,13 @@ namespace AmmoOverhaul
 
         internal static string Serialize(ShellSlotBlueprint slot)
         {
-            if (slot == null || !entries.TryGetValue(slot.Pointer, out var e) || (e.Apds == null && e.Apfsds == null && !e.Necked && !e.Bag && e.Magazine == 0 && (e.Lengths == null || e.Lengths.Count == 0) && e.ApcrCoreDia <= 0f && e.ApcrCoreLen <= 0f && (e.Jets == null || e.Jets.Count == 0))) return null;
+            if (slot == null || !entries.TryGetValue(slot.Pointer, out var e) || (e.Apds == null && e.Apfsds == null && e.Propellant == 0f && !e.Bag && e.Magazine == 0 && (e.Lengths == null || e.Lengths.Count == 0) && e.ApcrCoreDia <= 0f && e.ApcrCoreLen <= 0f && (e.Jets == null || e.Jets.Count == 0))) return null;
             var root = new JsonObject { ["v"] = 1 };
-            if (e.Necked) root["necked"] = true;
+            if (e.Propellant != 0f)
+            {
+                float charge = NeckedCase.Charge(slot);
+                if (Math.Abs(charge - 1f) > 1e-4f) root["propellant"] = Math.Round(charge, 3);
+            }
             if (e.Bag) root["bag"] = true;
             if (e.Magazine != 0) root["magazine"] = e.Magazine;
             if (e.Apds != null) root["apds"] = e.Apds.ToJson();
@@ -418,7 +427,9 @@ namespace AmmoOverhaul
             var e = new Entry { KeepAlive = slot };
             if (root?["apds"] is JsonObject a) e.Apds = RodSettings.FromJson(a, AmmoKinds.APDS);
             if (root?["apfsds"] is JsonObject f) e.Apfsds = RodSettings.FromJson(f, AmmoKinds.APFSDS);
-            try { if (root?["necked"] is JsonValue n) e.Necked = n.GetValue<bool>(); } catch { }
+            // Older saves: "necked": true was the necked case filled to the top.
+            try { if (root?["necked"] is JsonValue n && n.GetValue<bool>()) e.Propellant = float.PositiveInfinity; } catch { }
+            try { if (root?["propellant"] is JsonValue pr) e.Propellant = (float)pr.GetValue<double>(); } catch { }
             try { if (root?["bag"] is JsonValue g) e.Bag = g.GetValue<bool>(); } catch { }
             try { if (root?["magazine"] is JsonValue mg) e.Magazine = Math.Clamp((int)Math.Round(mg.GetValue<double>()), 0, 2); } catch { }
             if (root?["apcrCore"] is JsonObject core)

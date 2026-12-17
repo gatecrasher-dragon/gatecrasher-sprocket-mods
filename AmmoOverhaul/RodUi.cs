@@ -189,7 +189,7 @@ namespace AmmoOverhaul
             Plugin.Verb($"{AmmoKinds.Label(kind)} of the {slot.Diameter} mm shell: jet {HeatSlot.Cal(slot, kind):0.00} calibres.");
         }
 
-        private static BoolProperty neckedProp, bagProp;
+        private static BoolProperty bagProp;
 
         private static void SetBag(bool on)
         {
@@ -200,36 +200,60 @@ namespace AmmoOverhaul
             try { (CannonUi.Current ?? CannonUi.LastDrawn)?.Component?.Blueprint?.MarkModified(); } catch { }
             RebuildRacks("Bag charge change");
         }
-        private static StringProperty caseBody, casePropellant, caseVelocity;
+        private static StringProperty caseBody, caseVelocity;
 
-        private static void SetNecked(bool on)
+        private static FloatProperty chargeProp;
+        private static int chargePropMax = -1;
+
+        private static void SetCharge(float percent)
         {
             var slot = Slot();
-            if (slot == null || RodData.Necked(slot) == on) return;
-            RodData.SetNecked(slot, on);
+            if (slot == null) return;
+            float max = NeckedCase.MaxCharge(slot);
+            float ratio = (float)Math.Round(percent) / 100f;
+            // The top of the slider is the necked case filled right up, whatever fraction of a percent that is.
+            ratio = percent >= max * 100f - 0.5f ? max : Math.Clamp(ratio, NeckedCase.MinCharge, max);
+            if (Math.Abs(ratio - NeckedCase.Charge(slot)) < 1e-4f) return;
+            bool was = NeckedCase.IsNecked(slot);
+            RodData.SetPropellant(slot, ratio);
             try { slot.MarkModified(); } catch { }
             try { (CannonUi.Current ?? CannonUi.LastDrawn)?.Component?.Blueprint?.MarkModified(); } catch { }
-            try { (CannonUi.Current ?? CannonUi.LastDrawn)?.RequestRedraw(); } catch { }
-            RebuildRacks("Necked case change");
-            Plugin.Verb($"{slot.Diameter} x {slot.PropellantLength} mm shell: {(on ? $"necked case, {NeckedCase.RackWidthMm(slot)} mm body, propellant x{NeckedCase.VolumeRatio(slot):0.###}, velocity x{CannonUi.NeckedVelocity():0.###}" : "straight case")}.");
+            try
+            {
+                if (caseBody != null) caseBody.Value = $"{NeckedCase.RackWidthMm(slot)} mm";
+                if (caseVelocity != null) caseVelocity.Value = $"x{CannonUi.NeckedVelocity():0.000}";
+            }
+            catch { }
+            Redraw("Propellant change");
+            if (was != NeckedCase.IsNecked(slot) || Plugin.Verbose.Value)
+                Plugin.Verb($"{slot.Diameter} x {slot.PropellantLength} mm shell: propellant {ratio * 100f:0}% ({(NeckedCase.IsNecked(slot) ? $"necked case, {NeckedCase.RackWidthMm(slot)} mm body" : "straight case")}), velocity x{CannonUi.NeckedVelocity():0.###}.");
         }
 
-        /// <summary>Necked case toggle and its figures, for every round type.</summary>
+        /// <summary>Propellant slider (80% to what a necked case holds; over 100% the case is necked) and its figures, for every round type.</summary>
         private static void DrawCase(DynamicGUILayout gui, ShellSlotBlueprint slot)
         {
-            // Bound to a property (read when the row is built), like the sliders: a plain toggle field
-            // re-fired its callback with the old state on every rebuild, flipping the setting in a loop.
-            neckedProp ??= new BoolProperty("Necked case",
-                DelegateSupport.ConvertDelegate<Il2CppSystem.Func<bool>>(new Func<bool>(() => RodData.Necked(Slot()))),
-                DelegateSupport.ConvertDelegate<Il2CppSystem.Action<bool>>(new Action<bool>(SetNecked)), "");
+            float max = NeckedCase.MaxCharge(slot) * 100f;
+            int key = (int)Math.Round(max * 10f);
+            if (chargeProp == null || chargePropMax != key)
+            {
+                chargePropMax = key;
+                chargeProp = new FloatProperty("Propellant (%)",
+                    DelegateSupport.ConvertDelegate<Il2CppSystem.Func<float>>(new Func<float>(() => NeckedCase.Charge(Slot()) * 100f)),
+                    DelegateSupport.ConvertDelegate<Il2CppSystem.Action<float>>(new Action<float>(SetCharge)),
+                    NeckedCase.MinCharge * 100f, max, 1f, "0", null, "");
+            }
             caseBody ??= new StringProperty("Case body", "", "");
-            casePropellant ??= new StringProperty("Propellant", "", "");
             caseVelocity ??= new StringProperty("Velocity", "", "");
             bagProp ??= new BoolProperty("Bag charge",
                 DelegateSupport.ConvertDelegate<Il2CppSystem.Func<bool>>(new Func<bool>(() => RodData.Bag(Slot()))),
                 DelegateSupport.ConvertDelegate<Il2CppSystem.Action<bool>>(new Action<bool>(SetBag)), "");
-            bool necked = RodData.Necked(slot);
-            gui.Bool(neckedProp);
+            bool necked = NeckedCase.IsNecked(slot);
+            gui.Float(chargeProp);
+            if (Math.Abs(NeckedCase.Charge(slot) - 1f) > 1e-4f)
+            {
+                caseVelocity.Value = $"x{CannonUi.NeckedVelocity():0.000}";
+                gui.Readonly(caseVelocity);
+            }
             if (!necked)
             {
                 // No bag charges on an autocannon: its rounds are fixed, cased ammunition.
@@ -240,13 +264,8 @@ namespace AmmoOverhaul
                 return;
             }
             caseBody.Value = $"{NeckedCase.RackWidthMm(slot)} mm";
-            casePropellant.Value = $"x{NeckedCase.VolumeRatio(slot):0.00}";
-            caseVelocity.Value = $"x{CannonUi.NeckedVelocity():0.000}";
             gui.Readonly(caseBody);
-            gui.Readonly(casePropellant);
-            gui.Readonly(caseVelocity);
         }
-
         private static FloatProperty Number(string name, Func<float> get, Action<float> set, float min, float max)
         {
             var getter = DelegateSupport.ConvertDelegate<Il2CppSystem.Func<float>>(new Func<float>(get));

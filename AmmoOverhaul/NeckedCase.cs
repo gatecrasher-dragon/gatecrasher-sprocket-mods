@@ -41,7 +41,30 @@ namespace AmmoOverhaul
 
         internal static float Width => Math.Clamp(BodyCalibres?.Value ?? 1.35f, 1f, 2.5f);
 
-        internal static bool IsNecked(ShellSlotBlueprint slot) => RodData.Necked(slot);
+        /// <summary>Least propellant: 0.8 of the straight case's.</summary>
+        internal const float MinCharge = 0.8f;
+
+        /// <summary>Most propellant: what the necked case of this calibre and length holds, over the straight case.</summary>
+        internal static float MaxCharge(ShellSlotBlueprint slot)
+        {
+            try { return slot != null ? VolumeRatio(slot.Diameter, slot.PropellantLength) : 1f; } catch { return 1f; }
+        }
+
+        /// <summary>
+        /// Propellant of this shell as a ratio of the straight case's, MinCharge to MaxCharge. Above 1 the case
+        /// is necked (the straight case is full at 1); below 1 it is a straight case loaded light.
+        /// </summary>
+        internal static float Charge(ShellSlotBlueprint slot)
+        {
+            float raw = RodData.Propellant(slot);
+            if (raw == 0f || float.IsNaN(raw)) return 1f;
+            return Math.Clamp(raw, MinCharge, Math.Max(1f, MaxCharge(slot)));
+        }
+
+        internal static bool IsNecked(ShellSlotBlueprint slot) => Charge(slot) > 1.0001f;
+
+        /// <summary>The straight case with its usual charge (nothing of this file applies).</summary>
+        internal static bool IsStandard(ShellSlotBlueprint slot) => Math.Abs(Charge(slot) - 1f) < 1e-4f;
 
         /// <summary>Body, shoulder and neck lengths (mm) of a case this long.</summary>
         internal static (float body, float shoulder, float neck) Lengths(float calibreMm, float caseMm)
@@ -66,8 +89,7 @@ namespace AmmoOverhaul
 
         internal static float VolumeRatio(ShellSlotBlueprint slot)
         {
-            if (!IsNecked(slot)) return 1f;
-            try { return VolumeRatio(slot.Diameter, slot.PropellantLength); } catch { return 1f; }
+            return Charge(slot);
         }
 
         /// <summary>Propellant (charge) mass factor: more powder in the bigger case.</summary>
@@ -85,7 +107,7 @@ namespace AmmoOverhaul
         internal static float VelocityFactor(ShellSlotBlueprint slot, CannonBlueprint cannon)
         {
             float r = VolumeRatio(slot);
-            if (r <= 1.0001f || cannon == null) return 1f;
+            if (Math.Abs(r - 1f) < 1e-4f || cannon == null) return 1f;
             try
             {
                 float cal = cannon.Caliber, prop = cannon.PropellantLength;
@@ -110,7 +132,7 @@ namespace AmmoOverhaul
         internal static float PenetrationFactor(ShellSlotBlueprint slot, CannonBlueprint cannon, float velocityMultiplier = 1f)
         {
             float f = VelocityFactor(slot, cannon);
-            if (f <= 1.0001f) return 1f;
+            if (Math.Abs(f - 1f) < 1e-4f) return 1f;
             try
             {
                 float v = cannon.MuzzleVelocity * Math.Max(0.01f, velocityMultiplier);
@@ -208,7 +230,7 @@ namespace AmmoOverhaul
                     var slot = SlotOfType(id);
                     if (slot == null) return;
                     float r = VolumeRatio(slot);
-                    if (r > 1.0001f)
+                    if (Math.Abs(r - 1f) > 1e-4f)
                     {
                         __state.Prop = true;
                         __state.Propellant = __instance.PropellantLength;
@@ -227,7 +249,7 @@ namespace AmmoOverhaul
                     {
                         logged++;
                         Plugin.Logger.LogInfo($"Launch ({AmmoKinds.Label(AmmoKinds.OfTypeId(id))}, {slot.Diameter} mm): " +
-                                              (__state.Prop ? $"necked case, propellant volume x{r:0.###}" : "straight case") +
+                                              (__state.Prop ? $"{(r > 1f ? "necked case" : "light charge")}, propellant x{r:0.###}" : "straight case") +
                                               (__state.Def ? $"; rod type fired at the gun's own calibre ({__state.Diameter * 1000f:0.#} mm rod)" : "") + ".");
                     }
                 }
