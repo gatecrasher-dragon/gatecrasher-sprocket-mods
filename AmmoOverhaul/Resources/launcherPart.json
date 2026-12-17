@@ -1,0 +1,89 @@
+{
+  "v": "0.1",
+  "guid": "d44d7114-dc8e-473d-9e32-fbce6c979182",
+  "name": "launcher",
+  "order": 0,
+  "tags": [
+    "cannon"
+  ],
+  "components": [
+    {
+      "fileID": "cannon",
+      "type": "cannon",
+      "info": {
+        "v": "0.0",
+        "barrelFileID": "barrel",
+        "breechFileID": "breech",
+        "materialGuid": "38c8229f8ae921e40936565b4fec4b4a"
+      }
+    },
+    {
+      "fileID": "barrel",
+      "type": "cannonBarrel",
+      "info": {
+        "v": "0.0",
+        "segmentPartGuid": "c56166b7-89f3-4791-9a22-a9c3c8e8ce16",
+        "boreMeshGuid": "21caf9e215693864d91936efe5a34108",
+        "boreMaterialGuid": "5bc48a80d6e5b5d43ae73c1d3bd35164"
+      }
+    },
+    {
+      "fileID": "breech",
+      "type": "cannonBreech",
+      "info": {
+        "v": "0.0",
+        "modelFileID": "breechModel",
+        "dimensions": [
+          1.15,
+          0.5,
+          1.65
+        ]
+      }
+    },
+    {
+      "fileID": "breechModel",
+      "type": "model",
+      "info": {
+        "v": "0.2",
+        "meshGuid": "7a8ff3cb025d810419bfac7113190a8f",
+        "materialGuids": [
+          "45b8d5b164d20c240bcbdebd39a385d6"
+        ],
+        "scaling": true,
+        "flipping": true,
+        "selectable": false,
+        "placementSurface": false,
+        "damageable": false
+      }
+    }
+  ],
+  "transform": {
+    "mirroring": true,
+    "duplication": true,
+    "pickup": true,
+    "snapToCentre": true,
+    "autoRotate": false,
+    "airPlacement": true,
+    "translation": true,
+    "rotation": true,
+    "scaling": true,
+    "dynamic": false,
+    "placementMode": "upright",
+    "scale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "maxScale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "minScale": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "objects": []
+  }
+}

@@ -1,0 +1,295 @@
+using System;
+using DynamicGUI;
+using Il2CppInterop.Runtime;
+using Properties;
+using Sprocket.Vehicles.AmmunitionStorage;
+using UnityEngine.Events;
+
+namespace AmmoOverhaul
+{
+    /// <summary>
+    /// Cannon panel, APDS / APFSDS selected: penetrator diameter and length (calibres) and material,
+    /// stored on the cannon's shell slot (every gun and rack of that shell size uses the same round).
+    /// </summary>
+    internal static class RodUi
+    {
+        private static FloatProperty diameter, length;
+        private static StringProperty rod, ld, rodMass, launch, flight;
+        private static UnityAction<int> onMaterial;
+
+        private static ShellSlotBlueprint Slot() => CannonUi.Slot();
+
+        private static string pending;
+
+        private static bool Held()
+        {
+            try { var m = UnityEngine.InputSystem.Mouse.current; return m != null && m.leftButton.isPressed; } catch { return false; }
+        }
+
+        /// <summary>
+        /// After a slider change. Laying the panel out again under a dragged slider ends the drag, so while the
+        /// mouse is held the read-outs are set in place and the rebuild (panel and racks) waits for the release.
+        /// </summary>
+        private static void Redraw(string what)
+        {
+            if (Held())
+            {
+                pending = what;
+                try { CannonUi.Refresh(CannonUi.Current ?? CannonUi.LastDrawn); SetReadouts(); } catch { }
+                return;
+            }
+            pending = null;
+            try { (CannonUi.Current ?? CannonUi.LastDrawn)?.RequestRedraw(); } catch { }
+            RebuildRacks(what);
+        }
+
+        /// <summary>Every frame: the rebuild a drag put off.</summary>
+        internal static void Tick()
+        {
+            if (pending == null || Held()) return;
+            string what = pending;
+            pending = null;
+            try { (CannonUi.Current ?? CannonUi.LastDrawn)?.RequestRedraw(); } catch { }
+            RebuildRacks(what);
+        }
+
+        private static void SetReadouts()
+        {
+            int kind = CannonUi.Mode;
+            var slot = Slot();
+            if (slot == null || rod == null || !AmmoKinds.IsRod(kind)) return;
+            var spec = RodData.Spec(slot, kind);
+            rod.Value = $"{spec.DiameterM * 1000f:0.#} x {spec.LengthM * 1000f:0} mm";
+            ld.Value = $"{spec.LengthOverDiameter:0.#}";
+            rodMass.Value = $"{spec.RodMassKg:0.##} kg";
+            launch.Value = $"{spec.LaunchMassKg:0.##} kg";
+            flight.Value = $"{spec.FlightMassKg:0.##} kg";
+        }
+
+        private static RodSettings Current() => RodData.For(Slot(), CannonUi.Mode).Copy();
+
+        private static void Change(Action<RodSettings> edit)
+        {
+            var slot = Slot();
+            int kind = CannonUi.Mode;
+            if (slot == null || !AmmoKinds.IsRod(kind)) return;
+            var s = RodData.For(slot, kind).Copy();
+            edit(s);
+            s.Clamp(kind);
+            RodData.Set(slot, kind, s);
+            try { slot.MarkModified(); } catch { }
+            try { (CannonUi.Current ?? CannonUi.LastDrawn)?.Component?.Blueprint?.MarkModified(); } catch { }
+            Redraw("Rod change");
+            Plugin.Verb($"{AmmoKinds.Label(kind)} round of the {slot.Diameter} mm shell: {RodData.Spec(slot, kind)}.");
+        }
+
+        /// <summary>Racks of this shell size: the round's size (and so how many fit) may have changed.</summary>
+        internal static void RebuildRacks(string what)
+        {
+            int rebuilt = 0;
+            try
+            {
+                var cannon = (CannonUi.Current ?? CannonUi.LastDrawn)?.Component;
+                var root = cannon?.VehicleRoot;
+                if (root != null)
+                    foreach (var rack in root.GetComponentsInChildren<AmmoRack>(true))
+                    {
+                        if (rack == null || rack.ShellSizeBlueprintID != cannon.ShellSizeBlueprintID) continue;
+                        rack.RequestRebuild();
+                        rebuilt++;
+                    }
+            }
+            catch (Exception e) { Plugin.Verb($"{what}: rack rebuild request failed ({e.Message})."); }
+            Plugin.Verb($"{what}: {rebuilt} rack(s) of this shell size rebuilt.");
+        }
+
+        private static FloatProperty lengthProp;
+
+        private static void SetLength(float v)
+        {
+            var slot = Slot();
+            int kind = CannonUi.Mode;
+            if (slot == null || !ShellLength.Applies(kind)) return;
+            float ratio = ShellLength.Clamp((float)Math.Round(v) / 100f);
+            if (Math.Abs(ratio - RodData.Length(slot, kind)) < 1e-4f) return;
+            RodData.SetLength(slot, kind, ratio);
+            try { slot.MarkModified(); } catch { }
+            try { (CannonUi.Current ?? CannonUi.LastDrawn)?.Component?.Blueprint?.MarkModified(); } catch { }
+            Redraw("Projectile length change");
+            Plugin.Verb($"{AmmoKinds.Label(kind)} of the {slot.Diameter} mm shell: projectile {ratio * 100f:0}% ({ShellLength.Cal(slot, kind):0.00} cal), mass x{ShellLength.Factor(slot, kind):0.###}, velocity x{ShellLength.VelocityFactor(slot, kind):0.###}.");
+        }
+
+        /// <summary>Projectile length slider and the round's mass, under Projectile mass (not for APDS / APFSDS: their rod sliders).</summary>
+        internal static void DrawLength(DynamicGUILayout gui)
+        {
+            int kind = CannonUi.Mode;
+            var slot = Slot();
+            if (slot == null || !ShellLength.Applies(kind)) return;
+            lengthProp ??= new FloatProperty("Length (%)",
+                DelegateSupport.ConvertDelegate<Il2CppSystem.Func<float>>(new Func<float>(() => ShellLength.Factor(Slot(), CannonUi.Mode) * 100f)),
+                DelegateSupport.ConvertDelegate<Il2CppSystem.Action<float>>(new Action<float>(SetLength)),
+                ShellLength.MinRatio * 100f, ShellLength.MaxRatio * 100f, 1f, "0", null, "");
+            gui.Float(lengthProp);
+            if (kind == AmmoKinds.APCR)
+            {
+                coreDiaProp ??= Prop("Core (cal)", () => ApcrSlot.Of(Slot()).CoreDiameter, v => SetCore(v, -1f), ApcrSlot.DiaMin, ApcrSlot.DiaMax, 0.01f, "0.00");
+                coreLenProp ??= Prop("Core length (cal)", () => ApcrSlot.Of(Slot()).CoreLength, v => SetCore(-1f, v), ApcrSlot.LenMin, ApcrSlot.LenMax, 0.05f, "0.00");
+                gui.Float(coreDiaProp);
+                gui.Float(coreLenProp);
+            }
+            bool launcher = false;
+            try { var c = (CannonUi.Current ?? CannonUi.LastDrawn)?.Component; launcher = c != null && Launchers.Is(c); } catch { }
+            if (AmmoKinds.IsHeat(kind) && !launcher)
+            {
+                var (min, max) = HeatSlot.Limits(kind);
+                ref FloatProperty p = ref kind == AmmoKinds.HEATFS ? ref jetFsProp : ref jetProp;
+                p ??= Prop("Jet (cal)", () => HeatSlot.Cal(Slot(), CannonUi.Mode), SetJet, min, max, 0.05f, "0.00");
+                gui.Float(p);
+            }
+        }
+
+        private static FloatProperty coreDiaProp, coreLenProp, jetProp, jetFsProp;
+
+        private static FloatProperty Prop(string label, Func<float> get, Action<float> set, float min, float max, float step, string format) =>
+            new FloatProperty(label, DelegateSupport.ConvertDelegate<Il2CppSystem.Func<float>>(get),
+                DelegateSupport.ConvertDelegate<Il2CppSystem.Action<float>>(set), min, max, step, format, null, "");
+
+        private static void Changed(ShellSlotBlueprint slot, string what)
+        {
+            try { slot.MarkModified(); } catch { }
+            try { (CannonUi.Current ?? CannonUi.LastDrawn)?.Component?.Blueprint?.MarkModified(); } catch { }
+            Redraw(what);
+        }
+
+        private static void SetCore(float dia, float len)
+        {
+            var slot = Slot();
+            if (slot == null || CannonUi.Mode != AmmoKinds.APCR) return;
+            var p = ApcrSlot.Of(slot);
+            float d = dia > 0f ? Math.Clamp((float)Math.Round(dia, 2), ApcrSlot.DiaMin, ApcrSlot.DiaMax) : p.CoreDiameter;
+            float l = len > 0f ? Math.Clamp((float)Math.Round(len / 0.05f) * 0.05f, ApcrSlot.LenMin, ApcrSlot.LenMax) : p.CoreLength;
+            if (Math.Abs(d - p.CoreDiameter) < 1e-4f && Math.Abs(l - p.CoreLength) < 1e-4f) return;
+            RodData.SetApcrCore(slot, d, l);
+            Changed(slot, "APCR core change");
+            var n = ApcrSlot.Of(slot);
+            Plugin.Verb($"APCR of the {slot.Diameter} mm shell: core {d:0.00} x {l:0.00} calibres ({n.CoreShare * 100f:0}% of the round), round mass x{n.MassMultiplier:0.###} of AP.");
+        }
+
+        private static void SetJet(float v)
+        {
+            var slot = Slot();
+            int kind = CannonUi.Mode;
+            if (slot == null || !AmmoKinds.IsHeat(kind)) return;
+            float before = HeatSlot.Cal(slot, kind);
+            HeatSlot.Set(slot, kind, (float)Math.Round(v / 0.05f) * 0.05f);
+            if (Math.Abs(HeatSlot.Cal(slot, kind) - before) < 1e-4f) return;
+            try { slot.MarkModified(); } catch { }
+            try { (CannonUi.Current ?? CannonUi.LastDrawn)?.Component?.Blueprint?.MarkModified(); } catch { }
+            Redraw("Jet change");
+            Plugin.Verb($"{AmmoKinds.Label(kind)} of the {slot.Diameter} mm shell: jet {HeatSlot.Cal(slot, kind):0.00} calibres.");
+        }
+
+        private static BoolProperty neckedProp, bagProp;
+
+        private static void SetBag(bool on)
+        {
+            var slot = Slot();
+            if (slot == null || RodData.Bag(slot) == on) return;
+            RodData.SetBag(slot, on);
+            try { slot.MarkModified(); } catch { }
+            try { (CannonUi.Current ?? CannonUi.LastDrawn)?.Component?.Blueprint?.MarkModified(); } catch { }
+            RebuildRacks("Bag charge change");
+        }
+        private static StringProperty caseBody, casePropellant, caseVelocity;
+
+        private static void SetNecked(bool on)
+        {
+            var slot = Slot();
+            if (slot == null || RodData.Necked(slot) == on) return;
+            RodData.SetNecked(slot, on);
+            try { slot.MarkModified(); } catch { }
+            try { (CannonUi.Current ?? CannonUi.LastDrawn)?.Component?.Blueprint?.MarkModified(); } catch { }
+            try { (CannonUi.Current ?? CannonUi.LastDrawn)?.RequestRedraw(); } catch { }
+            RebuildRacks("Necked case change");
+            Plugin.Verb($"{slot.Diameter} x {slot.PropellantLength} mm shell: {(on ? $"necked case, {NeckedCase.RackWidthMm(slot)} mm body, propellant x{NeckedCase.VolumeRatio(slot):0.###}, velocity x{CannonUi.NeckedVelocity():0.###}" : "straight case")}.");
+        }
+
+        /// <summary>Necked case toggle and its figures, for every round type.</summary>
+        private static void DrawCase(DynamicGUILayout gui, ShellSlotBlueprint slot)
+        {
+            // Bound to a property (read when the row is built), like the sliders: a plain toggle field
+            // re-fired its callback with the old state on every rebuild, flipping the setting in a loop.
+            neckedProp ??= new BoolProperty("Necked case",
+                DelegateSupport.ConvertDelegate<Il2CppSystem.Func<bool>>(new Func<bool>(() => RodData.Necked(Slot()))),
+                DelegateSupport.ConvertDelegate<Il2CppSystem.Action<bool>>(new Action<bool>(SetNecked)), "");
+            caseBody ??= new StringProperty("Case body", "", "");
+            casePropellant ??= new StringProperty("Propellant", "", "");
+            caseVelocity ??= new StringProperty("Velocity", "", "");
+            bagProp ??= new BoolProperty("Bag charge",
+                DelegateSupport.ConvertDelegate<Il2CppSystem.Func<bool>>(new Func<bool>(() => RodData.Bag(Slot()))),
+                DelegateSupport.ConvertDelegate<Il2CppSystem.Action<bool>>(new Action<bool>(SetBag)), "");
+            bool necked = RodData.Necked(slot);
+            gui.Bool(neckedProp);
+            if (!necked)
+            {
+                // No bag charges on an autocannon: its rounds are fixed, cased ammunition.
+                bool auto = false;
+                try { auto = Autocannons.Is((CannonUi.Current ?? CannonUi.LastDrawn)?.Component); } catch { }
+                if (auto) { if (RodData.Bag(slot)) SetBag(false); }
+                else gui.Bool(bagProp);
+                return;
+            }
+            caseBody.Value = $"{NeckedCase.RackWidthMm(slot)} mm";
+            casePropellant.Value = $"x{NeckedCase.VolumeRatio(slot):0.00}";
+            caseVelocity.Value = $"x{CannonUi.NeckedVelocity():0.000}";
+            gui.Readonly(caseBody);
+            gui.Readonly(casePropellant);
+            gui.Readonly(caseVelocity);
+        }
+
+        private static FloatProperty Number(string name, Func<float> get, Action<float> set, float min, float max)
+        {
+            var getter = DelegateSupport.ConvertDelegate<Il2CppSystem.Func<float>>(new Func<float>(get));
+            var setter = DelegateSupport.ConvertDelegate<Il2CppSystem.Action<float>>(new Action<float>(set));
+            return new FloatProperty(name, getter, setter, min, max, 0.01f, "0.00", null, "");
+        }
+
+        private static void Ensure()
+        {
+            if (diameter != null) return;
+            diameter = Number("Rod dia. (cal)", () => Current().DiameterCal,
+                v => Change(s => s.DiameterCal = (float)Math.Round(v, 2)), 0.12f, 0.70f);
+            length = Number("Rod length (cal)", () => Current().LengthCal,
+                v => Change(s => s.LengthCal = (float)Math.Round(v, 2)), 1.0f, 7.0f);
+            rod = new StringProperty("Rod", "", "");
+            ld = new StringProperty("L/D", "", "");
+            rodMass = new StringProperty("Rod mass", "", "");
+            launch = new StringProperty("Launch mass", "", "");
+            flight = new StringProperty("Flight mass", "", "");
+            onMaterial = DelegateSupport.ConvertDelegate<UnityAction<int>>(new Action<int>(i => Change(s => s.Material = i)));
+        }
+
+        internal static void Draw(DynamicGUILayout gui)
+        {
+            int kind = CannonUi.Mode;
+            var slot = Slot();
+            if (slot == null) return;
+            DrawCase(gui, slot);
+            if (!AmmoKinds.IsRod(kind)) return;
+            Ensure();
+            var limits = RodSettings.Limits(kind);
+            diameter.min = limits.dMin; diameter.max = limits.dMax;
+            length.min = limits.lMin; length.max = limits.lMax;
+            gui.Float(diameter);
+            gui.Float(length);
+            var s = RodData.For(slot, kind);
+            gui.Dropdown("Rod material", GuiUtil.Options(RodMaterial.Labels), s.Material, onMaterial, null);
+            SetReadouts();
+            gui.Readonly(rod);
+            gui.Readonly(ld);
+            gui.Readonly(rodMass);
+            gui.Readonly(launch);
+            gui.Readonly(flight);
+        }
+    }
+}

@@ -1,0 +1,11 @@
+bin/
+obj/
+dist/
+out/
+PrivateSounds/
+Sounds/
+preview/
+preview-mix/
+preview-blend/
+*.user
+.vs/
