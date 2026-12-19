@@ -602,9 +602,16 @@ namespace AmmoOverhaul
         private static void FindBlock(List<Segment> segments, int s, out int first, out int last)
         {
             first = last = s;
-            while (first > 0 && IsArmour(segments[first - 1]) && Vector3.Distance(segments[first - 1].End, segments[first].Start) < 0.002f) first--;
-            while (last < segments.Count - 1 && IsArmour(segments[last + 1]) && Vector3.Distance(segments[last].End, segments[last + 1].Start) < 0.002f) last++;
+            // An ERA tile is its own block: a tile laid on the hull touches it, but the shell meets the tile first and
+            // its fuze fires there, not on the far side of the hull.
+            bool era = InEra(segments[s]);
+            while (first > 0 && IsArmour(segments[first - 1]) && Vector3.Distance(segments[first - 1].End, segments[first].Start) < 0.002f
+                   && InEra(segments[first - 1]) == era) first--;
+            while (last < segments.Count - 1 && IsArmour(segments[last + 1]) && Vector3.Distance(segments[last].End, segments[last + 1].Start) < 0.002f
+                   && InEra(segments[last + 1]) == era) last++;
         }
+
+        private static bool InEra(Segment s) => ModuleOverhaulLink.InEraTile((s.Start + s.End) * 0.5f);
 
         /// <summary>
         /// Fragment penetrators for a detonation. Burst speed follows the Gurney equation for the
@@ -797,7 +804,14 @@ namespace AmmoOverhaul
                 if (d > radius) continue;
                 float damage = Math.Min(power, power / Math.Max(1e-4f, d * d)) * mult;
                 if (damage < 0.5f) continue;
-                float armour = ArmourBetween(structure, point, centre);
+                // ERA tiles are set off by Module Overhaul's own burst rule; an armour probe to each (dozens on a
+                // bricked hull) stalled the game for up to a second.
+                bool era = false;
+                try { var c = owner.TryCast<Component>(); era = c != null && ModuleOverhaulLink.EraBox(c, out _, out _, out _, out _, out _); }
+                catch { }
+                if (era) continue;
+                float armour;
+                using (Hitch.Time("blast armour probes")) armour = ArmourBetween(structure, point, centre);
                 bool shielded = armour > overpressureMm;
                 if (Plugin.Verbose.Value)
                 {
@@ -819,6 +833,10 @@ namespace AmmoOverhaul
         /// </summary>
         /// <summary>Thinnest armour plate the game lets players build.</summary>
         internal const float MinArmourMm = 5f;
+
+        /// <summary>Shortest path through a plate that counts as armour: a 5 mm plate crossed square measures 4.9 mm in the
+        /// simulation, so the floor sits a little under the thinnest plate.</summary>
+        internal const float ArmourFloorMm = 4.5f;
 
         internal static float ArmourBetween(IDamageModelStructure structure, Vector3 a, Vector3 b) =>
             ArmourBetween(pi => structure.Penetrate(ref pi, PenetrationSimulationOptions.Default), a, b);
@@ -855,7 +873,7 @@ namespace AmmoOverhaul
                     // just behind it): it never crossed, so nothing was measured. A plate seen that flat is a wall.
                     if ((flags & PenetrationFragmentFlag.Bounced) != 0) return float.PositiveInfinity;
                     // Under 5 mm is not player armour (the minimum plate is 5 mm): module casings etc.
-                    if (f.TravelDistance * 1000f < MinArmourMm) continue;
+                    if (f.TravelDistance * 1000f < ArmourFloorMm) continue;
                     float los = Math.Min(f.TravelDistance, dist - Math.Max(0f, along));
                     total += los * 1000f * rha;
                 }
@@ -907,6 +925,9 @@ namespace AmmoOverhaul
         private static void Postfix(IPenetrationSimulation __result)
         {
             if (!Capturing || __result == null || Captured != null) return;
+            // The mod's own measuring probes (unstoppable, 3000 m/s: ricochet angle, edge contact, armour between) run
+            // during the hit too: only the game's simulation of the shell is the shell's path.
+            if (SimRules.Role == SimRole.Probe) return;
             Captured = __result;
             if (Warhead == AmmoOverhaul.Warhead.Heat)
             {
@@ -945,6 +966,32 @@ namespace AmmoOverhaul
         // HE: the AP function's constant is changed for one hit (fixed kinetic penetration), then restored.
         [ThreadStatic] private static ArmourPiercingProjectileFunction heFunction;
         [ThreadStatic] private static ushort heSavedConstant;
+        [ThreadStatic] private static bool Deflected;   // this hit was turned into a ricochet by the prefix
+        private static int motionLogged;
+
+        /// <summary>A moving target at the moment of the hit (diagnostic): its speed, how fast it closes on the shell, and how far
+        /// the damage model's own pose is from the physics body (a lag there would start the simulation inside the armour).</summary>
+        private static void LogMotion(int id, ProjectileDamageModelHit hit, Vector3 shellVelocity)
+        {
+            try
+            {
+                var s = hit.ModelHit.Model;
+                if (s == null) return;
+                var rb = s.RigidBody;
+                if (rb == null) { Plugin.Logger.LogInfo($"Hit motion (projectile {id}): target has no body."); return; }
+                Vector3 v = rb.velocity, dir = shellVelocity.normalized;
+                float closing = -Vector3.Dot(v, dir);
+                Vector3 gap = s.Position - rb.position;
+                float turn = Quaternion.Angle(s.Orientation, rb.rotation);
+                Vector3 local = Quaternion.Inverse(s.Orientation) * (hit.HitPoint - s.Position);
+                Vector3 physicsPoint = rb.position + rb.rotation * local;
+                Plugin.Logger.LogInfo($"Hit motion (projectile {id}): target {v.magnitude:0.0} m/s, closing on the shell at {closing:0.0} m/s; " +
+                    $"damage-model pose vs body: {gap.magnitude * 1000f:0} mm (along the shot {Vector3.Dot(gap, dir) * 1000f:0} mm), {turn:0.00} deg; " +
+                    $"the hit point on the body is {(physicsPoint - hit.HitPoint).magnitude * 1000f:0} mm away; fixed step {Time.fixedDeltaTime * 1000f:0} ms, " +
+                    $"in physics step {Time.inFixedTimeStep}; ray from {(hit.HitPoint - hit.Position).magnitude:0.00} m before the hit.");
+            }
+            catch (Exception e) { Plugin.Logger.LogInfo($"Hit motion log failed: {e.Message}"); }
+        }
 
         private static bool Prefix(ArmourPiercingProjectileFunction __instance, ref ProjectileInstance projectile,
             ref ProjectileDamageModelHit hit, ref DamageModelHitResult __result, out ShellRecord __state)
@@ -959,6 +1006,8 @@ namespace AmmoOverhaul
                 bool aphe = !AmmoKinds.IsKinetic(kind); // any explosive shell
                 SimRules.Begin(kind, RodShells.ById.TryGetValue(def.ID.Value, out var rodType) ? rodType.Spec : null);
                 ShellEffects.CurrentKind = kind;
+                ShellEffects.CurrentPenetratorCal = kind == AmmoKinds.APCR ? (ApcrSlot.OfType(def.ID.Value) ?? ApcrConfig.Round).CoreDiameter
+                    : rodType != null ? rodType.Spec.Settings.DiameterCal : 1f;
                 var velocity = projectile.velocity;
                 ApheSimCapturePatch.Capturing = true;
                 ApheSimCapturePatch.CapturingAphe = aphe && !AmmoKinds.IsHeat(kind); // HEAT bursts on the face: no fuze path
@@ -1014,10 +1063,12 @@ namespace AmmoOverhaul
                 }
                 Vector3 normal = default;
                 try { normal = hit.ModelHit.Normal; } catch { }
+                if (motionLogged < 40 && Plugin.Verbose.Value) { motionLogged++; LogMotion(projectile.ID, hit, velocity); }
                 __state = ShellFeed.Begin(projectile.ID, kind, def.Mass, def.Diameter, velocity, normal, constant, aphe);
                 // War Thunder's ricochet table on the struck face, before the game simulates the hit (HEAT: HeatHit).
                 if (ShellRicochet.Try(__instance, ref projectile, ref hit, kind, rodType?.Spec, __state))
                 {
+                    Deflected = true;   // the postfix still runs: it must not treat this as a hit
                     __result = DamageModelHitResult.Deflected;
                     return false;
                 }
@@ -1048,6 +1099,14 @@ namespace AmmoOverhaul
             ApheSimCapturePatch.Reset();
 
             var record = __state;
+            if (Deflected)
+            {
+                // The ricochet table turned the shell away and the game's hit was skipped: whatever simulation was captured
+                // is not this shell's path (no detonation inside, no holes, no plates for the feed).
+                Deflected = false;
+                if (record != null) record.Result = __result.ToString();
+                return;
+            }
             try
             {
                 record?.ReadPath(sim);
@@ -1150,6 +1209,7 @@ namespace AmmoOverhaul
                 ShellFeed.End(record);
                 SimRules.End();
                 ShellEffects.CurrentKind = -1;
+                ShellEffects.CurrentPenetratorCal = 1f;
             }
         }
     }

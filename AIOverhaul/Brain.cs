@@ -35,6 +35,7 @@ namespace AIOverhaul
         public Vector3 Pos, Fwd = Vector3.forward;
         public float CanHurt = 0.5f, CanHurtMe = 0.5f;
         public bool HurtKnown, HurtMeKnown;
+        public bool Ignored; // crippled and no longer shooting (§6 plan 9)
 
         public int BlockedWith(Side s, IntPtr gun, string label) => Blocked.TryGetValue((s, gun, label ?? "?"), out int n) ? n : 0;
         public bool Futile => Escalation >= 3;
@@ -142,6 +143,8 @@ namespace AIOverhaul
         public float ReverseSpeed => Math.Max(ReverseSpeedEst, ReverseSpeedSeen);
         private bool speedsRead;
         public bool IsTD;
+        /// <summary>Half the main gun's traverse arc: 180 for a full turret, 0 for a casemate.</summary>
+        public float TraverseHalf = 180f;
         private bool tdChecked;
         public float LastFiredTime = -999f;
         private bool reloadLogged;
@@ -174,6 +177,7 @@ namespace AIOverhaul
                     Body = go != null ? go.GetComponentInParent<Rigidbody>() : null;
                     Root = go != null ? go.transform.root.gameObject : null;
                     rootPtr = Root != null ? Root.Pointer : IntPtr.Zero;
+                    PublishMood();
                     OwnMassKg = Body != null ? Body.mass : -1f;
                     IsPlayer = rootPtr != IntPtr.Zero && rootPtr == Player.Root;
                     if (AiLog.On)
@@ -225,6 +229,7 @@ namespace AIOverhaul
             try
             {
                 CheckReload();
+                Cover.Pump();
                 if (!IsPlayer && Settings.On) ApplyFireGate();
             }
             catch { }
@@ -268,7 +273,9 @@ namespace AIOverhaul
                 float deg = Mathf.Atan2(Math.Max(0.1f, Settings.FireGateHalfSize.Value), TargetDistance) * Mathf.Rad2Deg;
                 gate = Mathf.Clamp(deg, Math.Max(0.01f, Settings.FireGateMinDegrees.Value), VanillaGate);
             }
-            if (HoldFire || TdMovingHold()) gate = -1f; // never reached: the gun does not fire
+            bool hold = HoldFire || TdMovingHold() || PeekMoving;
+            if (PeekFiring) hold = false; // exposed on purpose: take the shot
+            if (hold) gate = -1f; // never reached: the gun does not fire
             for (int i = 0; i < Guns.Count; i++)
             {
                 var task = Guns[i].Gunner?.currentTask?.TryCast<FireWhenAimedGunnerAITask>();
@@ -430,12 +437,13 @@ namespace AIOverhaul
                         int min = bp != null ? bp.MinAngle : 0, max = bp != null ? bp.MaxAngle : 0;
                         bool limited = !(min == 0 && max == 0) && max - min < 359;
                         if (AiLog.On) AiLog.Info($"{Name}: main gun turret ring traverse limits {min}..{max} (raw values).");
-                        if (limited) why = $"turret limited to {min}..{max} degrees";
+                        if (limited) { why = $"turret limited to {min}..{max} degrees"; TraverseHalf = (max - min) * 0.5f; }
                     }
                 }
             }
             catch (Exception e) { AiLog.Write($"{Name}: tank destroyer check failed: {e.Message}"); }
             IsTD = why != null;
+            if (IsTD && TraverseHalf >= 180f) TraverseHalf = 0f; // casemate or no turret: the hull aims the gun
             if (AiLog.On) AiLog.Change($"{Name}: {(IsTD ? $"TANK DESTROYER ({why}): never flanks, never fires on the move" : "full-traverse turret")}.");
         }
 
@@ -685,6 +693,7 @@ namespace AIOverhaul
             LastFiredTime = Time.time;
             if (gun.FiredLabels.Count > 64) gun.FiredLabels.Clear();
             gun.FiredLabels[projectileId] = label;
+            if (gun == MainGun) OnOwnShot();
             if (!Counts(gun)) return;
             if (TargetId != int.MinValue)
             {
@@ -809,6 +818,7 @@ namespace AIOverhaul
             if (!Targets.TryGetValue(shooter.OwnId, out var known) || now - known.LastSeen > 30f)
             {
                 if (AiLog.On) AiLog.Info($"{Name}: hit on its {side.ToString().ToLower()} by an unseen enemy ({(pen ? "penetrated" : "blocked")}).");
+                if (shooter.Body != null) OnUnseenHit(shooter.Pos); // the shot's direction, not the shooter's identity
                 return;
             }
             var r = new Report
@@ -823,12 +833,12 @@ namespace AIOverhaul
                            $"its gun {(pen ? "GOT THROUGH" : "was blocked")}.");
         }
 
-        internal void OnHitTaken(ControlHitEventArgs e)
+        internal void OnHitTaken(Sprocket.Vehicles.ControlHitEventArgs e)
         {
             float now = Time.time;
             if (now - LastHitTaken < 0.25f) return; // already learned from the shooter's report
             LastHitTaken = now;
-            bool pen = e.Effectiveness != HitEffectiveness.Ineffective;
+            bool pen = e.Effectiveness != Sprocket.Vehicles.HitEffectiveness.Ineffective;
             if (pen) PensTaken++;
 
             // Who fired: an enemy it knows of that has just fired.

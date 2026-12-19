@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net6.0</TargetFramework>
@@ -29,6 +29,8 @@
     <Reference Include="$(SprocketDir)\BepInEx\interop\Il2CppSystem.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.CoreModule.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.AIModule.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Gameplay.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.AI.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Vehicles.AI.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Orders.dll" Private="false" />

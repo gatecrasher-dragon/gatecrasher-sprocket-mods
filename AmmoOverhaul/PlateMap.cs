@@ -130,6 +130,7 @@ namespace AmmoOverhaul
             foreach (var ps in all)
             {
                 if (ps == null || ps.WasCollected) continue;
+                if (ModuleOverhaulLink.IsEraDecoration(ps)) continue; // decoration only: not armour
                 PlateStructureMesh mesh;
                 EditMesh em;
                 try { if (!ps.HasMesh) continue; mesh = ps.Mesh; em = mesh?.EditMesh; } catch { continue; }
@@ -226,8 +227,56 @@ namespace AmmoOverhaul
                     }
                 }
             }
+            AddEraTiles(ref id);
             RebuildModules();
             Plugin.Verb($"Penetration simulator: cached {plates.Count} plate structure(s), {cachedFaces} faces, {modules.Count} module(s).");
+        }
+
+        /// <summary>
+        /// Module Overhaul ERA tiles as armour boxes: six faces, each carrying half the box's depth along its normal,
+        /// so a ray through the tile (entry face + exit face) counts its full line-of-sight depth, rated with the
+        /// tile's own material (its kinetic and HEAT factors). Plate.Structure stays null for these.
+        /// </summary>
+        private static void AddEraTiles(ref int id)
+        {
+            if (!ModuleOverhaulLink.Present) return;
+            try
+            {
+                var vehicle = PenReplay.LastOperator?.structure?.TryCast<Sprocket.Vehicles.Vehicle>();
+                if (vehicle == null) return;
+                int added = 0;
+                foreach (var c in vehicle.GetComponentsInChildren<Sprocket.Vehicles.VehicleComponent>(true))
+                {
+                    if (c == null || !ModuleOverhaulLink.EraBox(c, out var centre, out var rot, out var size, out float rha, out float density)) continue;
+                    var p = new Plate { Structure = null, Material = (IArmourMaterial)ArmourCatalog.Match(rha, density) ?? ArmourMaterials.Steel, Id = id++ };
+                    Vector3 h = size * 0.5f;
+                    Vector3 P(float x, float y, float z) => centre + rot * new Vector3(x * h.x, y * h.y, z * h.z);
+                    // (outward axis, the two in-face axes, half depth along the normal in mm)
+                    for (int axis = 0; axis < 3; axis++)
+                        for (int sgn = -1; sgn <= 1; sgn += 2)
+                        {
+                            Vector3 n = Vector3.zero; n[axis] = sgn;
+                            int u = (axis + 1) % 3, v = (axis + 2) % 3;
+                            Vector3 Corner(float a, float b) { var l = n; l[u] = a; l[v] = b; return P(l.x, l.y, l.z); }
+                            Vector3 a0 = Corner(-1, -1), a1 = Corner(1, -1), a2 = Corner(1, 1), a3 = Corner(-1, 1);
+                            Vector3 outward = (rot * n).normalized;
+                            float mm = size[axis] * 1000f * 0.5f;
+                            int face = axis * 2 + (sgn > 0 ? 1 : 0);
+                            p.FaceTri[face] = p.Tris.Count;
+                            p.Tris.Add(MakeTri(a0, a1, a2, face, mm, outward));
+                            p.Tris.Add(MakeTri(a0, a2, a3, face, mm, outward));
+                        }
+                    p.Bounds = new Bounds(centre, Vector3.zero);
+                    foreach (var t in p.Tris) { p.Bounds.Encapsulate(t.A); p.Bounds.Encapsulate(t.B); p.Bounds.Encapsulate(t.C); }
+                    p.Bounds.Expand(0.01f);
+                    p.Min = N(p.Bounds.min); p.Max = N(p.Bounds.max);
+                    MakeChunks(p.Tris, p.Chunks);
+                    plates.Add(p);
+                    added++;
+                }
+                if (added > 0) Plugin.Verb($"Penetration simulator: {added} ERA tile(s) as armour.");
+            }
+            catch (Exception e) { Plugin.Verb($"Penetration simulator: ERA tiles failed: {e.Message}"); }
         }
 
         /// <summary>Module and crew boxes (the same set the click replay shows), for the stop-at-module rule.</summary>
@@ -242,6 +291,7 @@ namespace AmmoOverhaul
                 {
                     if (c == null) continue;
                     if (!ModuleHealth.IsModuleType(c.GetIl2CppType().Name)) continue;
+                    if (ModuleOverhaulLink.IsEraTile(c)) continue; // armour, not a module
                     var vt = c.VehicleTransform;
                     if (vt == null) continue;
                     var tr = vt.transform;

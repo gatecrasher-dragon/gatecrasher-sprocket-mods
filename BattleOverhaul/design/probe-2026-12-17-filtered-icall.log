@@ -1,0 +1,170 @@
+heartbeat t=11.1 drivers=4 paths=6
+heartbeat t=12.1 drivers=4 paths=28
+heartbeat t=13.1 drivers=4 paths=48
+heartbeat t=14.1 drivers=4 paths=68
+heartbeat t=15.1 drivers=4 paths=88
+heartbeat t=16.1 drivers=4 paths=108
+heartbeat t=17.1 drivers=4 paths=128
+heartbeat t=18.1 drivers=4 paths=148
+==================== Battle Overhaul nav probe  2026-12-17 09:18:34  scene 'No Tank's Land'  t=19.0s
+--- Driver settings (starting)
+--- Driver settings
+  MaxDistanceFromComputedPath (static) = 10
+  AvoidanceTickInterval (static) = 8
+  minDestinationDistance = 1
+  minThrottleDist = 0.1
+  maxThrottleDist = 5
+  predictionTime = 1
+  stopAndRotateEnter / Exit = 80 / 10
+  maxReverseDistance / reverseAngle = 20 / 120
+  AvoidanceDetectionRange (static) = 20
+  distinct minDestinationDistance values across 4 drivers: 1
+
+--- Path statistics (starting)
+--- Path statistics
+  A24 Pamafor (1)              calls=    1 rate=  0.12/s fails=0 offPath=0 meanShift=   0.0m mean=1.577ms max=1.577ms corners/path=17.0
+  A24 Pamafor (1)              calls=    1 rate=  0.12/s fails=0 offPath=0 meanShift=   0.0m mean=0.836ms max=0.836ms corners/path=20.0
+  A24 Pamafor (1)              calls=    1 rate=  0.12/s fails=0 offPath=0 meanShift=   0.0m mean=0.839ms max=0.839ms corners/path=23.0
+  A24 Pamafor (1)              calls=  163 rate= 20.37/s fails=163 offPath=0 meanShift=   0.0m mean=0.009ms max=0.022ms corners/path=0.0
+  TOTAL 4 drivers over 8s: 166 paths = 20.75/s, offPath-triggered 0, fails 163, CPU 4.7ms total = 0.585ms per second, worst single 1.577ms
+
+--- Terrain and slopes (starting)
+--- Terrain and slopes
+  WorldBounds centre=(-124.83, -18.98, 91.00) size=(545.60, 26.33, 1008.00) thickness=15
+  active terrains: 2
+  'Terrain' pos=(-102.00, 0.00, -314.00) size=(1000.00, 20.00, 1000.00) heightmap=1025 alphamap=1024x3 trees=612 overlapsBounds=True
+       slopes 0-5:76.1%  5-10:15.2%  10-15:3.9%  15-20:1.4%  20-25:0.8%  25-30:0.5%  30-35:0.5%  35-40:1.0%  40-45:0.4%  45-60:0.1%  max=56.6  steeper than agentSlope 23: 2.84%
+  'Terrain_(-102.0, 0.0, 686.0)' pos=(-102.00, 0.00, 686.00) size=(1000.00, 20.00, 1000.00) heightmap=1025 alphamap=1024x3 trees=273 overlapsBounds=False
+
+--- Navmesh surfaces and agent types (starting)
+--- Navmesh surfaces and agent types
+  active NavMeshSurfaces: 1
+  [0] 'Terrain' agentTypeID=0 collect=All geometry=PhysicsColliders layerMask=0xFFFFFFFF defaultArea=0
+       centre=(0.00, 2.00, 0.00) size=(10.00, 10.00, 10.00) overrideVoxel=False voxel=0.8333333 overrideTile=False tile=256 minRegion=2 heightMesh=False hasData=True
+       data bounds=Center: (500.00, 15.15, 1000.00), Extents: (500.05, 16.56, 1000.05)
+  agent types: 1
+  type 0: radius=2.5 height=5 slope=23 climb=0.5 ledgeDrop=0 jump=0 minRegion=2 voxel=auto tile=auto
+  area 0 cost=1
+  area 1 cost=1
+  area 2 cost=2
+  area 3 cost=10
+
+--- Path query benchmark (starting)
+--- Path query benchmark
+  points on navmesh: 16
+     999m straight: ok=True PathPartial 1.739ms corners=22 length=951m
+       ∞m straight: ok=False PathInvalid 0.001ms corners=0 length=0m
+     878m straight: ok=True PathPartial 1.367ms corners=20 length=942m
+     760m straight: ok=True PathPartial 1.171ms corners=27 length=804m
+       ∞m straight: ok=False PathInvalid 0.000ms corners=0 length=0m
+     NaNm straight: ok=False PathInvalid 0.000ms corners=0 length=0m
+       ∞m straight: ok=False PathInvalid 0.000ms corners=0 length=0m
+     380m straight: ok=True PathComplete 0.016ms corners=4 length=383m
+     999m straight: ok=True PathPartial 0.255ms corners=14 length=1391m
+       ∞m straight: ok=False PathInvalid 0.000ms corners=0 length=0m
+     878m straight: ok=True PathPartial 0.003ms corners=4 length=44m
+     760m straight: ok=True PathPartial 0.189ms corners=15 length=1190m
+  CalculatePath median=0.016ms max=1.739ms over 12 runs
+
+--- Builder test (200 m box) (starting)
+--- Builder test (200 m box)
+  bounds=Center: (327.28, 9.33, 844.12), Extents: (100.00, 200.00, 100.00)  CollectSources: 9 sources (Mesh 6, Sphere 2, Terrain 1) in 0.3ms
+  BuildNavMeshData: OK in 23.3ms (slope=23 climb=0.5 radius=2.5)
+  built data bounds=Center: (327.28, 9.33, 844.12), Extents: (100.00, 200.00, 100.00)
+
+--- Filtered path query (direct icall) (starting)
+--- Filtered path query (direct icall)
+  icall available: True
+     999m  vanilla ok=True PathPartial corners=22  |  icall ok=True PathPartial corners=22 1.383ms
+     915m  vanilla ok=True PathPartial corners=26  |  icall ok=True PathPartial corners=26 1.175ms
+     755m  vanilla ok=True PathPartial corners=27  |  icall ok=True PathPartial corners=27 1.142ms
+    1288m  vanilla ok=True PathPartial corners=23  |  icall ok=True PathPartial corners=23 1.120ms
+      68m  vanilla ok=True PathComplete corners=2  |  icall ok=True PathComplete corners=2 0.003ms
+     176m  vanilla ok=True PathComplete corners=2  |  icall ok=True PathComplete corners=2 0.001ms
+     819m  vanilla ok=True PathPartial corners=4  |  icall ok=True PathPartial corners=4 0.002ms
+     813m  vanilla ok=True PathPartial corners=20  |  icall ok=True PathPartial corners=20 0.178ms
+  identical results: 8/8
+  mask without area 0 (Walkable): ok=False PathInvalid corners=0 (expect no path)
+  unknown agent type: ok=False PathInvalid (expect no path)
+
+==================== report complete
+heartbeat t=19.1 drivers=4 paths=167
+heartbeat t=20.1 drivers=4 paths=188
+heartbeat t=21.1 drivers=4 paths=208
+heartbeat t=22.1 drivers=4 paths=228
+heartbeat t=23.1 drivers=4 paths=248
+heartbeat t=24.1 drivers=4 paths=268
+heartbeat t=25.1 drivers=4 paths=288
+heartbeat t=26.1 drivers=4 paths=308
+heartbeat t=27.1 drivers=4 paths=328
+heartbeat t=28.1 drivers=4 paths=348
+heartbeat t=29.1 drivers=4 paths=368
+heartbeat t=30.1 drivers=4 paths=388
+heartbeat t=31.1 drivers=4 paths=408
+heartbeat t=32.1 drivers=4 paths=428
+heartbeat t=33.1 drivers=4 paths=448
+heartbeat t=34.1 drivers=4 paths=468
+heartbeat t=35.1 drivers=4 paths=488
+heartbeat t=36.1 drivers=4 paths=508
+heartbeat t=37.1 drivers=4 paths=528
+heartbeat t=38.1 drivers=4 paths=548
+heartbeat t=39.1 drivers=4 paths=568
+heartbeat t=40.1 drivers=4 paths=588
+heartbeat t=41.1 drivers=4 paths=608
+heartbeat t=42.1 drivers=4 paths=628
+heartbeat t=43.1 drivers=4 paths=648
+heartbeat t=44.1 drivers=4 paths=668
+heartbeat t=45.1 drivers=4 paths=688
+heartbeat t=46.1 drivers=4 paths=708
+heartbeat t=47.1 drivers=4 paths=728
+heartbeat t=48.1 drivers=4 paths=748
+--- Path statistics (periodic)
+  A24 Pamafor (1)              calls=    1 rate=  0.03/s fails=0 offPath=0 meanShift=   0.0m mean=1.577ms max=1.577ms corners/path=17.0
+  A24 Pamafor (1)              calls=    1 rate=  0.03/s fails=0 offPath=0 meanShift=   0.0m mean=0.836ms max=0.836ms corners/path=20.0
+  A24 Pamafor (1)              calls=    1 rate=  0.03/s fails=0 offPath=0 meanShift=   0.0m mean=0.839ms max=0.839ms corners/path=23.0
+  A24 Pamafor (1)              calls=  763 rate= 20.08/s fails=763 offPath=0 meanShift=   0.0m mean=0.008ms max=0.024ms corners/path=0.0
+  TOTAL 4 drivers over 38s: 766 paths = 20.16/s, offPath-triggered 0, fails 763, CPU 9.6ms total = 0.254ms per second, worst single 1.577ms
+
+heartbeat t=49.1 drivers=4 paths=768
+heartbeat t=50.1 drivers=4 paths=788
+heartbeat t=51.1 drivers=4 paths=808
+heartbeat t=52.1 drivers=4 paths=828
+heartbeat t=53.1 drivers=4 paths=848
+heartbeat t=54.1 drivers=4 paths=868
+heartbeat t=55.1 drivers=4 paths=888
+heartbeat t=56.1 drivers=4 paths=908
+heartbeat t=57.1 drivers=4 paths=928
+heartbeat t=58.1 drivers=4 paths=948
+heartbeat t=59.1 drivers=4 paths=968
+heartbeat t=60.1 drivers=4 paths=988
+heartbeat t=61.1 drivers=4 paths=1008
+heartbeat t=62.1 drivers=4 paths=1028
+heartbeat t=63.1 drivers=4 paths=1048
+heartbeat t=64.1 drivers=4 paths=1068
+heartbeat t=65.1 drivers=4 paths=1088
+heartbeat t=66.1 drivers=4 paths=1108
+heartbeat t=67.1 drivers=4 paths=1128
+heartbeat t=68.1 drivers=4 paths=1148
+heartbeat t=69.1 drivers=4 paths=1168
+heartbeat t=70.1 drivers=4 paths=1188
+--- Path statistics (periodic)
+  A24 Pamafor (1)              calls=    1 rate=  0.01/s fails=0 offPath=0 meanShift=   0.0m mean=1.577ms max=1.577ms corners/path=17.0
+  A24 Pamafor (1)              calls=    1 rate=  0.01/s fails=0 offPath=0 meanShift=   0.0m mean=0.836ms max=0.836ms corners/path=20.0
+  A24 Pamafor (1)              calls=    1 rate=  0.01/s fails=0 offPath=0 meanShift=   0.0m mean=0.839ms max=0.839ms corners/path=23.0
+  A24 Pamafor (1)              calls= 1363 rate= 20.04/s fails=1363 offPath=0 meanShift=   0.0m mean=0.008ms max=0.024ms corners/path=0.0
+  TOTAL 4 drivers over 68s: 1366 paths = 20.09/s, offPath-triggered 0, fails 1363, CPU 14.6ms total = 0.214ms per second, worst single 1.577ms
+
+--- Path statistics (periodic)
+  A24 Pamafor (1)              calls=    1 rate=  0.01/s fails=0 offPath=0 meanShift=   0.0m mean=1.577ms max=1.577ms corners/path=17.0
+  A24 Pamafor (1)              calls=    1 rate=  0.01/s fails=0 offPath=0 meanShift=   0.0m mean=0.836ms max=0.836ms corners/path=20.0
+  A24 Pamafor (1)              calls=    1 rate=  0.01/s fails=0 offPath=0 meanShift=   0.0m mean=0.839ms max=0.839ms corners/path=23.0
+  A24 Pamafor (1)              calls= 1963 rate= 20.03/s fails=1963 offPath=0 meanShift=   0.0m mean=0.008ms max=0.024ms corners/path=0.0
+  TOTAL 4 drivers over 98s: 1966 paths = 20.06/s, offPath-triggered 0, fails 1963, CPU 19.6ms total = 0.200ms per second, worst single 1.577ms
+
+--- Path statistics (periodic)
+  A24 Pamafor (1)              calls=    1 rate=  0.01/s fails=0 offPath=0 meanShift=   0.0m mean=1.577ms max=1.577ms corners/path=17.0
+  A24 Pamafor (1)              calls=    1 rate=  0.01/s fails=0 offPath=0 meanShift=   0.0m mean=0.836ms max=0.836ms corners/path=20.0
+  A24 Pamafor (1)              calls=    1 rate=  0.01/s fails=0 offPath=0 meanShift=   0.0m mean=0.839ms max=0.839ms corners/path=23.0
+  A24 Pamafor (1)              calls= 2563 rate= 20.02/s fails=2563 offPath=0 meanShift=   0.0m mean=0.008ms max=0.024ms corners/path=0.0
+  TOTAL 4 drivers over 128s: 2566 paths = 20.05/s, offPath-triggered 0, fails 2563, CPU 24.6ms total = 0.192ms per second, worst single 1.577ms
+

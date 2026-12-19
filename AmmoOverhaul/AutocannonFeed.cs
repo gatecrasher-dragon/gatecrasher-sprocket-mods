@@ -755,6 +755,7 @@ namespace AmmoOverhaul
             AutocannonFx.End();
             try { if (__state.barrel != null) __state.barrel.localRotation = __state.rotation; } catch { }
             try { AutocannonFeed.Fired(__instance); } catch { }
+            try { BreechModels.Fired(__instance); } catch { }
         }
     }
 }

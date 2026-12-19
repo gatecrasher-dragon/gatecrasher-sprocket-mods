@@ -226,7 +226,8 @@ namespace AmmoOverhaul
                 *(Vector3*)((byte*)hit + HitPositionOffset) += pendingOffset;
                 pendingSlot = IntPtr.Zero;
             }
-            return hitOriginal(function, projectile, hit, methodInfo);
+            Hitch.Hit();
+            using (Hitch.Time("shell hit (game + our patches)")) return hitOriginal(function, projectile, hit, methodInfo);
         }
 
         private static readonly Dictionary<IntPtr, float> diameterByDef = new Dictionary<IntPtr, float>();
@@ -349,7 +350,8 @@ namespace AmmoOverhaul
                         ShellEffects.Raise(new ShellEventInfo
                         {
                             Event = ShellEvent.EdgeGlance, AmmoType = AmmoKinds.Label(kind), Position = contact,
-                            Normal = -dir, Velocity = *(Vector3*)(slot + velocityOffset), CalibreMm = diameter * 1000f,
+                            Normal = -dir, Velocity = *(Vector3*)(slot + velocityOffset), Departure = *(Vector3*)(slot + velocityOffset),
+                            CalibreMm = diameter * 1000f,
                         });
                     }
                     catch (Exception e) { Plugin.Verb($"Edge glance event failed: {e.Message}"); }

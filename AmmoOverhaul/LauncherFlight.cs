@@ -355,12 +355,14 @@ namespace AmmoOverhaul
 
         private void Update()
         {
+            Hitch.Tick();
             try { TvLock.Update(); } catch (Exception e) { LauncherLog.Error($"TV lock update failed: {e.Message}"); }
             try { LauncherModel.KeepTilts(); } catch (Exception e) { LauncherLog.Error($"Launcher tilt failed: {e.Message}"); }
             try { LauncherArt.Tick();
                 LauncherBuilderUi.Tick(); AutocannonUi.Tick(); } catch (Exception e) { LauncherLog.Error($"Launcher art update failed: {e.Message}"); }
             try { RackArt.Tick(); } catch (Exception e) { LauncherLog.Error($"Rack art update failed: {e.Message}"); }
-            try { BreechModels.Tick(); } catch (Exception e) { LauncherLog.Error($"Breech model update failed: {e.Message}"); }
+
+            try { using (Hitch.Time("hole and effect upkeep")) { PenetrationHoles.Tick(); HoleEffects.Tick(); PartDestruction.Tick(); ImpactEffects.Tick(); ParallaxMarks.Tick(); MaterialLook.Tick(); } } catch (Exception e) { LauncherLog.Error($"Hole effects update failed: {e.Message}"); }
             for (int i = shots.Count - 1; i >= 0; i--)
             {
                 if (shots[i].Time > Time.time) continue;
@@ -369,6 +371,12 @@ namespace AmmoOverhaul
                 LauncherFirePatch.FireChild(s.B, s.Type, s.Tube);
             }
             try { CheckKey(); } catch (Exception e) { LauncherLog.Error($"Fire missile key failed: {e.Message}"); }
+        }
+
+        // After Update and the game's coroutines (its barrel recoil), so the breech and barrel recoil win.
+        private void LateUpdate()
+        {
+            try { BreechModels.Tick(); } catch (Exception e) { LauncherLog.Error($"Breech model update failed: {e.Message}"); }
         }
 
         private static void CheckKey()

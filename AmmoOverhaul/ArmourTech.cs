@@ -23,6 +23,8 @@ namespace AmmoOverhaul
         public string Id, Label;
         public float Ke, Heat, Blast, Density, Cost, Spall;
         public bool Vanilla, NoRicochet, NoSpall, Hidden;
+        /// <summary>Explosive reactive armour: a tandem main jet meets it as plain steel of its physical thickness.</summary>
+        public bool Reactive;
         /// <summary>The tech entry's rhaFactor (vanilla entries keep the game's; 0 = Ke).</summary>
         public float GameRhaValue;
         /// <summary>A retired material kept so saved plates load: shown and edited as this one.</summary>
@@ -85,8 +87,15 @@ namespace AmmoOverhaul
         {
             foreach (var d in All)
                 if (!d.Hidden && Math.Abs(d.GameRha - rha) < 1e-3f && Math.Abs(d.Density - density) < 1f) return d;
+            lock (External)
+                foreach (var d in External)
+                    if (Math.Abs(d.GameRha - rha) < 1e-3f && Math.Abs(d.Density - density) < 0.5f) return d;
             return null;
         }
+
+        /// <summary>Materials other mods register (Module Overhaul ERA tiles). Never listed in the designer or
+        /// added to the tech list; only matched in the simulation and the previews.</summary>
+        internal static readonly List<ArmourDef> External = new();
 
         /// <summary>The material shown and picked for this one (itself, or what a retired one became).</summary>
         internal static ArmourDef Shown(ArmourDef d) => d?.AliasOf != null ? ById(d.AliasOf) ?? d : d;
@@ -370,6 +379,39 @@ namespace AmmoOverhaul
             }
             catch { }
             return Steel;
+        }
+    }
+}
+
+namespace AmmoOverhaul
+{
+    /// <summary>
+    /// For other mods: a damage-model material (matched by its rhaFactor and density) with its own kinetic, HEAT
+    /// and blast factors. Called by reflection (primitives only), e.g. Module Overhaul's ERA tiles:
+    /// Type.GetType("AmmoOverhaul.ExternalArmour, AmmoOverhaul").GetMethod("Register").
+    /// Registering the same id again replaces it.
+    /// </summary>
+    public static class ExternalArmour
+    {
+        public static void Register(string id, string label, float gameRha, float density, float ke, float heat, float blast, bool noSpall)
+        {
+            var d = new ArmourDef
+            {
+                Id = id, Label = label, GameRhaValue = gameRha, Density = density,
+                Ke = ke, Heat = heat, Blast = blast, NoSpall = noSpall, Spall = noSpall ? 0f : 0.0005f, Hidden = true,
+            };
+            lock (ArmourCatalog.External)
+            {
+                ArmourCatalog.External.RemoveAll(x => x.Id == id);
+                ArmourCatalog.External.Add(d);
+            }
+        }
+
+        /// <summary>Marks a registered entry as explosive reactive armour (tandem main jets pass it as plain steel).</summary>
+        public static void MarkReactive(string id)
+        {
+            lock (ArmourCatalog.External)
+                foreach (var d in ArmourCatalog.External) if (d.Id == id) d.Reactive = true;
         }
     }
 }

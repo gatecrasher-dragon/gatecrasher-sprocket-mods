@@ -31,12 +31,46 @@ namespace AmmoOverhaul
         float Read(float trueRange);
     }
 
-    /// <summary>The gunner estimating by eye with the sight's scales: 4 s, nearest 50 m.</summary>
+    /// <summary>
+    /// The gunner estimating by eye with the sight's scales: 4 s, nearest 50 m. With Module Overhaul's rangefinder
+    /// modules in the game, the estimate is also off by up to range x (5 % + 10 % per km) (500 m: +-50 m, 1 km: +-150 m,
+    /// 2 km: +-500 m). Re-measuring the same target (true range within 25 m of the last reading's) gives the exact range.
+    /// </summary>
     internal sealed class ManualRangeFinder : IRangeFinder
     {
+        private static float lastTrue = -1f;
+
         public string Name => "Manual";
         public float Delay => 4f;
-        public float Read(float trueRange) => Mathf.Round(trueRange / 50f) * 50f;
+        public float Read(float trueRange)
+        {
+            if (!ModuleOverhaulLink.HasRangefinders) return Mathf.Round(trueRange / 50f) * 50f;
+            bool again = lastTrue >= 0f && Math.Abs(trueRange - lastTrue) <= 25f;
+            lastTrue = trueRange;
+            if (again) return Mathf.Round(trueRange);
+            float bound = trueRange * (0.05f + 0.10f * trueRange / 1000f);
+            float guess = trueRange + UnityEngine.Random.Range(-bound, bound);
+            return Mathf.Max(50f, Mathf.Round(guess / 50f) * 50f);
+        }
+    }
+
+    /// <summary>A rangefinder module (Module Overhaul): its reading time and random error, to the nearest metre.</summary>
+    internal sealed class ModuleRangeFinder : IRangeFinder
+    {
+        private readonly float fraction, metres;
+        public string Name { get; }
+        public float Delay { get; }
+
+        internal ModuleRangeFinder(string name, float delay, float errorFraction, float errorMetres)
+        {
+            Name = name; Delay = delay; fraction = errorFraction; metres = errorMetres;
+        }
+
+        public float Read(float trueRange)
+        {
+            float bound = trueRange * fraction + metres;
+            return Mathf.Max(0f, Mathf.Round(trueRange + UnityEngine.Random.Range(-bound, bound)));
+        }
     }
 
     internal static class RangeFinder
@@ -46,8 +80,20 @@ namespace AmmoOverhaul
         internal static InputAction Action;
         private static string savedJson;
 
-        /// <summary>The method in use. Later: chosen from the range-finding modules fitted to the vehicle.</summary>
-        internal static IRangeFinder Current { get; private set; } = new ManualRangeFinder();
+        private static readonly ManualRangeFinder manual = new();
+
+        /// <summary>The method in use: the vehicle's best working rangefinder module, else the manual estimate.</summary>
+        internal static IRangeFinder Current { get; private set; } = manual;
+
+        /// <summary>Picks the method at the key press (modules can be damaged or lose power between readings).</summary>
+        private static IRangeFinder Choose()
+        {
+            var weapon = GunSight.ActiveWeapon();
+            var vehicle = weapon != null ? weapon.root.gameObject : null;
+            if (ModuleOverhaulLink.Rangefinder(vehicle, out string type, out float delay, out float fraction, out float metres))
+                return new ModuleRangeFinder(type, delay, fraction, metres);
+            return manual;
+        }
 
         // State of a reading in progress.
         internal static bool Measuring;
@@ -104,6 +150,7 @@ namespace AmmoOverhaul
 
             if (!Measuring && Action.WasPressedThisFrame())
             {
+                Current = Choose();
                 Measuring = true;
                 Started = Time.time;
                 Duration = Math.Max(0f, Current.Delay);

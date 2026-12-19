@@ -71,7 +71,13 @@ namespace AmmoOverhaul
             if (!ricochet) return false;
 
             float bounce = rod != null ? RodConfig.RicochetBounce?.Value ?? 0.15f : Bounce?.Value ?? 0.3f;
-            HeatHit.Ricochet(function, id, velocity, plate.Normal, plate.Found ? plate.Point : point, projectile.def, bounce);
+            if (HeatHit.Ricochet(function, id, velocity, plate.Normal, plate.Found ? plate.Point : point, projectile.def, bounce, out var newPos, out var newVel))
+            {
+                // the game writes this copy back over its projectile list after the hit: without this the shell flies on
+                // along its old line, through the plate it bounced off
+                projectile.position = newPos;
+                projectile.velocity = newVel;
+            }
             if (record != null)
             {
                 record.Result = $"{label} ricochet";

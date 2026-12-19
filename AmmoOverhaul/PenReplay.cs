@@ -222,6 +222,18 @@ namespace AmmoOverhaul
         private static readonly List<Burst> bursts = new List<Burst>();
         private static readonly List<Hit> hits = new List<Hit>();
         private static readonly Dictionary<int, Module> modules = new Dictionary<int, Module>();
+        /// <summary>ERA tiles on the vehicle (by object id): set off when the replay reaches their first hit, intact again on a restart.</summary>
+        private static readonly Dictionary<int, Component> eraTiles = new Dictionary<int, Component>();
+        private static readonly HashSet<int> eraFired = new HashSet<int>();
+        private static Vector3 shotDir = Vector3.forward;
+
+        /// <summary>A plate the shell (or the lead HEAT jet) passes into: a real hole or parallax mark when the replay gets there.</summary>
+        private sealed class PlatePass { public float T; public Vector3 Entry, Dir; public bool Penetrated, Done; }
+        private static readonly List<PlatePass> plates = new List<PlatePass>();
+        private static bool recordPlates;
+        private static string shotLabel = "";
+        private static float shotPenetratorMm;
+        private static Transform vehicleRoot;
         private static float endTime, calibre;
         /// <summary>Replay time at which the shell or a fragment first comes out through armour (+inf: never).</summary>
         private static float penTime = float.PositiveInfinity;
@@ -388,9 +400,10 @@ namespace AmmoOverhaul
                 ReplayPieces.HideAll();
                 ReplayCanvas.Blank();
                 ReplayView.Set(ReplayView.Phase.Armour, null, false);
+                ResetEra();   // the designer shows the tiles intact
                 return;
             }
-            if (reopened && shotSet) startReal = now; // the simulator was opened again: replay from the start
+            if (reopened && shotSet) { startReal = now; ResetEra(); } // the simulator was opened again: replay from the start
 
             if (Clicked())
             {
@@ -412,7 +425,10 @@ namespace AmmoOverhaul
                     computedHash = hash;
                     computedKey = key;
                     startReal = now;
+                    ResetEra();
                 }
+                EraReplay(Elapsed());
+                PlateReplay(Elapsed());
                 Redraw(); // every frame while a replay is shown (also keeps "open" fresh)
                 // Normal look while the shell flies in; the interior from the moment armour is penetrated.
                 var phase = shotSet && Elapsed() >= penTime ? ReplayView.Phase.Interior : ReplayView.Phase.Exterior;
@@ -459,6 +475,115 @@ namespace AmmoOverhaul
 
         private static float Elapsed() => (Time.unscaledTime - startReal) / Slow();
 
+        /// <summary>Each ERA tile goes off when the replay reaches its first hit: Module Overhaul's spent model and thrown
+        /// cover, and our impact effect at the tile.</summary>
+        private static void EraReplay(float t)
+        {
+            if (eraTiles.Count == 0) return;
+            foreach (var h in hits)
+            {
+                if (eraFired.Contains(h.Id) || !eraTiles.TryGetValue(h.Id, out var c) || c == null) continue;
+                if (EraTime(h.Id, c, h.T) > t) continue;
+                eraFired.Add(h.Id);
+                if (!ModuleOverhaulLink.EraReplaySetOff(c)) continue;
+                PenetrationHoles.ReplayMode = true;   // the scorch is the replay's: cleared with its marks
+                try { ModuleOverhaulLink.EraBlast(c, shotDir, vehicleRoot); }
+                finally { PenetrationHoles.ReplayMode = false; }
+                Plugin.Verb($"Penetration replay: ERA tile {h.Id} set off at {t * 1000f:0.00} ms.");
+            }
+        }
+
+        private static readonly Dictionary<int, float> eraTime = new Dictionary<int, float>();
+
+        /// <summary>
+        /// When the replay first reaches a tile: the earliest moment any drawn path (shell, jet, fragment) enters its armour
+        /// box. The game files a hit under the fragment that made it, timed from where that fragment started (the shell
+        /// starts in front of the vehicle), so the hit's own time is too early. Falls back to it when no path is found.
+        /// </summary>
+        private static float EraTime(int id, Component c, float fallback)
+        {
+            if (eraTime.TryGetValue(id, out float known)) return known;
+            float best = float.PositiveInfinity;
+            try
+            {
+                if (ModuleOverhaulLink.EraBox(c, out var centre, out var rot, out var size, out _, out _))
+                {
+                    var inv = Quaternion.Inverse(rot);
+                    Vector3 half = size * 0.5f + new Vector3(0.005f, 0.005f, 0.005f);
+                    foreach (var tr in tracks)
+                    {
+                        if (tr.Kind == Kind.Ghost) continue;
+                        Vector3 a = inv * (tr.A - centre), d = inv * (tr.B - tr.A);
+                        float f0 = 0f, f1 = 1f;
+                        bool hit = true;
+                        for (int k = 0; k < 3 && hit; k++)
+                        {
+                            if (Mathf.Abs(d[k]) < 1e-9f) { if (Mathf.Abs(a[k]) > half[k]) hit = false; continue; }
+                            float u = (-half[k] - a[k]) / d[k], v = (half[k] - a[k]) / d[k];
+                            if (u > v) (u, v) = (v, u);
+                            f0 = Mathf.Max(f0, u); f1 = Mathf.Min(f1, v);
+                            if (f0 > f1) hit = false;
+                        }
+                        if (hit) best = Mathf.Min(best, tr.T0 + tr.Dur * f0);
+                    }
+                }
+            }
+            catch { }
+            float time = float.IsFinite(best) ? best : fallback;
+            eraTime[id] = time;
+            return time;
+        }
+
+        /// <summary>Back to the untouched vehicle: every tile the replay set off is intact again, and its holes and marks are
+        /// taken away (the plates get their own meshes back).</summary>
+        private static void ResetEra()
+        {
+            eraTime.Clear();
+            foreach (var p in plates) p.Done = false;
+            try { PenetrationHoles.ReplayRestore(); } catch (Exception e) { Plugin.Verb($"Penetration replay: hole restore failed: {e.Message}"); }
+            try { ParallaxMarks.ReplayClear(); } catch { }
+            if (eraFired.Count == 0) return;
+            foreach (var id in eraFired)
+                if (eraTiles.TryGetValue(id, out var c) && c != null) ModuleOverhaulLink.EraReplayReset(c);
+            eraFired.Clear();
+        }
+
+        /// <summary>Each plate the shell or the lead jet goes into gets a real hole or our parallax mark (the battle's own,
+        /// by the graphics setting) and our impact effect, when the replay reaches it.</summary>
+        private static void PlateReplay(float t)
+        {
+            if (plates.Count == 0 || vehicleRoot == null) return;
+            foreach (var p in plates)
+            {
+                if (p.Done || p.T > t) continue;
+                p.Done = true;
+                Vector3 n = -p.Dir;
+                try
+                {
+                    // The struck face's own normal, where a collider gives it.
+                    if (Physics.Raycast(p.Entry - p.Dir * 0.1f, p.Dir, out var rh, 0.25f, ~0, QueryTriggerInteraction.Ignore)) n = rh.normal;
+                }
+                catch { }
+                var info = new ShellEventInfo
+                {
+                    Event = p.Penetrated ? ShellEvent.Penetration : ShellEvent.NonPenetration,
+                    AmmoType = shotLabel, Position = p.Entry, Normal = n,
+                    Velocity = p.Dir, Departure = p.Dir, Parent = vehicleRoot,
+                    CalibreMm = calibre * 1000f, PenetratorMm = shotPenetratorMm,
+                };
+                ModuleOverhaulLink.EraDiag("replay", info, "plate event");
+                PenetrationHoles.ReplayMode = true;
+                try
+                {
+                    try { PenetrationHoles.OnEvent(info); } catch (Exception e) { Plugin.Verb($"Penetration replay: hole failed: {e.Message}"); }
+                    try { ParallaxMarks.OnEvent(info); } catch (Exception e) { Plugin.Verb($"Penetration replay: mark failed: {e.Message}"); }
+                    try { ImpactEffects.OnEvent(info); } catch { }
+                }
+                finally { PenetrationHoles.ReplayMode = false; }
+                Plugin.Verb($"Penetration replay: plate {(p.Penetrated ? "penetrated" : "stopped")} at {t * 1000f:0.00} ms.");
+            }
+        }
+
         private static void Redraw()
         {
             try { ApheOverlay.LastConfig.overlay.RedrawRequired = true; } catch { }
@@ -480,6 +605,8 @@ namespace AmmoOverhaul
             ReplayPieces.HideAll();
             ReplayCanvas.Blank();
             ReplayView.Set(ReplayView.Phase.Armour, OverlayOf(), ViewOpen());
+            ResetEra();
+            eraTiles.Clear();
             tracks.Clear(); bursts.Clear(); hits.Clear(); modules.Clear();
             summary = "";
             computedMode = -1;
@@ -544,6 +671,7 @@ namespace AmmoOverhaul
         private static void ComputeShot(ArmourOverlayPointerOperator op, ushort baseConstant)
         {
             tracks.Clear(); bursts.Clear(); hits.Clear(); modules.Clear(); sounds.Clear();
+            plates.Clear();
             endTime = 0f;
             penTime = float.PositiveInfinity;
             bendTime = float.PositiveInfinity;
@@ -558,6 +686,7 @@ namespace AmmoOverhaul
                 var space = Space(op);
                 Vector3 origin = space != null ? space.TransformPoint(localOrigin) : localOrigin;
                 Vector3 dir = (space != null ? space.TransformDirection(localDir) : localDir).normalized;
+                shotDir = dir;
 
                 var rng = new System.Random(seed);
                 int simCount = 0;
@@ -579,6 +708,15 @@ namespace AmmoOverhaul
                     mass = rod.FlightMassKg;
                     calibre = rod.DiameterM;
                 }
+                // HEAT: the preview's penetrator crawls (its speed only sets the small kinetic penetration); the replay
+                // flies the shell in at its real speed. The constant below is solved for that speed, so the kinetic
+                // penetration is unchanged.
+                // Every shell strikes at its real speed: muzzle velocity less drag over the set range (the panel's figure).
+                // The hover preview's own speed is not it. Penetration is worked out from this speed below.
+                {
+                    float impact = PenSim.ImpactSpeed(kind);
+                    if (float.IsFinite(impact) && impact > 1f) speed = impact;
+                }
                 ushort constant = kind switch
                 {
                     AmmoKinds.AP or AmmoKinds.APC or AmmoKinds.APCBC or AmmoKinds.APCR or AmmoKinds.APHE or AmmoKinds.APCHE or AmmoKinds.APCBCHE =>
@@ -588,6 +726,8 @@ namespace AmmoOverhaul
                     _ => baseConstant,
                 };
                 string label = AmmoKinds.Label(kind);
+                shotLabel = label;
+                shotPenetratorMm = calibre * 1000f;
                 sb.Append($"{label} {calibre * 1000f:0} mm, {mass:0.##} kg at {speed:0} m/s");
                 if (AmmoKinds.IsRod(kind))
                 {
@@ -641,7 +781,9 @@ namespace AmmoOverhaul
                 if (rodBounced) { }
                 else if (AmmoKinds.IsKinetic(kind))
                 {
+                    recordPlates = true;
                     AddSim(sim, tStart, simStart, speed, true, Kind.Spall, 1f, "shell");
+                    recordPlates = false;
                     sb.Append(Outcome(sim));
                 }
                 else if (AmmoKinds.IsHeat(kind))
@@ -789,7 +931,9 @@ namespace AmmoOverhaul
                 SimInterop.CutAfterDetonation(sim, plan.PathFragments, plan.CutSegment);
                 SimInterop.TrimForDisplay(sim, plan.PathFragments, plan.CutSegment, plan.CutFraction);
             }
+            recordPlates = true;
             AddSim(sim, tStart, simStart, velocity.magnitude, true, Kind.Spall, 1f, "shell");
+            recordPlates = false;
             if (!plan.Armed)
             {
                 sb.Append($"{w.Label}: {plan.Note}.\n");
@@ -912,7 +1056,13 @@ namespace AmmoOverhaul
             foreach (var f in jet.Fragments)
             {
                 var js = HeatJet.Trace(penetrate, f, out _);
-                if (js != null && js.Hit) { hitCount++; AddSim(js, tHit, f.Position, f.Velocity.magnitude, false, Kind.Jet, mult, "jet"); }
+                if (js != null && js.Hit)
+                {
+                    recordPlates = hitCount == 0;   // the lead jet makes the hole (the battle's one hole for the hit)
+                    hitCount++;
+                    AddSim(js, tHit, f.Position, f.Velocity.magnitude, false, Kind.Jet, mult, "jet");
+                    recordPlates = false;
+                }
                 else MissTrack(f, tHit, Kind.Jet);
             }
             sb.Append($"Jet {jet.PenetrationMm:0} mm, {jet.Fragments.Count} jet fragments ({hitCount} hit something); filler {jet.FillerKg * 1000f:0} g.\n");
@@ -986,6 +1136,8 @@ namespace AmmoOverhaul
                 float fm = 0f;
                 try { fm = f.Mass; } catch { }
                 tracks.Add(new Track { A = s, B = s + d * len, T0 = t, Dur = len / sp, Kind = kind, Head = original && isShell, Mass = fm });
+                if (recordPlates && original && inMat[i])
+                    plates.Add(new PlatePass { T = t, Entry = s, Dir = d, Penetrated = (flags & PenetrationFragmentFlag.Penetrated) != 0 });
             }
             foreach (var h in SimInterop.ReadHits(sim))
             {
@@ -1136,9 +1288,12 @@ namespace AmmoOverhaul
         private static void BuildModules(ArmourOverlayPointerOperator op, IReadOnlyCompoundStructure structure)
         {
             modules.Clear();
+            ResetEra();
+            eraTiles.Clear();
             try
             {
                 var vehicle = op.structure?.TryCast<Vehicle>();
+                vehicleRoot = vehicle != null ? vehicle.transform : null;
                 if (vehicle == null) { Plugin.Verb("Penetration replay: designer vehicle not found; modules are not shown."); return; }
                 foreach (var c in vehicle.GetComponentsInChildren<VehicleComponent>(true))
                 {
@@ -1148,13 +1303,14 @@ namespace AmmoOverhaul
                     if (!track && !ModuleHealth.IsModuleType(type)) continue;
                     int id = c.VUID.Value; // the damage model's object id = the battle health id
                     if (modules.ContainsKey(id)) continue;
+                    if (ModuleOverhaulLink.IsEraTile(c)) { eraTiles[id] = c; continue; }   // set off in the replay, not a damaged module
                     var vt = c.VehicleTransform;
                     if (vt == null) continue;
                     var tr = vt.transform;
                     var bounds = c.LocalBounds;
                     string name;
                     var seat = c.TryCast<Sprocket.Vehicles.CrewSystems.CrewSeat>();
-                    try { name = seat != null ? CrewRoles.Name(seat) : ShellFeed.Pretty(type); } catch { name = ShellFeed.Pretty(type); }
+                    try { name = seat != null ? CrewRoles.Name(seat) : ModuleOverhaulLink.NameOf(c, type); } catch { name = ShellFeed.Pretty(type); }
                     float max = 0f;
                     bool known = !track && ModuleHealth.TryGet(type, out max);
                     modules[id] = new Module

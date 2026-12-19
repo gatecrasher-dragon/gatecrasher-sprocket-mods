@@ -48,10 +48,16 @@ namespace AmmoOverhaul
         public string AmmoType;
         public Vector3 Position;
         public Vector3 Normal;
+        /// <summary>The shell's velocity into the hit. Ricochet: the approach that mirrors across the face onto
+        /// <see cref="Departure"/> (the game passes the velocity the shell leaves with).</summary>
         public Vector3 Velocity;
+        /// <summary>Ricochet: the velocity the shell leaves the face with; otherwise the same as <see cref="Velocity"/>.</summary>
+        public Vector3 Departure;
         /// <summary>Transform the vanilla effect would attach to (may be null).</summary>
         public Transform Parent;
         public float CalibreMm;
+        /// <summary>Diameter of what goes through the armour (mm): the core or rod of a subcalibre round, else the calibre.</summary>
+        public float PenetratorMm;
         /// <summary>Which parts of the vanilla effect were suppressed for this event.</summary>
         public VanillaEffectParts Suppressed;
     }
@@ -99,11 +105,17 @@ namespace AmmoOverhaul
             else suppressed[key] = parts;
         }
 
+        private static readonly List<Func<string, ShellEvent, VanillaEffectParts>> providers = new();
+
+        /// <summary>Adds a live rule (asked for every event, ORed with the others): for parts that depend on a setting.</summary>
+        public static void AddSuppression(Func<string, ShellEvent, VanillaEffectParts> rule) => providers.Add(rule);
+
         public static VanillaEffectParts SuppressedFor(string ammoType, ShellEvent evt)
         {
             var parts = VanillaEffectParts.None;
             if (suppressed.TryGetValue((Any, evt), out var all)) parts |= all;
             if (ammoType != null && suppressed.TryGetValue((Key(ammoType), evt), out var own)) parts |= own;
+            foreach (var p in providers) { try { parts |= p(ammoType, evt); } catch { } }
             return parts;
         }
 
@@ -111,6 +123,8 @@ namespace AmmoOverhaul
 
         /// <summary>Ammo type of the shell being processed (set around the AP function's hit methods); -1 = unknown.</summary>
         internal static int CurrentKind = -1;
+        /// <summary>Penetrator diameter of the shell being processed, in calibres (1 = full calibre).</summary>
+        internal static float CurrentPenetratorCal = 1f;
 
         internal static string CurrentLabel => CurrentKind >= 0 ? AmmoKinds.Label(CurrentKind) : "Unknown";
 
@@ -120,7 +134,12 @@ namespace AmmoOverhaul
             if (info.AmmoType == null) info.AmmoType = CurrentLabel;
             Call(handlers, (Any, info.Event), info);
             Call(handlers, (Key(info.AmmoType), info.Event), info);
-            try { EventRaised?.Invoke(info); }
+            try
+            {
+                if (EventRaised != null)
+                    foreach (var d in EventRaised.GetInvocationList())
+                        using (Hitch.Time($"{d.Method.DeclaringType?.Name} {info.Event}")) ((Action<ShellEventInfo>)d)(info);
+            }
             catch (Exception e) { Plugin.Logger.LogWarning($"Shell effect listener failed: {e.Message}"); }
         }
 
@@ -216,8 +235,19 @@ namespace AmmoOverhaul
             return f == null ? -1 : (int)IL2CPP.il2cpp_field_get_offset((IntPtr)f.GetValue(null));
         }
 
+        // The impact mark the current NewEffect played (main thread), so a real hole can hide its decal.
+        private static IntPtr lastMark;
+
+        /// <summary>Hides the decal of the impact mark the current shell event played (back on before its next use).</summary>
+        internal static void HideLastMarkDecal()
+        {
+            if (lastMark == IntPtr.Zero) return;
+            try { Disable(lastMark, markDecal); } catch (Exception e) { Plugin.Verb($"Hiding the vanilla mark failed: {e.Message}"); }
+        }
+
         private static void NewEffect(IntPtr self, IntPtr infoPtr, IntPtr methodInfo)
         {
+            lastMark = IntPtr.Zero;
             ShellEventInfo info = default;
             ShellEvent? evt = null;
             VanillaEffectParts parts = VanillaEffectParts.None;
@@ -233,10 +263,15 @@ namespace AmmoOverhaul
                         info.AmmoType = ShellEffects.CurrentLabel;
                         info.Position = *(Vector3*)(p + 0x04);
                         info.Normal = *(Vector3*)(p + 0x10);
-                        info.Velocity = *(Vector3*)(p + 0x1C);
+                        info.Velocity = info.Departure = *(Vector3*)(p + 0x1C);
+                        // a ricochet carries the bounce; mirrored back so that what mirrors the approach (glance sparks)
+                        // runs along the shell's real path and the face stays on the side it came from
+                        if (info.Event == ShellEvent.Ricochet && info.Normal.sqrMagnitude > 1e-8f)
+                            info.Velocity = Vector3.Reflect(info.Departure, info.Normal.normalized);
                         IntPtr parent = *(IntPtr*)(p + 0x28);
                         info.Parent = parent != IntPtr.Zero ? new Transform(parent) : null;
                         info.CalibreMm = *(ushort*)(p + 0x30);
+                        info.PenetratorMm = info.CalibreMm * Math.Clamp(ShellEffects.CurrentPenetratorCal, 0.05f, 1f);
                         parts = ShellEffects.SuppressedFor(info.AmmoType, info.Event);
                         info.Suppressed = parts;
                     }
@@ -250,6 +285,7 @@ namespace AmmoOverhaul
                 try { newEffectOriginal(self, infoPtr, methodInfo); }
                 finally { pending = VanillaEffectParts.None; }
             }
+            if (evt.HasValue) ModuleOverhaulLink.EraDiag("game event", info, $"vanilla parts suppressed: {parts}");
             if (!evt.HasValue) return;
             if (logged < 30 && Plugin.Verbose.Value)
             {
@@ -270,6 +306,7 @@ namespace AmmoOverhaul
         {
             Reenable(self);
             markOriginal(self, info, methodInfo);
+            lastMark = self;
             Strip(self, markAudio, markVisual, markDecal);
         }
 

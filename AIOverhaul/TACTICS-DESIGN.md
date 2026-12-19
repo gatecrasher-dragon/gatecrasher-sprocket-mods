@@ -468,7 +468,37 @@ Both speeds are written to the log when the vehicle spawns, e.g. "Tiger: top spe
 | Smoke hook (§6c) | inactive, logs "retreat: no smoke module" |
 | Cost meter (§1a) | "AI cost" line every 10 s |
 
-**Not yet (phases 2 and 3):** cover finder, Hull-down, Peek and Fire, Hold & Angle, Bound Forward, Stalk, Pincer, Ambush, Charge (and its leader speed cap), Scouting, Face Threat, Finish, the 0.3 s re-acquire.
+**Phase 2 (coded, awaiting the first test):** `Cover.cs`, `Moves.cs`. Option: Options › Gameplay › "AI cover and positions"; config section [Positions].
+
+| Part | Status |
+|---|---|
+| Cover finder (§1a, §6b) | one shared queue, 2 searches per frame, 16 rays per step; navmesh-snapped candidates (16 ahead/beside for hull-down, 17 behind/beside for full cover); the game's AI obstruction mask; vehicles on the line are looked past; results cached per 10 m cell / 50 m threat cell for 20 s; checked against the target and up to 2 other threats |
+| How a position is driven | the plan stays the vanilla hold (FaceTargetTask); while a position is active its driver instructions are rewritten every tick (move to a point, reverse, face a direction, halt). The flank task's own face task is left alone |
+| Hold & Angle | hull 30° off the threat, on the side needing the least turn; a tank destroyer only as far as its gun still reaches (casemate: not at all); after 4 shots from one spot it looks for a hull-down spot again |
+| Hull-down | spot within 60 m where the target can't see the hull but the gun sees it; reverses there if the spot is behind; leaves when penetrated there (spot avoided) or after 20 s without a shot |
+| Peek and Fire | full cover + firing point ≤ 15 m; waits until loaded and the target just fired, or its gun points away, or 8 s; dash past the point, halt at the measured stopping distance; 1 shot (2–3 if its reload ≤ 4 s); back after the shots, after 4 s without a shot, or when hit; new cover after 3 peeks or a hit; gun held while dashing and reversing |
+| Bound Forward | Calm, target beyond 800 m: hull-down spot around a point 125 m closer; repeats while still too far |
+| Face Threat | hit by an enemy it hasn't seen: turns to the shot and reverses 25 m, for up to 12 s or until it sees the shooter |
+| Who uses what | Defensive, Fearful last tank, tank destroyers (Calm, Sneaky): Peek and Fire if reverse ≥ 15 mph, else Hull-down, else Hold & Angle. Calm: Bound Forward when far, else Hull-down, else Hold & Angle. Aggressive: unchanged (push / flank) |
+| 0.3 s re-acquire | in the aiming patch: a newly acquired target the gun is already laid on (within 2.5°) starts at 0.7 s of the 1 s acquire |
+| Stopping distance | measured per tank from its own halts (starts at 3 m/s²) |
+
+**Phase 2 risks to check at the first test:** the vanilla hold task's own flags (logged once per tank) and whether "face direction + stop and rotate" turns the hull as intended; whether the hold task survives while the target is out of sight in cover (if the game drops the plan, the tank waits in cover until it sees the enemy again); whether trees count in the obstruction mask; reverse speed is unknown until measured, so until then only tanks faster than 25 mph peek.
+
+**Phase 3 (coded, awaiting the first test):** `Tactics.cs` (team coordinator + tactics), Ambush in `Moves.cs`. Option: Options › Gameplay › "AI team tactics"; config section [Team tactics].
+
+| Part | Status |
+|---|---|
+| How a tactic is driven | the mod adds its own driver task to each tank that has a tactic: a vanilla move task at priority 250 whose update is replaced. With no tactic, or while a mission order is active, it passes through to the vanilla tasks below. A copy left behind when the task is re-added retires itself |
+| Team coordinator | once per second per team: groups of allies each within 150 m of another; runs charge, pincer and scouting for each group |
+| Charge | 3+ Aggressive/Calm tanks (the player counts and always leads), outnumbering the enemies known within 600 m of the target, majority with a clear advantage (Aggressive: always; Calm: odds ≥ 2, or it penetrates the target and the target has failed against it). Heaviest AI tank leads otherwise. Arrow slots 25 m back and 25 m out, alternating; Echelon when the enemies are > 30° off the charge line, stepping back away from them. Slots re-assigned each second (nearest free slot). AI leader capped at 20 mph by a throttle governor on the driver; followers uncapped. No stop-to-fire while charging, except tank destroyers. Within 150 m each tank goes for the target's side (a tank destroyer drives straight at it). Ends when no enemy is left around the target, the group no longer outnumbers it, or under 2 tanks; Fearful, Defensive, Sneaky or retreating members leave. 15 s before another charge |
+| Pincer | 2+ Aggressive/Calm tanks on one target whose front is too tough (blocked hits, much heavier, or front known to stop them): a tank destroyer holds the front if there is one (else the heaviest), angled; the others flank on alternate sides via a wide point and then the target's side, and hold there. Tank destroyers never flank |
+| Stalk | Sneaky (not a tank destroyer): wide point outside the target's view, then its side/rear 160 m out; holds fire en route; on arrival turns Aggressive for the shot; spotted → mood takes over |
+| Ambush | Sneaky tank destroyers, and Defensive tanks with an ally within 200 m that haven't been spotted: a hull-down spot, holding fire until the target shows its side/rear or comes within 400 m; spotted → leaves |
+| Scouting | Balanced approach only, no mission order: when nobody in the group has seen an enemy for 20 s and the team has no sighting from the last 20 s, the lightest tank faster than 20 mph (not a tank destroyer; the last tank always) scouts: to a vantage point that sees the newest uncleared sighting (up to 15 checks), looks 5 s, clears it, then the next; with nothing known it tours a loop of 8 points 150 m inside the map's WorldBounds, starting nearest and heading away first. Everyone else halts facing the last contact (or the map centre). Holds fire unless spotted or the shot is very likely to penetrate. Any sighting ends scouting |
+| Finish | the target is immobile or gunless and still fired in the last 10 s: drives to a point 100° off its gun, then fires; if it stops shooting for 12 s it is marked ignored (targeted last) |
+
+**Phase 3 risks to check at the first test:** that the replaced move-task update takes over (log "tactic driver task added", then tanks actually follow slots / waypoints); that the speed governor holds the leader near 20 mph; scouting halts every Balanced tank except the scout until the first sighting, so the opening of a skirmish changes completely (check it doesn't stall a match); non-scouts only halt and face (no hull-down search yet before contact).
 
 **Found in the first tests (fixed):** the game's ally count reads 0 inside formations (allies are now counted by the mod); knocked-out tanks kept counting as allies (now: all crew dead, or immobile with the commander dead); the game's "penetrated" flag on a hit only means the shell left the far side, and the ammo mod reports every detonated APHE as absorbed, so **a penetration is now judged by crew health dropping** on the hit; the hit-taken event never fires, so the victim learns from the shooter's report instead (only if it has seen the shooter).
 

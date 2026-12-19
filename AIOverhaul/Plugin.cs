@@ -54,6 +54,9 @@ namespace AIOverhaul
         internal static ConfigEntry<bool> SmartTargeting, FireDiscipline;
         internal static ConfigEntry<float> MoodHold, PlanHold, FearExitHold, RetreatLevelAggressive, RetreatLevelDefensive;
         internal static ConfigEntry<float> ShareDelay, ScoutMinMph, PeekMinReverseMph;
+        internal static ConfigEntry<bool> Positions, TeamTactics;
+        internal static ConfigEntry<float> ChargeLeaderMph, AmbushKillRange;
+        internal static ConfigEntry<float> BoundDistance, AngleDegrees, PeekMaxDistance, PeekWaitMax, ReacquireTime;
 
         internal static bool On => Enabled == null || Enabled.Value;
 
@@ -92,6 +95,17 @@ namespace AIOverhaul
             RetreatLevelDefensive = c.Bind("Tactics", "Fall back at penetration level (Defensive, Sneaky)", 1.0f, "Retreat threshold of a Defensive or Sneaky tank.");
             ScoutMinMph = c.Bind("Tactics", "Slowest scout (mph)", 20f, "Tanks with a lower top speed never scout (except the last tank alive).");
             PeekMinReverseMph = c.Bind("Tactics", "Slowest peek and fire reverse (mph)", 15f, "Tanks with a lower reverse speed never peek and fire.");
+            Positions = c.Bind("Positions", "Cover and positions", true,
+                "Holding tanks fight from cover: hull-down spots, peek and fire from full cover, angled armour, bounding forward between covers, turning to face unseen shooters.");
+            BoundDistance = c.Bind("Positions", "Bound forward beyond (m)", 800f, "A Calm tank further than this from its target advances to cover about 125 m closer.");
+            AngleDegrees = c.Bind("Positions", "Armour angle (degrees)", 30f, "How far a holding tank turns its hull off the threat.");
+            PeekMaxDistance = c.Bind("Positions", "Firing point within (m)", 15f, "A peek and fire firing point is at most this far from its cover.");
+            PeekWaitMax = c.Bind("Positions", "Longest wait in cover (s)", 8f, "A tank in cover peeks after this long even if the target has not fired.");
+            ReacquireTime = c.Bind("Positions", "Re-acquire time (s)", 0.3f, "Acquiring a target the gun is already laid on takes this long instead of the game's 1 s.");
+            TeamTactics = c.Bind("Team tactics", "Team tactics", true,
+                "Charges in arrow or echelon formation, pincers (one tank holds the front, others flank), stalking, scouting for unseen enemies, finishing crippled targets.");
+            ChargeLeaderMph = c.Bind("Team tactics", "Charge leader speed cap (mph)", 20f, "The AI tank leading a charge drives no faster than this so the group keeps together. The player is never capped.");
+            AmbushKillRange = c.Bind("Positions", "Ambush kill range (m)", 400f, "A tank in ambush opens fire at a target showing its front only within this range.");
             ShareDelay = c.Bind("Team data", "Report delay (s)", 2f, "Time for a finding to reach the rest of the team. 0 = instant.");
             BlockedHitsBeforePlanChange = c.Bind("Tactics", "Blocked hits before changing plan", 3,
                 "Hits that failed to penetrate, with no better ammunition left to try, before the AI changes its plan against that target.");

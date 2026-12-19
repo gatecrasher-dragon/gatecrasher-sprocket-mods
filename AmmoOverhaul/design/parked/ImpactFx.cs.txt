@@ -1,0 +1,505 @@
+using System;
+using System.Collections.Generic;
+using BepInEx.Configuration;
+using Sprocket.Vehicles.Weapons;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.VFX;
+
+namespace AmmoOverhaul
+{
+    /// <summary>
+    /// Impact effects per shell type, layered over the vanilla ones (Options > Graphics > Shell impact effects).
+    /// No new particle assets can be built here, so each effect is made of:
+    ///  - sparks: small glowing streaks drawn each frame, flying ballistically and cooling white -> yellow -> orange
+    ///    -> red as they age (an emissive copy of the game's lit material);
+    ///  - a flash: a glowing ball for a few frames, with a short point light;
+    ///  - dust puffs: extra instances of the game's own dirt-impact particle effect, sized and aimed per hit.
+    /// Recipes are per shell family (full-calibre kinetic, APCR, APDS, APFSDS, HEAT, HE, APHE burst) and outcome
+    /// (penetration: entry face and exit side, stopped, ricochet / edge glance, burst). Sizes scale with calibre.
+    /// </summary>
+    internal static class ImpactFx
+    {
+        internal static ConfigEntry<bool> Enabled;
+        internal static ConfigEntry<float> SparkBrightness, FlashLight;
+        internal static ConfigEntry<int> MaxSparks;
+
+        internal static void Bind(ConfigFile cfg)
+        {
+            Enabled = cfg.Bind("Impact effects", "Shell impact effects", true, "Sparks, flashes and dust per shell type on top of the vanilla effects.");
+            SparkBrightness = cfg.Bind("Impact effects", "Spark brightness", 14f, "Glow of sparks and flashes (not affected by camera exposure).");
+            FlashLight = cfg.Bind("Impact effects", "Flash light intensity", 60000f, "Peak intensity of an impact flash's light, scaled per hit.");
+            MaxSparks = cfg.Bind("Impact effects", "Most sparks at once", 700, "");
+        }
+
+        internal static void Install() => ShellEffects.EventRaised += OnEvent;
+
+        // ---- recipes ------------------------------------------------------------------------------------
+
+        private enum Dir { Back, Reflect, Along, Sphere }
+        private enum Side { Entry, Exit }
+
+        private struct Sparks
+        {
+            public int Count; public float Speed, SpeedTo, Cone, Life, Size; public int Temp; public Dir Dir; public Side Side;
+            public float Gravity, Drag;
+        }
+        private struct Flash { public float Size, Duration, Light; public int Temp; public Side Side; }
+        private struct Dust { public float Scale; public Dir Dir; public Side Side; }
+
+        private sealed class Recipe
+        {
+            public Sparks[] Sparks = Array.Empty<Sparks>();
+            public Flash[] Flashes = Array.Empty<Flash>();
+            public Dust[] Dust = Array.Empty<Dust>();
+        }
+
+        // Temperatures: 0 white, 1 yellow, 2 orange, 3 red.
+        private static Sparks S(int count, float v0, float v1, float cone, int temp, Dir dir, Side side = Side.Entry, float life = 0.5f, float size = 0.025f, float gravity = 1f, float drag = 1.5f) =>
+            new() { Count = count, Speed = v0, SpeedTo = v1, Cone = cone, Temp = temp, Dir = dir, Side = side, Life = life, Size = size, Gravity = gravity, Drag = drag };
+        private static Flash F(float size, float dur, int temp, float light, Side side = Side.Entry) => new() { Size = size, Duration = dur, Temp = temp, Light = light, Side = side };
+        private static Dust D(float scale, Dir dir = Dir.Back, Side side = Side.Entry) => new() { Scale = scale, Dir = dir, Side = side };
+
+        private static Recipe RecipeOf(string family, ShellEvent evt)
+        {
+            switch (family)
+            {
+                case "apcr":
+                case "apds":                    // a tungsten-carbide core: finer, whiter, more numerous sparks; less dust
+                    bool apds = family == "apds";
+                    return evt switch
+                    {
+                        ShellEvent.Penetration => new Recipe
+                        {
+                            Sparks = new[] { S(apds ? 24 : 30, 10, 25, 60, 0, Dir.Back, life: 0.45f, size: 0.018f), S(apds ? 26 : 30, 15, 30, 30, 0, Dir.Along, Side.Exit, 0.6f, 0.018f) },
+                            Flashes = new[] { F(0.28f, 0.06f, 0, 1f) },
+                            Dust = new[] { D(0.3f) },
+                        },
+                        ShellEvent.NonPenetration => new Recipe   // the core shatters on the face
+                        {
+                            Sparks = new[] { S(50, 10, 28, 80, 0, Dir.Back, life: 0.5f, size: 0.018f) },
+                            Flashes = new[] { F(0.35f, 0.07f, 0, 1.1f) },
+                            Dust = new[] { D(0.4f) },
+                        },
+                        ShellEvent.Ricochet or ShellEvent.EdgeGlance => new Recipe
+                        {
+                            Sparks = new[] { S(30, 15, 35, 15, 0, Dir.Reflect, life: 0.5f, size: 0.018f) },
+                            Flashes = new[] { F(0.2f, 0.05f, 0, 0.6f) },
+                            Dust = new[] { D(0.25f, Dir.Reflect) },
+                        },
+                        _ => null,
+                    };
+                case "apfsds":                  // a long rod: a white-hot shower, pyrophoric fragments burning longer
+                    return evt switch
+                    {
+                        ShellEvent.Penetration => new Recipe
+                        {
+                            Sparks = new[] { S(40, 15, 35, 45, 0, Dir.Back, life: 0.8f, size: 0.02f), S(60, 20, 45, 22, 0, Dir.Along, Side.Exit, 0.9f, 0.02f) },
+                            Flashes = new[] { F(0.45f, 0.1f, 0, 1.6f), F(0.3f, 0.08f, 0, 0.8f, Side.Exit) },
+                            Dust = new[] { D(0.35f) },
+                        },
+                        ShellEvent.NonPenetration => new Recipe
+                        {
+                            Sparks = new[] { S(70, 15, 35, 60, 0, Dir.Back, life: 0.8f, size: 0.02f) },
+                            Flashes = new[] { F(0.45f, 0.1f, 0, 1.6f) },
+                            Dust = new[] { D(0.45f) },
+                        },
+                        ShellEvent.Ricochet or ShellEvent.EdgeGlance => new Recipe
+                        {
+                            Sparks = new[] { S(45, 20, 45, 12, 0, Dir.Reflect, life: 0.7f, size: 0.02f) },
+                            Flashes = new[] { F(0.3f, 0.07f, 0, 1f) },
+                            Dust = new[] { D(0.3f, Dir.Reflect) },
+                        },
+                        _ => null,
+                    };
+                case "heat":                    // the jet: molten streaks straight through; a big flash and dust cloud at the burst
+                    return evt switch
+                    {
+                        ShellEvent.Penetration => new Recipe
+                        {
+                            Sparks = new[] { S(30, 30, 60, 8, 0, Dir.Along, Side.Exit, 0.5f, 0.03f, 0.3f, 0.5f), S(10, 8, 20, 50, 1, Dir.Back) },
+                            Flashes = new[] { F(0.3f, 0.08f, 0, 1f, Side.Exit) },
+                        },
+                        ShellEvent.Explosion => new Recipe
+                        {
+                            Sparks = new[] { S(25, 6, 15, 80, 2, Dir.Back, life: 0.7f) },
+                            Flashes = new[] { F(0.8f, 0.12f, 1, 2.5f) },
+                            Dust = new[] { D(1.1f) },
+                        },
+                        ShellEvent.NonPenetration => new Recipe { Sparks = new[] { S(20, 6, 14, 70, 2, Dir.Back) }, Dust = new[] { D(0.6f) } },
+                        ShellEvent.Ricochet or ShellEvent.EdgeGlance => new Recipe { Sparks = new[] { S(20, 10, 25, 20, 1, Dir.Reflect) }, Dust = new[] { D(0.4f, Dir.Reflect) } },
+                        _ => null,
+                    };
+                case "he":                      // HE: an orange fireball flash, burning fragments, a heavy dust cloud
+                    return evt switch
+                    {
+                        ShellEvent.Explosion => new Recipe
+                        {
+                            Sparks = new[] { S(35, 8, 20, 85, 2, Dir.Back, life: 0.8f, size: 0.03f, gravity: 1.2f) },
+                            Flashes = new[] { F(1.0f, 0.15f, 2, 3f) },
+                            Dust = new[] { D(1.5f), D(0.9f, Dir.Sphere) },
+                        },
+                        ShellEvent.Penetration => new Recipe
+                        {
+                            Sparks = new[] { S(30, 8, 20, 50, 2, Dir.Along, Side.Exit, 0.7f, 0.03f) },
+                            Dust = new[] { D(0.7f, Dir.Along, Side.Exit) },
+                        },
+                        ShellEvent.NonPenetration => new Recipe { Sparks = new[] { S(15, 6, 14, 70, 2, Dir.Back) }, Dust = new[] { D(0.7f) } },
+                        ShellEvent.Ricochet or ShellEvent.EdgeGlance => new Recipe { Sparks = new[] { S(15, 10, 22, 25, 2, Dir.Reflect) }, Dust = new[] { D(0.5f, Dir.Reflect) } },
+                        _ => null,
+                    };
+                default:                        // full-calibre kinetic (AP, APHE, APC, APCBC, capped HE versions)
+                    return evt switch
+                    {
+                        ShellEvent.Penetration => new Recipe
+                        {
+                            Sparks = new[] { S(14, 8, 18, 55, 2, Dir.Back), S(22, 10, 25, 35, 1, Dir.Along, Side.Exit, 0.6f) },
+                            Flashes = new[] { F(0.25f, 0.07f, 1, 1f) },
+                            Dust = new[] { D(0.5f) },
+                        },
+                        ShellEvent.NonPenetration => new Recipe
+                        {
+                            Sparks = new[] { S(30, 6, 16, 70, 2, Dir.Back, life: 0.6f) },
+                            Flashes = new[] { F(0.3f, 0.08f, 1, 1f) },
+                            Dust = new[] { D(0.6f) },
+                        },
+                        ShellEvent.Ricochet or ShellEvent.EdgeGlance => new Recipe
+                        {
+                            Sparks = new[] { S(26, 12, 30, 18, 1, Dir.Reflect) },
+                            Flashes = new[] { F(0.2f, 0.05f, 1, 0.6f) },
+                            Dust = new[] { D(0.4f, Dir.Reflect) },
+                        },
+                        ShellEvent.Explosion => new Recipe   // APHE / capped HE burst inside the vehicle
+                        {
+                            Sparks = new[] { S(30, 6, 15, 180, 2, Dir.Sphere, life: 0.7f) },
+                            Flashes = new[] { F(0.7f, 0.12f, 2, 2.5f) },
+                            Dust = new[] { D(0.6f, Dir.Sphere) },
+                        },
+                        _ => null,
+                    };
+            }
+        }
+
+        private static string FamilyOf(string label) => (label ?? "").ToUpperInvariant() switch
+        {
+            "APCR" => "apcr",
+            "APDS" => "apds",
+            "APFSDS" => "apfsds",
+            "HEAT" or "HEAT-FS" => "heat",
+            "HE" => "he",
+            _ => "kinetic",
+        };
+
+        // ---- events -------------------------------------------------------------------------------------
+
+        private static readonly System.Random rng = new();
+        private static float U(float a, float b) => a + (b - a) * (float)rng.NextDouble();
+
+        private static void OnEvent(ShellEventInfo info)
+        {
+            if (Enabled == null || !Enabled.Value) return;
+            try
+            {
+                var recipe = RecipeOf(FamilyOf(info.AmmoType), info.Event);
+                if (recipe == null) return;
+                Vector3 d = info.Velocity.sqrMagnitude > 1e-4f ? info.Velocity.normalized : -info.Normal.normalized;
+                if (d.sqrMagnitude < 0.5f) d = Vector3.down;
+                // Surface normal towards the shooter (the game's HitNormal is not always unit or facing out).
+                Vector3 n = info.Normal.sqrMagnitude > 1e-8f ? info.Normal.normalized : -d;
+                if (Vector3.Dot(n, d) > 0f) n = -n;
+                Vector3 entry = info.Position;
+                Vector3 exit = entry + d * 0.06f;
+                if (PenetrationHoles.LastHole is { } h && Time.time - h.time < 0.05f && (h.entry - entry).sqrMagnitude < 0.25f) exit = h.exit + d * 0.02f;
+
+                float cal = Math.Max(5f, info.PenetratorMm > 0f ? Math.Max(info.PenetratorMm, info.CalibreMm * 0.5f) : info.CalibreMm) / 75f;
+                float countK = Mathf.Clamp(Mathf.Sqrt(cal), 0.35f, 1.8f), sizeK = Mathf.Clamp(Mathf.Sqrt(cal), 0.6f, 1.6f), flashK = Mathf.Clamp(cal, 0.35f, 3f);
+                Vector3 reflect = Vector3.Reflect(d, n);
+
+                Vector3 Axis(Dir dir) => dir switch { Dir.Back => n, Dir.Reflect => reflect, Dir.Along => d, _ => Vector3.up };
+                foreach (var s in recipe.Sparks)
+                {
+                    Vector3 at = s.Side == Side.Exit ? exit : entry + n * 0.01f;
+                    int count = Math.Max(1, Mathf.RoundToInt(s.Count * countK));
+                    for (int i = 0; i < count; i++)
+                    {
+                        Vector3 dirV = s.Dir == Dir.Sphere ? UnityEngine.Random.onUnitSphere : Cone(Axis(s.Dir), s.Cone);
+                        if (s.Dir == Dir.Back && Vector3.Dot(dirV, n) < 0f) dirV = Vector3.Reflect(dirV, n);
+                        Spawn(at, dirV * U(s.Speed, s.SpeedTo), s.Life * U(0.6f, 1.3f), s.Size * sizeK * U(0.7f, 1.3f), s.Temp, s.Gravity, s.Drag);
+                    }
+                }
+                foreach (var f in recipe.Flashes)
+                    AddFlash(f.Side == Side.Exit ? exit : entry + n * 0.02f, f.Size * flashK, f.Duration, f.Temp, f.Light * flashK);
+                foreach (var du in recipe.Dust)
+                {
+                    Vector3 at = du.Side == Side.Exit ? exit : entry + n * 0.02f;
+                    Vector3 axis = du.Dir == Dir.Sphere ? Vector3.up : Axis(du.Dir);
+                    Puff(at, axis, du.Scale * Mathf.Clamp(cal, 0.4f, 2.5f));
+                }
+            }
+            catch (Exception e) { Plugin.Verb($"Impact effect failed: {e.Message}"); }
+        }
+
+        private static Vector3 Cone(Vector3 axis, float degrees)
+        {
+            float a = degrees * Mathf.Deg2Rad * Mathf.Sqrt(U(0f, 1f));
+            float b = U(0f, Mathf.PI * 2f);
+            Vector3 t1 = Vector3.Cross(axis, Mathf.Abs(axis.y) < 0.9f ? Vector3.up : Vector3.right).normalized, t2 = Vector3.Cross(axis, t1);
+            return (axis * Mathf.Cos(a) + (t1 * Mathf.Cos(b) + t2 * Mathf.Sin(b)) * Mathf.Sin(a)).normalized;
+        }
+
+        // ---- sparks and flashes ---------------------------------------------------------------------------
+
+        private struct Spark { public Vector3 P, V; public float Age, Life, Size, Gravity, Drag; public int Temp; }
+        private struct FlashBall { public Vector3 P; public float Age, Dur, Size; public int Temp; public int Light; }
+        private static readonly List<Spark> sparks = new();
+        private static readonly List<FlashBall> flashes = new();
+
+        private static void Spawn(Vector3 p, Vector3 v, float life, float size, int temp, float g, float drag)
+        {
+            if (sparks.Count >= MaxSparks.Value) sparks.RemoveAt(0);
+            sparks.Add(new Spark { P = p, V = v, Life = life, Size = size, Temp = temp, Gravity = g, Drag = drag });
+        }
+
+        private static void AddFlash(Vector3 p, float size, float dur, int temp, float light)
+        {
+            int l = light > 0f ? Lights.Start(p, TempColour(temp), FlashLight.Value * light, Math.Max(2f, size * 12f), dur * 1.5f) : -1;
+            flashes.Add(new FlashBall { P = p, Dur = dur, Size = size, Temp = temp, Light = l });
+        }
+
+        private static readonly Color[] temps =
+        {
+            new(1.00f, 0.95f, 0.85f), new(1.00f, 0.80f, 0.35f), new(1.00f, 0.45f, 0.10f), new(0.70f, 0.12f, 0.03f),
+        };
+        private static Color TempColour(int t) => temps[Math.Clamp(t, 0, 3)];
+
+        private static Material[] sparkMats, flashMats;
+        private static Mesh streak, ball;
+        private static bool matsTried;
+
+        private static bool Materials()
+        {
+            if (sparkMats != null) return true;
+            if (matsTried) return false;
+            matsTried = true;
+            try
+            {
+                Material source = null;
+                foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+                    if (m != null && m.shader != null && m.shader.name == "HDRP/Lit") { source = m; break; }
+                if (source == null) { Plugin.Logger.LogWarning("Impact effects: no HDRP/Lit material found; sparks and flashes off (dust still plays)."); return false; }
+                Material Make(Color c, float k)
+                {
+                    var m = new Material(source) { name = "AO spark", hideFlags = HideFlags.DontUnloadUnusedAsset };
+                    if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.black);
+                    if (m.HasProperty("_BaseColorMap")) m.SetTexture("_BaseColorMap", null);
+                    if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0f);
+                    if (m.HasProperty("_EmissiveExposureWeight")) m.SetFloat("_EmissiveExposureWeight", 0f);
+                    if (m.HasProperty("_EmissiveColor")) m.SetColor("_EmissiveColor", c * k);
+                    return m;
+                }
+                float b = SparkBrightness.Value;
+                sparkMats = new Material[4]; flashMats = new Material[4];
+                for (int i = 0; i < 4; i++) { sparkMats[i] = Make(temps[i], b); flashMats[i] = Make(temps[i], b * 2.5f); }
+                streak = Box();
+                ball = Ball();
+                Plugin.Verb($"Impact effects: spark material from '{source.name}'.");
+                return true;
+            }
+            catch (Exception e) { Plugin.Logger.LogWarning($"Impact effects: spark material failed: {e.Message}"); sparkMats = null; return false; }
+        }
+
+        private static Mesh Box()
+        {
+            var v = new List<Vector3>(); var t = new List<int>(); var nr = new List<Vector3>();
+            Vector3[] dirs = { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
+            foreach (var f in dirs)
+            {
+                Vector3 a = Vector3.Cross(f, Mathf.Abs(f.y) < 0.9f ? Vector3.up : Vector3.right), b = Vector3.Cross(f, a);
+                int s = v.Count;
+                v.Add((f - a - b) * 0.5f); v.Add((f + a - b) * 0.5f); v.Add((f + a + b) * 0.5f); v.Add((f - a + b) * 0.5f);
+                for (int i = 0; i < 4; i++) nr.Add(f);
+                Vector3 g = Vector3.Cross(v[s + 1] - v[s], v[s + 2] - v[s]);
+                if (Vector3.Dot(g, f) >= 0f) { t.Add(s); t.Add(s + 1); t.Add(s + 2); t.Add(s); t.Add(s + 2); t.Add(s + 3); }
+                else { t.Add(s); t.Add(s + 2); t.Add(s + 1); t.Add(s); t.Add(s + 3); t.Add(s + 2); }
+            }
+            var m = new Mesh { name = "AO spark", hideFlags = HideFlags.DontUnloadUnusedAsset };
+            m.vertices = v.ToArray(); m.normals = nr.ToArray(); m.triangles = t.ToArray(); m.RecalculateBounds();
+            return m;
+        }
+
+        private static Mesh Ball()
+        {
+            const int lat = 8, lon = 12;
+            var v = new List<Vector3>(); var t = new List<int>();
+            for (int i = 0; i <= lat; i++)
+                for (int j = 0; j <= lon; j++)
+                {
+                    float th = Mathf.PI * i / lat, ph = Mathf.PI * 2f * j / lon;
+                    v.Add(new Vector3(Mathf.Sin(th) * Mathf.Cos(ph), Mathf.Cos(th), Mathf.Sin(th) * Mathf.Sin(ph)) * 0.5f);
+                }
+            for (int i = 0; i < lat; i++)
+                for (int j = 0; j < lon; j++)
+                {
+                    int a = i * (lon + 1) + j, b = a + lon + 1;
+                    t.Add(a); t.Add(a + 1); t.Add(b); t.Add(b); t.Add(a + 1); t.Add(b + 1);
+                }
+            var m = new Mesh { name = "AO flash", hideFlags = HideFlags.DontUnloadUnusedAsset };
+            m.vertices = v.ToArray(); m.triangles = t.ToArray(); m.RecalculateNormals(); m.RecalculateBounds();
+            return m;
+        }
+
+        /// <summary>Moves, cools and draws sparks and flashes; fades lights; frees finished dust puffs.</summary>
+        internal static void Tick()
+        {
+            float dt = Time.deltaTime;
+            if (dt <= 0f) return;
+            bool draw = (sparks.Count > 0 || flashes.Count > 0) && Materials();
+            for (int i = sparks.Count - 1; i >= 0; i--)
+            {
+                var s = sparks[i];
+                s.Age += dt;
+                if (s.Age >= s.Life) { sparks.RemoveAt(i); continue; }
+                s.V += Vector3.down * (9.81f * s.Gravity * dt);
+                s.V *= Mathf.Max(0f, 1f - s.Drag * dt);
+                s.P += s.V * dt;
+                sparks[i] = s;
+                if (!draw) continue;
+                float f = s.Age / s.Life;
+                int temp = Math.Min(3, s.Temp + (int)(f * 2.8f));
+                float speed = s.V.magnitude;
+                float w = s.Size * 0.35f * Mathf.Sqrt(1f - f);
+                var rot = speed > 1e-3f ? Quaternion.LookRotation(s.V / speed) : Quaternion.identity;
+                var mtx = Matrix4x4.TRS(s.P, rot, new Vector3(w, w, s.Size + speed * 0.012f));
+                Graphics.DrawMesh(streak, mtx, sparkMats[temp], 0, null, 0, null, ShadowCastingMode.Off, false);
+            }
+            for (int i = flashes.Count - 1; i >= 0; i--)
+            {
+                var fl = flashes[i];
+                fl.Age += dt;
+                if (fl.Age >= fl.Dur) { flashes.RemoveAt(i); continue; }
+                flashes[i] = fl;
+                if (!draw) continue;
+                float k = fl.Age / fl.Dur;
+                float size = fl.Size * (0.5f + 0.8f * k) * (1f - k * k);
+                Graphics.DrawMesh(ball, Matrix4x4.TRS(fl.P, Quaternion.identity, Vector3.one * size), flashMats[Math.Clamp(fl.Temp, 0, 3)], 0, null, 0, null, ShadowCastingMode.Off, false);
+            }
+            Lights.Tick(dt);
+            Puffs.Tick();
+        }
+
+        // ---- flash lights --------------------------------------------------------------------------------
+
+        private static class Lights
+        {
+            private sealed class L { public GameObject Go; public Light Light; public float Age, Dur, Peak; }
+            private static readonly List<L> pool = new();
+            private const int Max = 8;
+            private static bool failed;
+
+            internal static int Start(Vector3 p, Color c, float intensity, float range, float dur)
+            {
+                if (failed) return -1;
+                try
+                {
+                    L slot = null;
+                    foreach (var l in pool) if (l.Go != null && l.Age >= l.Dur) { slot = l; break; }
+                    if (slot == null && pool.Count < Max)
+                    {
+                        var go = new GameObject("AO_ImpactLight") { hideFlags = HideFlags.DontSave };
+                        UnityEngine.Object.DontDestroyOnLoad(go);
+                        var light = go.AddComponent<Light>();
+                        try { if (go.GetComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>() == null) go.AddComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>(); } catch { }
+                        light.type = LightType.Point;
+                        light.shadows = LightShadows.None;
+                        slot = new L { Go = go, Light = light };
+                        pool.Add(slot);
+                    }
+                    if (slot == null) return -1;
+                    slot.Go.transform.position = p;
+                    slot.Light.color = c;
+                    slot.Light.range = range;
+                    slot.Light.intensity = intensity;
+                    slot.Light.enabled = true;
+                    slot.Age = 0f; slot.Dur = dur; slot.Peak = intensity;
+                    return pool.IndexOf(slot);
+                }
+                catch (Exception e) { failed = true; Plugin.Logger.LogWarning($"Impact effects: flash lights off: {e.Message}"); return -1; }
+            }
+
+            internal static void Tick(float dt)
+            {
+                foreach (var l in pool)
+                {
+                    if (l.Go == null || l.Light == null || l.Age >= l.Dur) continue;
+                    l.Age += dt;
+                    float f = 1f - l.Age / l.Dur;
+                    if (f <= 0f) { l.Light.enabled = false; continue; }
+                    l.Light.intensity = l.Peak * f * f;
+                }
+            }
+        }
+
+        // ---- dust puffs (the game's own dirt-impact effect) ---------------------------------------------
+
+        private static class Puffs
+        {
+            private static VisualEffectAsset asset;
+            private static float duration = 3f;
+            private static bool tried;
+            private sealed class P { public GameObject Go; public float End; }
+            private static readonly List<P> live = new();
+            private const int Max = 24;
+
+            private static bool Asset()
+            {
+                if (asset != null) return true;
+                if (tried) return false;
+                tried = true;
+                try
+                {
+                    foreach (var e in Resources.FindObjectsOfTypeAll<ProjectileImpactEffect>())
+                    {
+                        if (e == null) continue;
+                        var a = e.environmentImpactAssets;
+                        if (a.VisualEffect == null) continue;
+                        asset = a.VisualEffect;
+                        duration = Mathf.Clamp(a.Duration, 1f, 8f);
+                        break;
+                    }
+                    if (asset == null) Plugin.Logger.LogWarning("Impact effects: no dirt-impact effect found; no dust puffs.");
+                    else Plugin.Verb($"Impact effects: dust from '{asset.name}', {duration:0.#} s.");
+                }
+                catch (Exception e) { Plugin.Logger.LogWarning($"Impact effects: dust lookup failed: {e.Message}"); }
+                return asset != null;
+            }
+
+            internal static void Play(Vector3 at, Vector3 axis, float scale)
+            {
+                if (!Asset()) return;
+                while (live.Count >= Max) { Free(live[0]); live.RemoveAt(0); }
+                var go = new GameObject("AO_DustPuff") { hideFlags = HideFlags.DontSave };
+                go.transform.position = at;
+                go.transform.rotation = Quaternion.LookRotation(axis.sqrMagnitude > 1e-6f ? axis : Vector3.up);
+                go.transform.localScale = Vector3.one * Mathf.Clamp(scale, 0.1f, 4f);
+                var vfx = go.AddComponent<VisualEffect>();
+                vfx.visualEffectAsset = asset;
+                vfx.Play();
+                live.Add(new P { Go = go, End = Time.time + duration });
+            }
+
+            private static void Free(P p) { try { if (p.Go != null) UnityEngine.Object.Destroy(p.Go); } catch { } }
+
+            internal static void Tick()
+            {
+                float now = Time.time;
+                for (int i = live.Count - 1; i >= 0; i--)
+                    if (live[i].Go == null || now >= live[i].End) { Free(live[i]); live.RemoveAt(i); }
+            }
+        }
+
+        private static void Puff(Vector3 at, Vector3 axis, float scale)
+        {
+            try { Puffs.Play(at, axis, scale); } catch (Exception e) { Plugin.Verb($"Dust puff failed: {e.Message}"); }
+        }
+    }
+}

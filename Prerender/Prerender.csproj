@@ -5,4 +5,20 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\ModuleOverhaul\StereoModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\LaserModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\BatteryModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\FcsModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\Bake.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\PanelKit.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\DigitalModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\DriverModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\EraModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\EraKit.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\TrackExpansion\Models\*.cs" Link="TrackExpansion\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Drawing.Common" Version="9.0.0" />
+  </ItemGroup>
 </Project>

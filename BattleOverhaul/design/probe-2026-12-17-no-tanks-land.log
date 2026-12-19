@@ -1,0 +1,75 @@
+heartbeat t=11.0 drivers=4 paths=4
+heartbeat t=12.0 drivers=4 paths=26
+heartbeat t=13.0 drivers=4 paths=46
+heartbeat t=14.0 drivers=4 paths=66
+heartbeat t=15.0 drivers=4 paths=86
+heartbeat t=16.0 drivers=4 paths=106
+heartbeat t=17.0 drivers=4 paths=126
+heartbeat t=18.0 drivers=4 paths=146
+==================== Battle Overhaul nav probe  2026-12-17 09:13:12  scene 'No Tank's Land'  t=18.9s
+--- Driver settings (starting)
+--- Driver settings
+  MaxDistanceFromComputedPath (static) = 10
+  AvoidanceTickInterval (static) = 8
+  minDestinationDistance = 1
+  minThrottleDist = 0.1
+  maxThrottleDist = 5
+  predictionTime = 1
+  stopAndRotateEnter / Exit = 80 / 10
+  maxReverseDistance / reverseAngle = 20 / 120
+  AvoidanceDetectionRange (static) = 20
+  distinct minDestinationDistance values across 4 drivers: 1
+
+--- Path statistics (starting)
+--- Path statistics
+  A24 Pamafor (1)              calls=  161 rate= 20.12/s fails=161 offPath=0 meanShift=   0.0m mean=0.010ms max=0.264ms corners/path=0.0
+  A24 Pamafor (1)              calls=    1 rate=  0.12/s fails=0 offPath=0 meanShift=   0.0m mean=0.982ms max=0.982ms corners/path=25.0
+  A24 Pamafor (1)              calls=    1 rate=  0.12/s fails=0 offPath=0 meanShift=   0.0m mean=0.775ms max=0.775ms corners/path=19.0
+  A24 Pamafor (1)              calls=    1 rate=  0.12/s fails=0 offPath=0 meanShift=   0.0m mean=0.548ms max=0.548ms corners/path=21.0
+  TOTAL 4 drivers over 8s: 164 paths = 20.50/s, offPath-triggered 0, fails 161, CPU 4.0ms total = 0.495ms per second, worst single 0.982ms
+
+--- Terrain and slopes (starting)
+--- Terrain and slopes
+  WorldBounds centre=(-124.83, -18.98, 91.00) size=(545.60, 26.33, 1008.00) thickness=15
+  active terrains: 2
+  'Terrain_(-102.0, 0.0, 686.0)' pos=(-102.00, 0.00, 686.00) size=(1000.00, 20.00, 1000.00) heightmap=1025 alphamap=1024x3 trees=273 overlapsBounds=False
+  'Terrain' pos=(-102.00, 0.00, -314.00) size=(1000.00, 20.00, 1000.00) heightmap=1025 alphamap=1024x3 trees=612 overlapsBounds=True
+       slopes 0-5:76.1%  5-10:15.2%  10-15:3.9%  15-20:1.4%  20-25:0.8%  25-30:0.5%  30-35:0.5%  35-40:1.0%  40-45:0.4%  45-60:0.1%  max=56.6  steeper than agentSlope 23: 2.84%
+
+--- Navmesh surfaces and agent types (starting)
+--- Navmesh surfaces and agent types
+  active NavMeshSurfaces: 1
+  [0] 'Terrain' agentTypeID=0 collect=All geometry=PhysicsColliders layerMask=0xFFFFFFFF defaultArea=0
+       centre=(0.00, 2.00, 0.00) size=(10.00, 10.00, 10.00) overrideVoxel=False voxel=0.8333333 overrideTile=False tile=256 minRegion=2 heightMesh=False hasData=True
+       data bounds=Center: (500.00, 15.15, 1000.00), Extents: (500.05, 16.56, 1000.05)
+  agent types: 1
+  type 0: radius=2.5 height=5 slope=23 climb=0.5 ledgeDrop=0 jump=0 minRegion=2 voxel=auto tile=auto
+  area 0 cost=1
+  area 1 cost=1
+  area 2 cost=2
+  area 3 cost=10
+
+--- Path query benchmark (starting)
+--- Path query benchmark
+  points on navmesh: 16
+    1080m straight: ok=True PathPartial 1.673ms corners=24 length=1015m
+       ∞m straight: ok=False PathInvalid 0.001ms corners=0 length=0m
+     933m straight: ok=True PathPartial 1.226ms corners=27 length=993m
+     655m straight: ok=True PathPartial 1.104ms corners=28 length=735m
+       ∞m straight: ok=False PathInvalid 0.000ms corners=0 length=0m
+     NaNm straight: ok=False PathInvalid 0.000ms corners=0 length=0m
+       ∞m straight: ok=False PathInvalid 0.000ms corners=0 length=0m
+     380m straight: ok=True PathComplete 0.014ms corners=4 length=383m
+    1080m straight: ok=True PathPartial 0.261ms corners=14 length=1500m
+       ∞m straight: ok=False PathInvalid 0.000ms corners=0 length=0m
+     933m straight: ok=True PathPartial 0.003ms corners=4 length=44m
+     655m straight: ok=True PathPartial 0.188ms corners=16 length=1035m
+  CalculatePath median=0.014ms max=1.673ms over 12 runs
+
+--- Builder test (200 m box) (starting)
+--- Builder test (200 m box)
+  bounds=Center: (434.91, 5.44, 883.99), Extents: (100.00, 200.00, 100.00)  CollectSources: 17 sources (Mesh 12, Sphere 4, Terrain 1) in 2.8ms
+  BuildNavMeshData: OK in 15.6ms (slope=23 climb=0.5 radius=2.5)
+  built data bounds=Center: (434.91, 5.44, 883.99), Extents: (100.00, 200.00, 100.00)
+
+--- Filtered path query (risky interop call) (starting)

@@ -230,6 +230,7 @@ namespace AmmoOverhaul
             public float[] RestZ;
             public bool Rides;                                     // the breech object itself moves with a barrel
             public bool Shown = true, SeenOn;                      // SeenOn: the game has had its own breech renderers on
+            public float FiredAt = -10f, FiredFrom, Stroke = 1f;   // the recoil stroke: when, from where, time scale
         }
 
         private static readonly Dictionary<string, Model> models = new();
@@ -258,7 +259,9 @@ namespace AmmoOverhaul
                 default:
                     var l = Art.Breech.All[design];
                     m = Art.Breech.Build(l, propellant, 0f, 0f, false);
-                    model.Travel = Art.Breech.RecoilTravel * calibre;
+                    // The breech's tubes must never leave their cylinders: short propellant means a short base.
+                    float inner = Math.Max(0.3f, Math.Min(2.2f, propellant + Art.Breech.DefaultBlockDepth - Art.Breech.RingLength - Art.Breech.Flange - 0.25f));
+                    model.Travel = Math.Max(0.1f, Math.Min(Art.Breech.RecoilTravel, inner - 0.2f)) * calibre * TravelScale;
                     float open = Art.Breech.OpenTravel(l) * calibre;
                     model.OpenBy = l.Horizontal ? new Vector3(open, 0f, 0f) : new Vector3(0f, -open, 0f);
                     break;
@@ -369,7 +372,7 @@ namespace AmmoOverhaul
                 Base = root.Find("base"), Recoil = root.Find("recoil"), Vanilla = vanilla.ToArray(), Depth = depth, Follow = follow,
             };
             e.Block = e.Recoil != null ? e.Recoil.Find("block") : null;
-            if (entries.TryGetValue(breech.Pointer, out var old)) e.Open = old.Open;
+            if (entries.TryGetValue(breech.Pointer, out var old)) { e.Open = old.Open; e.FiredAt = old.FiredAt; e.FiredFrom = old.FiredFrom; e.Stroke = old.Stroke; }
 
             int layer = vanilla.Count > 0 ? vanilla[0].gameObject.layer : host.gameObject.layer;
             uint mask = 0;
@@ -393,7 +396,7 @@ namespace AmmoOverhaul
             e.Own = own.ToArray();
             root.gameObject.layer = layer;
             entries[breech.Pointer] = e;
-            Pose(e, 0f);
+            Pose(e, 0f, 0f);
 
             if (logged.Add(key))
             {
@@ -506,13 +509,79 @@ namespace AmmoOverhaul
             catch { }
         }
 
-        private static void Pose(Entry e, float recoil)
+        // The recoil stroke (seconds): the breech slams back, and runs out again almost as fast, easing onto its
+        // buffer for the last part. Not the game's slow barrel return.
+        internal static BepInEx.Configuration.ConfigEntry<float> RecoilTime, ReturnTime, Travel;
+        /// <summary>Share of the full recoil travel (2 calibres, less on a short base) the breech actually moves.</summary>
+        internal static float TravelScale => Math.Clamp(Travel?.Value ?? 0.75f, 0.1f, 1f);
+        internal static float BackSeconds => Math.Max(0.01f, RecoilTime?.Value ?? 0.12f);
+        internal static float OutSeconds => Math.Max(0.01f, ReturnTime?.Value ?? 0.3f);
+
+        internal static void Bind(BepInEx.Configuration.ConfigFile cfg)
+        {
+            RecoilTime = cfg.Bind("Breech recoil", "Recoil time (s)", 0.12f, "");
+            ReturnTime = cfg.Bind("Breech recoil", "Return time (s)", 0.3f, "");
+            Travel = cfg.Bind("Breech recoil", "Travel (share of full)", 0.75f, "");
+        }
+
+        /// <summary>Fraction of the travel the breech is back, <paramref name="t"/> seconds after firing.</summary>
+        internal static float Stroke(float t, float from)
+        {
+            if (t < 0f) return from;
+            if (t < BackSeconds) { float x = t / BackSeconds; return from + (1f - from) * (1f - (1f - x) * (1f - x)); }
+            t -= BackSeconds;
+            if (t < OutSeconds) { float x = t / OutSeconds; return 1f - x * x * (3f - 2f * x); }
+            return 0f;
+        }
+
+        /// <summary>A gun fired: its breech model recoils.</summary>
+        internal static void Fired(CannonBehaviour b)
+        {
+            if (b == null || entries.Count == 0) return;
+            float stroke = 1f;
+            try { float rpm = AutocannonFeed.RpmOf(b); if (rpm > 0f) stroke = Math.Min(1f, 0.8f * 60f / rpm / (BackSeconds + OutSeconds)); } catch { }
+            foreach (var e in entries.Values)
+            {
+                CannonBehaviour own = null;
+                try { own = e.Breech.behaviour; } catch { }
+                if (own == null || own.Pointer != b.Pointer) continue;
+                e.FiredFrom = Current(e);           // a shot before the last one ran out starts from where it is
+                e.FiredAt = Time.time;
+                e.Stroke = stroke;
+            }
+        }
+
+        /// <summary>
+        /// The gun's recoiling barrels take the breech's stroke and distance in place of the game's slow recoil. The
+        /// game sets them (restZ - distance) from a coroutine every frame while its own recoil runs; this runs after
+        /// it (LateUpdate) and every frame, so the game's longer recoil never shows.
+        /// </summary>
+        private static void DriveBarrels(Entry e, float recoil)
+        {
+            if (e.Barrels == null) return;
+            float own = Math.Abs(e.Root.lossyScale.z);
+            for (int i = 0; i < e.Barrels.Length; i++)
+            {
+                var t = e.Barrels[i];
+                if (t == null) continue;
+                float scale = 1f;
+                var parent = t.parent;
+                if (parent != null && Math.Abs(parent.lossyScale.z) > 1e-5f) scale = own / Math.Abs(parent.lossyScale.z);
+                var p = t.localPosition;
+                float z = e.RestZ[i] - recoil * scale;
+                if (Math.Abs(p.z - z) > 1e-6f) { p.z = z; t.localPosition = p; }
+            }
+        }
+
+        private static float Current(Entry e) => Stroke((Time.time - e.FiredAt) / Math.Max(0.05f, e.Stroke), e.FiredFrom);
+
+        private static void Pose(Entry e, float recoil, float ride)
         {
             recoil = Mathf.Clamp(recoil, 0f, e.Model.Travel);
             // Normally the breech object stands still and the model's breech goes back. If the breech object itself
-            // rides a recoiling barrel, the base is held still instead.
-            if (e.Recoil != null) e.Recoil.localPosition = e.Rides ? Vector3.zero : new Vector3(0f, 0f, -recoil);
-            if (e.Base != null) e.Base.localPosition = e.Rides ? new Vector3(0f, 0f, recoil) : Vector3.zero;
+            // rides a recoiling barrel (by ride metres), the base is held still against it.
+            if (e.Recoil != null) e.Recoil.localPosition = new Vector3(0f, 0f, ride - recoil);
+            if (e.Base != null) e.Base.localPosition = new Vector3(0f, 0f, ride);
             if (e.Block != null) e.Block.localPosition = e.Model.OpenBy * e.Open;
         }
 
@@ -601,7 +670,10 @@ namespace AmmoOverhaul
                             if (r.renderingLayerMask != mask) r.renderingLayerMask = mask;
                         }
                     }
-                    float recoil = RecoilOf(e);
+                    RecoilOf(e);                       // refreshes the gun's barrel list
+                    float recoil = Current(e) * e.Model.Travel;
+                    DriveBarrels(e, recoil);
+                    float ride = e.Rides ? recoil : 0f; // the breech object rides the barrel: the base is held against it
                     if (e.Block != null)
                     {
                         float target = 0f;
@@ -616,7 +688,7 @@ namespace AmmoOverhaul
                         if (target < e.Open || recoil < 0.35f * e.Model.Travel)
                             e.Open = Mathf.MoveTowards(e.Open, target, dt / OpenSeconds);
                     }
-                    Pose(e, recoil);
+                    Pose(e, recoil, ride);
                 }
                 catch (Exception ex)
                 {

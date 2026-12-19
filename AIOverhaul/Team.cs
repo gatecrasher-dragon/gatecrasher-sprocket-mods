@@ -181,6 +181,7 @@ namespace AIOverhaul
                 Members.Add(b);
                 if (b.IsActive) Active++;
             }
+            Coordinator.Tick(this);
         }
     }
 

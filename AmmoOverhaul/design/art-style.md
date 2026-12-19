@@ -7,6 +7,9 @@ texture is started.
 ## Models
 
 - **Boxy, utilitarian, simple.** The part looks like what it does and nothing more.
+- **Clean lines are not low poly.** Hard edges and flat faces are the look; the polygon count goes into detail
+  and roundness instead. A finished module runs 12,000 to 35,000 triangles (driver panels about 12,000 to
+  18,000, the FCS boxes 23,000 to 33,000), and that is right, not too much.
 - **Not low-poly and not low-detail.** Simple means few ideas, not few faces: functional detail (slots, lips,
   retainers, flanges, bolts) is modelled, and round parts have enough segments to read as round.
 - **Primitives first:** rectangles, cylinders and cones. Build a part from these before reaching for anything
@@ -18,6 +21,32 @@ texture is started.
 - **Shading:** flat faces stay flat. A surface that is round by function is smoothed across faces meeting at
   less than 60 degrees; sharper edges stay hard.
 - **Scale by calibre.** Parts are sized in calibres so one design serves every gun.
+
+## Detail that worked (modules)
+
+Learned modelling the Module Overhaul parts (FCS boxes, driver panels, batteries, ERA). Code in
+`ModuleOverhaul\FcsModel.cs`, `PanelKit.cs`, `DigitalModel.cs`, `DriverModel.cs`, `EraModel.cs`.
+
+- **Segment counts:** 24 for anything you look at as round (knobs, gauges, washers, cable ends), 16 for small
+  round bits (lamp lenses, bolt ends), 6 for hex heads. Never fewer to save faces.
+- **Pressed metal is bent, not drawn.** Louvres and vents are real hoods: a curved profile (`1-(1-t)^2`), ends
+  pinched in, a cut lip, a dark slot behind, about 22 by 8 segments each (`Louvre`). A flat dark rectangle
+  standing in for a vent reads as greebling and was rejected.
+- **Stamped panels over greebling.** A raised or recessed pressed panel (`Emboss`) with vents or ribs in it
+  is better than scattered small boxes on a lid.
+- **Fasteners are modelled:** a hex head on a washer with the bolt end cut flush in it; sunk bolts in a
+  counterbore; screws at panel corners. They carry most of the "real object" read.
+- **Panel kit:** gauges with bezels and needles, guarded toggles (the guard slim), rockers, lamps in guards,
+  fuse rows, keys with legends, capped sockets. Build from the shared kit so every panel matches.
+- **No open cables.** Every cable runs into a junction box or connector on or right beside the model; spare
+  entries are closed with blanking plugs.
+- **Mounting is what the part really has.** Ceiling-hung boxes get rails on top and no base; bolt-on armour
+  gets rails or flanges and feet. Never a floating base nobody asked for.
+- **Fixed-size parts are built to their exact part size;** resizable panels scale uniformly (all axes locked)
+  so the detail never stretches. Only a plain block (Custom ERA) may stretch.
+- **Set the material before each helper call.** A helper inherits the current sub, so a louvre built after
+  a latch came out steel.
+- **Texture density:** about 0.55 to 0.8 texels per millimetre on a module atlas.
 
 ## Textures
 
@@ -60,6 +89,9 @@ A new painted gun part takes the charcoal paint value; a new shell surface takes
 
 ## Wear
 
+- **Grime** (dirt in cavities and broad patches, the vehicle's grime amount) goes on external parts that
+  sit on the hull, such as ERA tiles. Internal modules carry none.
+
 - **Painted parts** carry edge wear, in three strengths by how much the edge is handled (light, normal, heavy).
   It is drawn on narrow strips along the edges, not baked into the surface map.
 - **Bare metal carries no edge wear** and no remnants of paint. There is no paint on it to wear through.
@@ -84,4 +116,5 @@ A new painted gun part takes the charcoal paint value; a new shell surface takes
 
 ## Not settled yet
 
-- Rubber, wood and cloth have no rules of their own beyond what the bag-charge model already does.
+- Wood and cloth have no rules of their own beyond what the bag-charge model already does. Rubber is matt
+  black (smoothness 0.28) on browpads, hoods and grommets.

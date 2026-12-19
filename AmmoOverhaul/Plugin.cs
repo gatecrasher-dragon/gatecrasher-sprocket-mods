@@ -44,6 +44,11 @@ namespace AmmoOverhaul
             RangeFinder.Bind(Config);
             AmmoSelect.Bind(Config);
             ShellVolume.Bind(Config);
+            PenetrationHoles.Bind(Config);
+            PartDestruction.Bind(Config);
+            BreechModels.Bind(Config);
+            LodDistance.Bind(Config);
+            ImpactEffects.Bind(Config);
             PenReplay.Bind(Config);
             LauncherConfig.Bind(Config);
             AutocannonRules.Bind(Config);
@@ -55,6 +60,10 @@ namespace AmmoOverhaul
             SpallDetour.Install();
             SimRules.Install();
             ShellEffects.Install();
+            PenetrationHoles.Install();
+            PartDestruction.Install();
+            ImpactEffects.Install();
+            ParallaxMarks.Install();
             try { ShellSounds.Install(Config); } catch (Exception e) { Logger.LogWarning($"Sound banks unavailable: {e.Message}"); }
 
             var harmony = new Harmony(Guid);

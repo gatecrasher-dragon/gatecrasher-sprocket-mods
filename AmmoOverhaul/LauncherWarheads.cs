@@ -252,6 +252,9 @@ namespace AmmoOverhaul
         /// The jet (or both tandem jets) of a missile HEAT burst at 'burst' (in air, at the plate face),
         /// traced and applied through the struck structure. Never starts a jet inside armour.
         /// </summary>
+        /// <summary>True while a tandem main jet is traced or applied (reactive armour is spent for it).</summary>
+        [ThreadStatic] internal static bool MainJet;
+
         internal static JetResult Jets(MissileWarhead m, Func<PenetratorInfo, IPenetrationSimulation> penetrate, Vector3 burst, Vector3 dir, ShellRecord record)
         {
             var r = new JetResult();
@@ -304,12 +307,18 @@ namespace AmmoOverhaul
                     r.Farthest = Math.Max(r.Farthest, reach1);
                 }
                 bestAchieved = Math.Max(bestAchieved, achieved);
-                var main = Trace(penetrate, Fragment(burst, d, mainMass, speed, achieved + mainPen), out float reach2);
+                IPenetrationSimulation main;
+                float reach2;
+                MainJet = true;
+                try { main = Trace(penetrate, Fragment(burst, d, mainMass, speed, achieved + mainPen), out reach2); }
+                finally { MainJet = false; }
                 bool mainHit = main != null && main.Hit;
                 record?.AddFragment(mainHit ? main : null, true);
                 if (!mainHit) continue;
                 r.Deduped += SimInterop.RemoveHits(main, seen); // what the precursor already hit is not hit twice
-                Apply(main);
+                MainJet = true;
+                try { Apply(main); }
+                finally { MainJet = false; }
                 mainHits++;
                 r.Farthest = Math.Max(r.Farthest, reach2);
             }

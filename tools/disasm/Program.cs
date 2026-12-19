@@ -22,10 +22,10 @@ class P { static void Main(string[] a){
    Console.WriteLine($"===== {full} VA=0x{va:X}");
    if(va==0) continue;
    var bytes=bin.GetRawBinaryContent(); long off=(long)bin.MapVirtualAddressToRaw(va);
-   var code=new byte[4000]; Array.Copy(bytes,off,code,0,Math.Min(4000,bytes.Length-off));
+   var code=new byte[16000]; Array.Copy(bytes,off,code,0,Math.Min(16000,bytes.Length-off));
    var dec=Decoder.Create(64,new ByteArrayCodeReader(code)); dec.IP=va;
    var fmt=new IntelFormatter(); var sb=new StringOutput(); int n=0;
-   while(dec.IP<va+(ulong)code.Length && n<900){ var ins=dec.Decode(); fmt.Format(ins,sb); string ann=""; if(ins.Mnemonic==Mnemonic.Call && ins.Op0Kind==OpKind.NearBranch64 && names.TryGetValue(ins.NearBranch64,out var nm)) ann="   ; "+nm; Console.WriteLine($"{ins.IP:X}  {sb.ToStringAndReset()}{ann}"); n++; if(ins.Mnemonic==Mnemonic.Int3 && n>3) break; }
+   while(dec.IP<va+(ulong)code.Length && n<6000){ var ins=dec.Decode(); fmt.Format(ins,sb); string ann=""; if(ins.Mnemonic==Mnemonic.Call && ins.Op0Kind==OpKind.NearBranch64 && names.TryGetValue(ins.NearBranch64,out var nm)) ann="   ; "+nm; Console.WriteLine($"{ins.IP:X}  {sb.ToStringAndReset()}{ann}"); n++; if(ins.Mnemonic==Mnemonic.Int3 && n>3) break; }
   }
  }
 }}

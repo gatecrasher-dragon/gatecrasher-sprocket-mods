@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -25,6 +26,22 @@ namespace Prerender
             if (args.Length > 1 && args[1].StartsWith("shell-lineup")) { ShellLineup.Run(outDir, args[1].EndsWith("clay")); return; }
             if (args.Length > 1 && args[1].StartsWith("shells")) { Shells(outDir, args[1] == "shells-clay"); return; }
             if (args.Length > 1 && args[1] == "racks") { Racks(outDir); return; }
+            if (args.Length > 1 && args[1] == "eracheck") { EraCheck(); return; }
+            if (args.Length > 2 && args[1] == "cardpack") { Cards.CardPack.Run(outDir, args[2]); return; }
+            if (args.Length > 2 && args[1] == "trees") { Trees.TreeGen.Run(outDir, args[2], args.Length > 3 ? args[3] : null); return; }
+            if (args.Length > 2 && args[1] == "houses") { Houses.HouseGen.Run(outDir, args[2], args.Length > 3 ? args[3] : null); return; }
+            if (args.Length > 2 && args[1] == "rocks") { Rocks.RockGen.Run(outDir, args[2], args.Length > 3 ? args[3] : null); return; }
+            if (args.Length > 2 && args[1] == "props") { Props.PropGen.Run(outDir, args[2], args.Length > 3 ? args[3] : null); return; }
+            if (args.Length > 2 && args[1] == "kit") { Kit.KitGen.Run(outDir, args[2], args.Length > 3 ? args[3] : null); return; }
+            if (args.Length > 2 && args[1] == "roadprops") { Road.RoadProps.Run(outDir, args[2], args.Length > 3 ? args[3] : null); return; }
+            if (args.Length > 2 && args[1] == "grounds") { Grounds.GroundPreview.Run(outDir, args.Skip(2).ToList()); return; }
+            if (args.Length > 1 && args[1] == "tracks") { TracksPreview.Run(outDir, args.Length > 2 ? args[2] : "all"); return; }
+            if (args.Length > 1 && args[1] == "fcsmech") { StereoPreview.RunFcsMechanical(outDir); return; }
+            if (args.Length > 1 && args[1] == "fcs") { StereoPreview.RunFcs(outDir); return; }
+            if (args.Length > 1 && args[1] == "baked") { BakePreview.Run(outDir, args.Length > 2 ? args[2] : "all"); return; }
+            if (args.Length > 1 && args[1] == "battery") { StereoPreview.RunBattery(outDir); return; }
+            if (args.Length > 1 && args[1] == "laser") { StereoPreview.RunLaser(outDir); return; }
+            if (args.Length > 1 && args[1] == "stereo") { StereoPreview.Run(outDir); return; }
             if (args.Length > 1 && args[1] == "breeches") { Breeches.BreechPreview.Run(outDir); return; }
             if (args.Length > 1 && args[1] == "autocannons") { Breeches.AutocannonPreview.Run(outDir); return; }
             if (args.Length > 1 && args[1] == "autocannons-clay") { Breeches.AutocannonPreview.Clay(outDir); return; }
@@ -136,6 +153,40 @@ namespace Prerender
         /// Rack check: every ammo type in every rack type, straight / necked case, case / bag charge, through the
         /// same chooser and builder the mod uses. Prints each choice; renders the two-piece rounds put together.
         /// </summary>
+        /// <summary>Builds every ERA variant in every state at a few sizes and bakes each once: catches a state that throws.</summary>
+        private static void EraCheck()
+        {
+            var S = new[] { ModuleOverhaul.Models.EraState.Intact, ModuleOverhaul.Models.EraState.CoverGone, ModuleOverhaul.Models.EraState.Torn,
+                            ModuleOverhaul.Models.EraState.Peeled, ModuleOverhaul.Models.EraState.Corners, ModuleOverhaul.Models.EraState.LooseCover };
+            var cases = new List<(string, Func<ModuleOverhaul.Models.EraState, ModuleOverhaul.Models.StereoModel.Mesh>)>();
+            foreach (int p in new[] { 1, 2 }) cases.Add(($"K1 {p}", s => ModuleOverhaul.Models.EraKit.Kontakt1(p, s)));
+            foreach (var (L, W) in new[] { (0.20f, 0.10f), (0.30f, 0.16f), (0.60f, 0.30f) })
+            {
+                foreach (bool b in new[] { true, false }) cases.Add(($"K5 {(b ? "bolted" : "unbolted")} {L}x{W}", s => ModuleOverhaul.Models.EraKit.Kontakt5(L, W, b, s)));
+                cases.Add(($"K5 hex {L}x{W}", s => ModuleOverhaul.Models.EraKit.Kontakt5Hex(L, W, s)));
+            }
+            foreach (var (L, W) in new[] { (0.10f, 0.10f), (0.20f, 0.20f), (0.50f, 0.50f), (0.50f, 0.10f) })
+                foreach (bool b in new[] { true, false }) cases.Add(($"Blazer {(b ? "bolts" : "none")} {L}x{W}", s => ModuleOverhaul.Models.EraKit.Blazer(L, W, b, s)));
+            int bad = 0;
+            foreach (var (name, f) in cases)
+                foreach (var s in S)
+                    try
+                    {
+                        var m = f(s);
+                        var maps = ModuleOverhaul.Models.Bake.Run(m, ModuleOverhaul.Models.Bake.Era, 256);
+                        if (m.T.Count == 0 || maps.UV.Length != m.P.Count) { bad++; Console.WriteLine($"{name} {s}: {m.T.Count / 3} tris, uv {maps.UV.Length} vs {m.P.Count}"); }
+                    }
+                    catch (Exception e) { bad++; Console.WriteLine($"{name} {s}: {e.GetType().Name} {e.Message}"); }
+            foreach (var (L, W) in new[] { (0.20f, 0.10f), (0.30f, 0.16f), (0.60f, 0.30f) })
+                foreach (var (n, m) in new[] { ("K5", ModuleOverhaul.Models.EraKit.Kontakt5(L, W, true, S[5])), ("K5 hex", ModuleOverhaul.Models.EraKit.Kontakt5Hex(L, W, S[5])), ("Blazer", ModuleOverhaul.Models.EraKit.Blazer(L, W, true, S[5])) })
+                {
+                    float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+                    foreach (var p in m.P) { x0 = Math.Min(x0, p.X); x1 = Math.Max(x1, p.X); z0 = Math.Min(z0, p.Z); z1 = Math.Max(z1, p.Z); }
+                    Console.WriteLine($"{n} tile {L:0.00} x {W:0.00}: thrown cover {x1 - x0:0.000} x {z1 - z0:0.000} m");
+                }
+            Console.WriteLine($"ERA check: {cases.Count * S.Length - bad} ok, {bad} bad.");
+        }
+
         private static void Racks(string outDir)
         {
             Directory.CreateDirectory(outDir);

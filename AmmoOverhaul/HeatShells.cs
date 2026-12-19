@@ -333,6 +333,7 @@ namespace AmmoOverhaul
         {
             var result = new Surface { Segment = -1 };
             if (penetrate == null || dir.sqrMagnitude < 1e-8f) return result;
+            penetrate = SimRules.As(SimRole.Probe, penetrate);
             try
             {
                 var probe = new PenetratorInfo(1000f, 0.01f, 7850f, 0f, 1, start, dir.normalized * 3000f);
@@ -523,6 +524,17 @@ namespace AmmoOverhaul
                     normal = -flight;
                 }
                 angle = plate.HasAngle ? plate.AngleDeg : 0f;
+                // The plate the jet meets, for the feed: the shell body only dents the face, so its own path
+                // (a few mm deep) says nothing about the plate.
+                if (record != null && plate.Found && plate.NormalThicknessM > 0f)
+                {
+                    float cos = MathF.Cos(Math.Clamp(angle, 0f, 89f) * MathF.PI / 180f);
+                    record.JetPlateMm = plate.NormalThicknessM * 1000f / Math.Max(0.02f, cos);
+                    record.JetPlateName = plate.Material?.Label;
+                    record.JetPlateReactive = plate.Material?.Reactive ?? false;
+                    // Its rated protection against HEAT (thickness x the material's HEAT factor), as set for the block.
+                    record.JetPlateHeatMm = plate.Material != null ? plate.NormalThicknessM * 1000f * plate.Material.Heat : -1f;
+                }
                 if (Plugin.Verbose.Value)
                     Plugin.Logger.LogInfo($"HEAT impact angle ({source}): {angleSource}.");
                 chance = plate.Material != null && plate.Material.NoRicochet ? 0f : // textolite, ceramics, quartz
@@ -533,8 +545,12 @@ namespace AmmoOverhaul
 
             if (ricochet)
             {
-                Ricochet(function, id, velocity, normal, point, def,
-                    missile != null ? MissileWarheadConfig.RicochetBounce.Value : HeatConfig.RicochetRestitution.Value);
+                if (Ricochet(function, id, velocity, normal, point, def,
+                    missile != null ? MissileWarheadConfig.RicochetBounce.Value : HeatConfig.RicochetRestitution.Value, out var newPos, out var newVel))
+                {
+                    projectile.position = newPos;   // the game copies this back over its list after the hit
+                    projectile.velocity = newVel;
+                }
                 result = DamageModelHitResult.Deflected;
                 if (record != null)
                 {
@@ -611,7 +627,7 @@ namespace AmmoOverhaul
                           $"shell body hits removed: {kineticHitsRemoved}; filler {jet.FillerKg * 1000f:0} g, " +
                           $"jet {jet.PenetrationMm:0} mm at the plate, {hits}/{jet.Fragments.Count} jet fragments hit " +
                           $"(deepest reach {farthest:0.00} m); blast reached {blastHit} module(s), {blastShielded} shielded";
-            if (record != null) { record.Result = "HEAT burst"; record.Aphe = text; }
+            if (record != null) { record.Result = "HEAT burst"; record.Aphe = text; record.JetMm = jet.PenetrationMm; }
             Plugin.Verb($"{text}; shell {(released ? "destroyed" : "NOT destroyed")}.");
         }
 
@@ -663,14 +679,22 @@ namespace AmmoOverhaul
         }
 
         internal static void Ricochet(ArmourPiercingProjectileFunction function, int id, Vector3 velocity, Vector3 normal, Vector3 point, ProjectileDefinition def, float restitution)
+            => Ricochet(function, id, velocity, normal, point, def, restitution, out _, out _);
+
+        /// <summary>Bounces the shell off the plate. <paramref name="newPosition"/> and <paramref name="newVelocity"/> must also be
+        /// written to the projectile the game passed in by reference: it copies that back over its list after the hit.</summary>
+        internal static bool Ricochet(ArmourPiercingProjectileFunction function, int id, Vector3 velocity, Vector3 normal, Vector3 point, ProjectileDefinition def, float restitution,
+            out Vector3 newPosition, out Vector3 newVelocity)
         {
-            if (normal.sqrMagnitude < 1e-8f) return;
+            newPosition = point; newVelocity = velocity;
+            if (normal.sqrMagnitude < 1e-8f) return false;
             Vector3 n = normal.normalized;
             if (Vector3.Dot(velocity, n) > 0f) n = -n; // face the incoming shell
             float into = Vector3.Dot(velocity, n);       // negative
             Vector3 along = velocity - n * into;
             Vector3 bounced = along - n * into * Math.Clamp(restitution, 0f, 1f);
-            if (!ProjectileKill.SetMotion(id, point + n * 0.02f, bounced))
+            newPosition = point + n * 0.02f; newVelocity = bounced;
+            if (!ProjectileKill.SetMotion(id, newPosition, bounced))
                 Plugin.Verb($"HEAT ricochet: projectile {id} not found, left as the game resolved it.");
             try
             {
@@ -679,12 +703,13 @@ namespace AmmoOverhaul
                     Type = ProjectileEffectType.Ricochet,
                     Position = point,
                     HitNormal = n,
-                    HitVelocity = velocity,
+                    HitVelocity = bounced,   // as the game's own ricochets: the velocity the shell leaves with
                     Calibre = (ushort)Math.Clamp((def?.Diameter ?? 0.1f) * 1000f, 1f, 65535f),
                 };
                 function.NewEffect(ref effect);
             }
             catch { }
+            return true;
         }
     }
 

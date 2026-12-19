@@ -364,7 +364,7 @@ namespace AIOverhaul
     [HarmonyPatch(typeof(CommanderAI), nameof(CommanderAI.OnRecievedHit))]
     internal static class ReceivedHitPatch
     {
-        private static void Postfix(CommanderAI __instance, ControlHitEventArgs e)
+        private static void Postfix(CommanderAI __instance, Sprocket.Vehicles.ControlHitEventArgs e)
         {
             if (e == null) return;
             try { Brain.For(__instance)?.OnHitTaken(e); }
@@ -407,6 +407,63 @@ namespace AIOverhaul
     // Aiming: vanilla zeroing bug fix and RNG protection.
     // ---------------------------------------------------------------------------------------------
 
+    /// <summary>Phase 2 positions: the vanilla hold task (FaceTargetTask) is taken over while a position is active.</summary>
+    [HarmonyPatch(typeof(FaceTargetTask), nameof(FaceTargetTask.Update))]
+    internal static class FaceTaskPatch
+    {
+        private static bool failed;
+
+        private static void Postfix(ref DriverInstructions output, ref DriverTaskResult __result)
+        {
+            var b = Brain.Current;
+            // Only the hold plan's task: the flank task carries a FaceTargetTask of its own.
+            if (b == null || b.Move == MoveKind.None || b.Override != CommanderPlan.HoldPosition) return;
+            try { if (b.Drive(ref output)) __result = DriverTaskResult.Running; }
+            catch (Exception e)
+            {
+                if (!failed) { failed = true; AiLog.Write($"{b.Name}: position driving failed: {e}"); }
+            }
+        }
+    }
+
+    /// <summary>Phase 3 tactics: the mod's own driver task (a vanilla move task whose update is replaced).</summary>
+    [HarmonyPatch(typeof(MoveToPositionTask), nameof(MoveToPositionTask.Update))]
+    internal static class OwnTaskPatch
+    {
+        private static bool failed;
+
+        private static bool Prefix(MoveToPositionTask __instance, ref DriverInstructions output, ref DriverTaskResult __result)
+        {
+            var b = Brain.Current;
+            if (b == null || !b.IsOwnTask(__instance.Pointer)) return true;
+            // A replaced copy of the own task (re-added after the stack dropped out of reach): retire it.
+            if (!b.IsCurrentOwnTask(__instance.Pointer)) { __result = DriverTaskResult.Finished; return false; }
+            b.OwnTaskSeen();
+            try { __result = b.DriveOwn(ref output) ? DriverTaskResult.Running : DriverTaskResult.PassThrough; }
+            catch (Exception e)
+            {
+                __result = DriverTaskResult.PassThrough;
+                if (!failed) { failed = true; AiLog.Write($"{b.Name}: tactic driving failed: {e}"); }
+            }
+            return false;
+        }
+    }
+
+    /// <summary>The charge leader's speed governor (§6d): throttle cut while over the cap. AI tanks only.</summary>
+    [HarmonyPatch(typeof(DriverAI), nameof(DriverAI.StandardMovementState))]
+    internal static class SpeedCapPatch
+    {
+        private static void Postfix(ref Sprocket.VehicleControl.DriveSolution solution)
+        {
+            var b = Brain.Current;
+            if (b == null || b.IsPlayer || !b.SpeedCapped(out float cap) || b.Body == null) return;
+            float v = b.Body.velocity.magnitude;
+            if (solution.Throttle <= 0f) return;
+            if (v > cap) solution.Throttle = 0f;
+            else if (v > cap * 0.9f) solution.Throttle *= 0.5f;
+        }
+    }
+
     [HarmonyPatch(typeof(FindAndAimAtTargetGunLayerTask), nameof(FindAndAimAtTargetGunLayerTask.Update))]
     internal static class AimPatch
     {
@@ -414,6 +471,7 @@ namespace AIOverhaul
         private static UnityEngine.Random.State savedRandom;
         private static bool randomSaved;
         private static readonly Dictionary<IntPtr, int> lastTarget = new();
+        private static readonly Dictionary<IntPtr, int> lastAcquired = new();
 
         private static void Prefix(FindAndAimAtTargetGunLayerTask __instance, out float __state)
         {
@@ -440,6 +498,25 @@ namespace AIOverhaul
                 // that "zero" the gun over that timer's span: keep it running so every shot counts.
                 if (Settings.On && Settings.FixZeroing.Value && !(Brain.Current?.IsPlayer ?? false) && __state >= AcquireTime && now == __state)
                     __instance.timeSinceTargetAquire = now + deltaTime;
+
+                // A target the gun is already laid on is acquired in 0.3 s instead of 1 s (§6b).
+                var b = Brain.Current;
+                if (b != null && !b.IsPlayer && Settings.On && Settings.Positions.Value)
+                {
+                    int acq = Raw.Id(__instance.aquiredTarget);
+                    if (!lastAcquired.TryGetValue(__instance.Pointer, out int prev) || prev != acq)
+                    {
+                        lastAcquired[__instance.Pointer] = acq;
+                        if (lastAcquired.Count > 512) lastAcquired.Clear();
+                        float start = AcquireTime - Math.Clamp(Settings.ReacquireTime.Value, 0f, AcquireTime);
+                        float cur = __instance.timeSinceTargetAquire;
+                        if (acq != 0 && cur < start && b.GunLaidOn(acq))
+                        {
+                            __instance.timeSinceTargetAquire = start;
+                            if (AiLog.On) AiLog.Info($"{b.Name}: gun already laid on its target: quick re-acquire.");
+                        }
+                    }
+                }
 
                 if (AiLog.On)
                 {
@@ -494,6 +571,8 @@ namespace AIOverhaul
                 d.ToggleField("Fix AI zeroing", Settings.FixZeroing.Value, Toggle("zero", Settings.FixZeroing, "Zeroing fix"), "");
                 d.ToggleField("AI switches ammunition", Settings.AmmoSwitching.Value, Toggle("ammo", Settings.AmmoSwitching, "Ammo switching"), "");
                 d.ToggleField("AI moods and battle plans", Settings.AdaptiveTactics.Value, Toggle("tactics", Settings.AdaptiveTactics, "Moods and battle plans"), "");
+                d.ToggleField("AI cover and positions", Settings.Positions.Value, Toggle("positions", Settings.Positions, "Cover and positions"), "");
+                d.ToggleField("AI team tactics", Settings.TeamTactics.Value, Toggle("team", Settings.TeamTactics, "Team tactics"), "");
                 d.ToggleField("AI fire discipline", Settings.FireDiscipline.Value, Toggle("fire", Settings.FireDiscipline, "Fire discipline"), "");
                 d.ToggleField("AI smarter target choice", Settings.SmartTargeting.Value, Toggle("targets", Settings.SmartTargeting, "Smart targeting"), "");
                 d.ToggleField("AI behaviour log", Settings.BehaviourLog.Value, Toggle("log", Settings.BehaviourLog, "Behaviour log"), "");

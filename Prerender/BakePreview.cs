@@ -1,0 +1,274 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Numerics;
+using Prerender.Lit;
+using Bake = ModuleOverhaul.Models.Bake;
+using V = Prerender.V;
+
+namespace Prerender;
+
+/// <summary>
+/// The mod's models with their baked maps (ModuleOverhaul.Models.Bake): one atlas per model with occlusion, wear,
+/// scratches and the vanilla paint mask. Tank paint is shown as the game's shader draws it, at a few conditions
+/// (worn through where the wear map is above the condition), in a stand-in olive.
+/// </summary>
+static class BakePreview
+{
+    static readonly V BgTop = V.Hex("3a3d42"), BgBottom = V.Hex("232528");
+    static LitView Look(float x, float y, float z, Vector3 focus) => new(new Vector3(x, y, z), 1f, focus);
+
+    public static void Run(string outDir, string which)
+    {
+        string o = Path.Combine(outDir, "modules");
+        Directory.CreateDirectory(o);
+        if (which is "all" or "fcs") Fcs(o);
+        if (which is "all" or "battery") Battery(o);
+        if (which is "all" or "stereo") Stereo(o);
+        if (which is "all" or "elec") Electronic(o);
+        if (which is "all" or "digital") { Panel(o, "Digital FCS A", ModuleOverhaul.Models.DigitalModel.Build(ModuleOverhaul.Models.DigitalModel.Variant.A), Bake.FcsDigital, "fcs_digital_a_baked.png", -0.135f, 0.215f); Panel(o, "Digital FCS B", ModuleOverhaul.Models.DigitalModel.Build(ModuleOverhaul.Models.DigitalModel.Variant.B), Bake.FcsDigital, "fcs_digital_b_baked.png", 0.075f, 0.255f); }
+        if (which is "all" or "era") EraKits(o, false);
+        if (which is "k1") EraKits(o, true);
+        if (which is "all" or "driver") { Panel(o, "Driver console A", ModuleOverhaul.Models.DriverModel.Build(ModuleOverhaul.Models.DriverModel.Variant.A), Bake.DriverConsole, "driver_a_baked.png", -0.25f, 0.15f); Panel(o, "Driver panel B", ModuleOverhaul.Models.DriverModel.Build(ModuleOverhaul.Models.DriverModel.Variant.B), Bake.DriverPanel, "driver_b_baked.png", -0.12f, 0.25f); }
+    }
+
+    static (LitMesh Mesh, Bake.Maps Maps) Baked(ModuleOverhaul.Models.StereoModel.Mesh m, Bake.Finish[] f, int size, string name)
+    {
+        var w = Stopwatch.StartNew();
+        var maps = Bake.Run(m, f, size);
+        var bl = new Vector3(float.MaxValue); var bh = new Vector3(float.MinValue); foreach (var p in m.P) { bl = Vector3.Min(bl, p); bh = Vector3.Max(bh, p); }
+        Console.WriteLine($"{name}: bounds {bl} .. {bh}");
+        Console.WriteLine($"{name}: {m.T.Count / 3} triangles, {size}^2 atlas at {maps.TexelsPerMetre / 1000f:0.00} texels/mm, baked in {w.ElapsedMilliseconds} ms");
+        var lm = new LitMesh();
+        for (int i = 0; i < m.T.Count; i++) { int v = m.T[i]; lm.P.Add(m.P[v]); lm.N.Add(m.N[v]); lm.UV.Add(maps.UV[v]); }
+        for (int t = 0; t < m.T.Count / 3; t++) lm.Material.Add(0);
+        return (lm, maps);
+    }
+
+    /// <summary>The maps as a renderer material; condition below 1 paints the tank-paint areas as the game would.</summary>
+    static LitMaterial Material(Bake.Maps b, float condition = 1f, float grime = 0f)
+    {
+        int n = b.Size * b.Size;
+        var mat = new LitMaterial { Name = "baked", W = b.Size, H = b.Size, Colour = new Vector4[n], Surface = new Vector4[n], Occlusion = new float[n] };
+        var paint = new Vector3(Bake.Linear(0.36f), Bake.Linear(0.38f), Bake.Linear(0.27f));
+        for (int i = 0; i < n; i++)
+        {
+            float B(byte[] a, int c) => a[4 * i + c] / 255f;
+            var col = new Vector3(Bake.Linear(B(b.Base, 0)), Bake.Linear(B(b.Base, 1)), Bake.Linear(B(b.Base, 2)));
+            float nx = B(b.Normal, 3) * 2f - 1f, ny = B(b.Normal, 1) * 2f - 1f;
+            float smooth = 1f - B(b.Arm, 1), metal = B(b.Arm, 2);
+            float pm = B(b.Dpm, 2);
+            if (pm > 0.01f && B(b.Dpm, 1) <= condition) { col = Vector3.Lerp(col, paint, pm); smooth += (0.45f - smooth) * pm; metal *= 1f - pm; }
+            float dirt = Math.Clamp(B(b.Dpm, 0) * grime * 1.6f - 0.25f * (1f - grime), 0f, 1f);
+            if (dirt > 0f) { col = Vector3.Lerp(col, new Vector3(Bake.Linear(0.25f), Bake.Linear(0.21f), Bake.Linear(0.16f)), dirt * 0.85f); smooth = Lerp1(smooth, 0.15f, dirt); metal *= 1f - dirt; }
+            mat.Colour[i] = new Vector4(col, 1f);
+            mat.Surface[i] = new Vector4(nx, ny, metal, smooth);
+            mat.Occlusion[i] = B(b.Arm, 0);
+        }
+        return mat;
+    }
+
+    static float Lerp1(float a, float b, float t) => a + (b - a) * t;
+
+    static void EraStates(string o, string file, string title, (string name, ModuleOverhaul.Models.StereoModel.Mesh mesh)[] items)
+    {
+        var cells = new List<(string, string, Image)>();
+        foreach (var (name, model) in items)
+        {
+            var (mesh, maps) = Baked(model, Bake.Era, 1024, name);
+            if (Environment.GetEnvironmentVariable("ERA_DUMP") == name)
+                foreach (var (tag, buf) in new[] { ("base", maps.Base), ("normal", maps.Normal), ("arm", maps.Arm), ("dpm", maps.Dpm) })
+                {
+                    var c = (byte[])buf.Clone(); for (int q = 3; q < c.Length; q += 4) c[q] = 255;
+                    Prerender.Road.RoadProps.SaveBytes(c, maps.Size, Path.Combine(o, "dump_" + tag + ".png"));
+                }
+            Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
+            foreach (var p in model.P) { lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
+            var s = hi - lo; var mid = (lo + hi) * 0.5f; float r = s.Length() * 0.5f;
+            cells.Add((name, $"{s.X:0.000} x {s.Y:0.000} x {s.Z:0.000} m, {model.T.Count / 3} tris", R(mesh, Material(maps, 0.85f, 0.35f), 0.75f, 0.8f, 0.9f, mid, r)));
+        }
+        string path = Path.Combine(o, file);
+        LitRenderer.Sheet(path, title, cells, 2);
+        Console.WriteLine("written to " + path);
+    }
+
+    static void EraKits(string o, bool k1Only)
+    {
+        var K = typeof(ModuleOverhaul.Models.EraKit);
+        (string, ModuleOverhaul.Models.StereoModel.Mesh) I(string n, ModuleOverhaul.Models.StereoModel.Mesh m) => (n, m);
+        var st = new[] { ModuleOverhaul.Models.EraState.Intact, ModuleOverhaul.Models.EraState.CoverGone, ModuleOverhaul.Models.EraState.Torn, ModuleOverhaul.Models.EraState.Corners, ModuleOverhaul.Models.EraState.LooseCover };
+        string[] sn = { "intact", "cover blown off", "cover split and curled", "only the corners left", "the blown-off cover" };
+        var k1 = new List<(string, ModuleOverhaul.Models.StereoModel.Mesh)>();
+        var st1 = new[] { ModuleOverhaul.Models.EraState.Intact, ModuleOverhaul.Models.EraState.CoverGone, ModuleOverhaul.Models.EraState.Torn, ModuleOverhaul.Models.EraState.Peeled, ModuleOverhaul.Models.EraState.LooseCover };
+        string[] sn1 = { "intact", "cover blown off, base scorched", "torn off at the end bends", "hinged up on its bolt", "the blown-off cover" };
+        for (int i = 0; i < st1.Length; i++) { k1.Add(I("K-1 2-plate, " + sn1[i], ModuleOverhaul.Models.EraKit.Kontakt1(2, st1[i]))); k1.Add(I("K-1 1-plate, " + sn1[i], ModuleOverhaul.Models.EraKit.Kontakt1(1, st1[i]))); }
+        EraStates(o, "era_k1_baked.png", "Kontakt-1 - 2-plate and 1-plate, intact and spent", k1.ToArray());
+        if (k1Only) return;
+        var k5 = new List<(string, ModuleOverhaul.Models.StereoModel.Mesh)>();
+        int[] k5s = { 0, 1, 2, 4 };
+        string[] sp = { "intact", "plate blown off", "plate bowed and lifted", "", "the blown-off plate" };
+        foreach (int i in k5s) k5.Add(I("K-5, " + sp[i], ModuleOverhaul.Models.EraKit.Kontakt5(0.30f, 0.16f, true, st[i])));
+        k5.Add(I("K-5 plate bent up and twisted", ModuleOverhaul.Models.EraKit.Kontakt5(0.30f, 0.16f, true, ModuleOverhaul.Models.EraState.Peeled)));
+        k5.Add(I("K-5 without bolts or poles", ModuleOverhaul.Models.EraKit.Kontakt5(0.30f, 0.16f, false, st[0])));
+        k5.Add(I("K-5 resized 0.45 x 0.22: no bolts or poles", ModuleOverhaul.Models.EraKit.Kontakt5(0.45f, 0.22f, false, st[0])));
+        k5.Add(I("K-5 six-sided, intact", ModuleOverhaul.Models.EraKit.Kontakt5Hex(0.30f, 0.16f, st[0])));
+        k5.Add(I("K-5 six-sided, spent: poles left", ModuleOverhaul.Models.EraKit.Kontakt5Hex(0.30f, 0.16f, ModuleOverhaul.Models.EraState.Torn)));
+        k5.Add(I("K-5 six-sided, the blown-off plate", ModuleOverhaul.Models.EraKit.Kontakt5Hex(0.30f, 0.16f, ModuleOverhaul.Models.EraState.LooseCover)));
+        EraStates(o, "era_k5_baked.png", "Kontakt-5 - intact, spent, options", k5.ToArray());
+        var bz = new List<(string, ModuleOverhaul.Models.StereoModel.Mesh)>();
+        for (int i = 0; i < 5; i++) bz.Add(I("Blazer, " + sn[i], ModuleOverhaul.Models.EraKit.Blazer(0.20f, 0.20f, true, st[i])));
+        bz.Add(I("Blazer no bolts", ModuleOverhaul.Models.EraKit.Blazer(0.20f, 0.20f, false, st[0])));
+        bz.Add(I("Blazer resized 0.18 x 0.40", ModuleOverhaul.Models.EraKit.Blazer(0.40f, 0.18f, true, st[0])));
+        bz.Add(I("Blazer resized, corners left", ModuleOverhaul.Models.EraKit.Blazer(0.40f, 0.18f, true, st[3])));
+        EraStates(o, "era_blazer_baked.png", "Blazer - intact, spent, options", bz.ToArray());
+    }
+
+    static void EraSheet(string o)
+    {
+        var cells = new List<(string, string, Image)>();
+        (ModuleOverhaul.Models.EraModel.EraKind k, string name)[] tiles = { (ModuleOverhaul.Models.EraModel.EraKind.Kontakt1, "Kontakt-1"), (ModuleOverhaul.Models.EraModel.EraKind.Kontakt5, "Kontakt-5"), (ModuleOverhaul.Models.EraModel.EraKind.Blazer, "Blazer"), (ModuleOverhaul.Models.EraModel.EraKind.Custom, "Custom") };
+        (LitMesh, Bake.Maps) k5 = default;
+        foreach (var (k, name) in tiles)
+        {
+            var model = ModuleOverhaul.Models.EraModel.Build(k);
+            var (mesh, maps) = Baked(model, Bake.Era, 1024, name);
+            if (k == ModuleOverhaul.Models.EraModel.EraKind.Kontakt5) k5 = (mesh, maps);
+            Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
+            foreach (var p in model.P) { lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
+            var s = hi - lo; var mid = (lo + hi) * 0.5f; float r = s.Length() * 0.5f;
+            cells.Add((name, $"{s.X:0.000} x {s.Y:0.000} x {s.Z:0.000} m, {model.P.Count / 1} verts, {maps.TexelsPerMetre / 1000f:0.00} texels/mm", R(mesh, Material(maps, 1f, 0.4f), 0.75f, 0.85f, 0.9f, mid, r)));
+            cells.Add((name + ", low and close", "", R(mesh, Material(maps, 1f, 0.4f), -0.6f, 0.35f, 1f, mid + new Vector3(0.05f, 0.02f, 0f), r * 0.55f)));
+        }
+        {
+            var (mesh, maps) = k5;
+            var mid = new Vector3(0f, 0.04f, 0f); float r = 0.19f;
+            foreach (var (c, g) in new[] { (1f, 0f), (1f, 0.5f), (0.4f, 0.5f), (0.4f, 1f) })
+                cells.Add(($"Kontakt-5, condition {c:0.0}, grime {g:0.0}", "", R(mesh, Material(maps, c, g), 0.75f, 0.85f, 0.9f, mid, r)));
+            cells.Add(("atlas: grime (DPM red)", "", Atlas(maps.Dpm, maps.Size, 520, 0)));
+            cells.Add(("atlas: occlusion", "", Atlas(maps.Arm, maps.Size, 520, 0)));
+        }
+        string path = Path.Combine(o, "era_baked.png");
+        LitRenderer.Sheet(path, "ERA tiles - tank paint, condition and grime", cells, 2);
+        Console.WriteLine("written to " + path);
+    }
+
+    static Image Atlas(byte[] rgba, int size, int show, int channel = -1, bool srgb = false)
+    {
+        var img = new Image(show, show);
+        for (int y = 0; y < show; y++)
+            for (int x = 0; x < show; x++)
+            {
+                int sx = x * size / show, sy = (show - 1 - y) * size / show, i = 4 * (sy * size + sx);
+                img.Px[y * show + x] = channel < 0 ? new V(rgba[i] / 255.0, rgba[i + 1] / 255.0, rgba[i + 2] / 255.0) : new V(rgba[i + channel] / 255.0, rgba[i + channel] / 255.0, rgba[i + channel] / 255.0);
+            }
+        return img;
+    }
+
+    static Image R(LitMesh mesh, LitMaterial mat, float x, float y, float z, Vector3 focus, float radius) =>
+        LitRenderer.Render(mesh, new[] { mat }, Look(x, y, z, focus), 900, 520, BgTop, BgBottom, radius);
+
+    static void Fcs(string o)
+    {
+        var (mesh, maps) = Baked(ModuleOverhaul.Models.FcsModel.BuildMechanical(), Bake.FcsMechanical, 1024, "Mechanical FCS");
+        var mat = Material(maps);
+        var mid = new Vector3(0f, 0.14f, 0f);
+        var cells = new List<(string, string, Image)>
+        {
+            ("front, three quarters", "baked occlusion, wear and scratches", R(mesh, mat, 0.75f, 0.45f, 1f, mid, 0.27f)),
+            ("knobs, close", "worn bakelite, scuffed edges", R(mesh, mat, 0.3f, 0.25f, 1f, new Vector3(0f, 0.09f, 0.05f), 0.1f)),
+            ("dials, close", "occlusion in the window", R(mesh, mat, 0.15f, 0.2f, 1f, new Vector3(0f, 0.2f, 0.05f), 0.1f)),
+            ("back", "brass plate, brackets", R(mesh, mat, -0.6f, 0.35f, -1f, new Vector3(0f, 0.09f, -0.08f), 0.15f)),
+            ("atlas: base colour", $"{maps.Size} px, {maps.TexelsPerMetre / 1000f:0.00} texels/mm", Atlas(maps.Base, maps.Size, 520)),
+            ("atlas: occlusion", "", Atlas(maps.Arm, maps.Size, 520, 0)),
+        };
+        string path = Path.Combine(o, "fcs_mechanical_baked.png");
+        LitRenderer.Sheet(path, "Mechanical FCS - baked maps", cells, 2);
+        Console.WriteLine("written to " + path);
+    }
+
+    /// <summary>A sheet for a panel-faced model; (cx, cy) a detail to look at close (before centring, roughly).</summary>
+    static void Panel(string o, string name, ModuleOverhaul.Models.StereoModel.Mesh model, Bake.Finish[] finishes, string file, float cx, float cy)
+    {
+        var (mesh, maps) = Baked(model, finishes, 1024, name);
+        var mat = Material(maps);
+        Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
+        foreach (var p in model.P) { lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
+        var s = hi - lo; var mid = (lo + hi) * 0.5f; float r = s.Length() * 0.5f;
+        var near = new Vector3(cx, cy, hi.Z - 0.06f);
+        var cells = new List<(string, string, Image)>
+        {
+            ("front, three quarters", $"{s.X:0.000} x {s.Y:0.000} x {s.Z:0.000} m", R(mesh, mat, 0.7f, 0.35f, 1f, mid, r)),
+            ("front", "", R(mesh, mat, 0.02f, 0.05f, 1f, mid, r * 0.92f)),
+            ("close", "", R(mesh, mat, 0.45f, 0.2f, 1f, near, r * 0.38f)),
+            ("close, other side", "", R(mesh, mat, -0.5f, 0.35f, 1f, new Vector3(-cx * 0.6f, mid.Y, hi.Z - 0.04f), r * 0.4f)),
+            ("back, three quarters", "", R(mesh, mat, -0.7f, 0.45f, -1f, mid, r)),
+            ("side and top", "", R(mesh, mat, 1f, 0.8f, 0.2f, mid, r)),
+            ("atlas: base colour", $"{maps.Size} px, {maps.TexelsPerMetre / 1000f:0.00} texels/mm", Atlas(maps.Base, maps.Size, 520)),
+            ("atlas: occlusion", "", Atlas(maps.Arm, maps.Size, 520, 0)),
+        };
+        string path = Path.Combine(o, file);
+        LitRenderer.Sheet(path, name + " - baked maps", cells, 2);
+        Console.WriteLine("written to " + path);
+    }
+
+    static void Electronic(string o)
+    {
+        var (mesh, maps) = Baked(ModuleOverhaul.Models.FcsModel.Build(), Bake.FcsElectronic, 1024, "Electronic FCS");
+        var mat = Material(maps);
+        var s = ModuleOverhaul.Models.FcsModel.ElectronicSize();
+        var mid = new Vector3(0f, 0.16f, 0f);
+        var cells = new List<(string, string, Image)>
+        {
+            ("front, three quarters", $"{s.X:0.000} x {s.Y:0.000} x {s.Z:0.000} m", R(mesh, mat, 0.75f, 0.45f, 1f, mid, 0.33f)),
+            ("panel", "meters, lamps, selector, range wheels, gain, fuses, toggles, buttons, plate", R(mesh, mat, 0.02f, 0.05f, 1f, new Vector3(0f, 0.16f, 0.1f), 0.2f)),
+            ("panel, close", "range wheels, guarded toggle", R(mesh, mat, 0.35f, 0.2f, 1f, new Vector3(-0.06f, 0.1f, 0.12f), 0.08f)),
+            ("panel, close", "lamps and selector", R(mesh, mat, -0.3f, 0.25f, 1f, new Vector3(0.09f, 0.21f, 0.12f), 0.07f)),
+            ("back, three quarters", "cables into the junction box, ground strap", R(mesh, mat, -0.7f, 0.6f, -1f, new Vector3(0f, 0.1f, -0.1f), 0.3f)),
+            ("back, close", "connectors, glands", R(mesh, mat, 0.6f, 0.35f, -1f, new Vector3(0.08f, 0.12f, -0.12f), 0.12f)),
+            ("side", "louvres, latches", R(mesh, mat, 1f, 0.25f, 0.3f, mid, 0.3f)),
+            ("louvres, close", "pressed hoods", R(mesh, mat, 0.55f, 0.7f, 0.25f, new Vector3(0.05f, 0.3f, 0.02f), 0.09f)),
+            ("side louvres, close", "", R(mesh, mat, 1f, -0.15f, 0.35f, new Vector3(0.19f, 0.17f, 0f), 0.08f)),
+            ("top", "stamped vent panel", R(mesh, mat, 0.3f, 1f, 0.4f, mid, 0.33f)),
+            ("atlas: base colour", $"{maps.Size} px, {maps.TexelsPerMetre / 1000f:0.00} texels/mm", Atlas(maps.Base, maps.Size, 520)),
+            ("atlas: occlusion", "", Atlas(maps.Arm, maps.Size, 520, 0)),
+        };
+        string path = Path.Combine(o, "fcs_electronic_baked.png");
+        LitRenderer.Sheet(path, "Electronic FCS - baked maps", cells, 2);
+        Console.WriteLine("written to " + path);
+    }
+
+    static void Battery(string o)
+    {
+        var (mesh, maps) = Baked(ModuleOverhaul.Models.BatteryModel.Build(ModuleOverhaul.Models.BatteryModel.Variant.Stacked), Bake.Battery, 1024, "Battery Stack");
+        var mat = Material(maps);
+        float cy = ModuleOverhaul.Models.BatteryModel.CellY;
+        var cells = new List<(string, string, Image)>
+        {
+            ("stack", "baked occlusion, wear and scratches", R(mesh, mat, 0.9f, 0.5f, 0.6f, new Vector3(0f, cy, 0f), 0.5f)),
+            ("stack, box side", "", R(mesh, mat, -0.9f, 0.4f, 0.8f, new Vector3(0f, cy, 0f), 0.5f)),
+            ("terminals, close", "", R(mesh, mat, 0.6f, 0.7f, 0.8f, new Vector3(0.145f, cy * 1.9f, 0f), 0.08f)),
+            ("frame and tray, close", "", R(mesh, mat, 0.8f, 0.3f, -0.9f, new Vector3(0.2f, cy, -0.1f), 0.2f)),
+            ("atlas: base colour", $"{maps.Size} px, {maps.TexelsPerMetre / 1000f:0.00} texels/mm", Atlas(maps.Base, maps.Size, 520)),
+            ("atlas: occlusion", "", Atlas(maps.Arm, maps.Size, 520, 0)),
+        };
+        string path = Path.Combine(o, "battery_baked.png");
+        LitRenderer.Sheet(path, "Battery Stack - baked maps", cells, 2);
+        Console.WriteLine("written to " + path);
+    }
+
+    static void Stereo(string o)
+    {
+        var (mesh, maps) = Baked(ModuleOverhaul.Models.StereoModel.Build(ModuleOverhaul.Models.StereoModel.DefaultBaseline), Bake.Rangefinder, 1024, "Stereoscopic rangefinder");
+        float hx = ModuleOverhaul.Models.StereoModel.DefaultBaseline * 0.5f - ModuleOverhaul.Models.StereoModel.HeadLength * 0.5f;
+        var head = new Vector3(hx, 0.1f, 0.03f);
+        var cells = new List<(string, string, Image)>();
+        foreach (float c in new[] { 1f, 0.6f, 0.3f, 0.05f })
+            cells.Add(($"tank paint, condition {c:0.00}", c >= 1f ? "factory new" : "worn through at edges and scratches first", R(mesh, Material(maps, c), 0.7f, 0.4f, 1f, head, 0.22f)));
+        cells.Add(("atlas: wear (DPM green)", "where the paint goes first", Atlas(maps.Dpm, maps.Size, 520, 1)));
+        cells.Add(("atlas: occlusion", "", Atlas(maps.Arm, maps.Size, 520, 0)));
+        string path = Path.Combine(o, "stereo_baked.png");
+        LitRenderer.Sheet(path, "Stereoscopic rangefinder - baked maps, paint by condition", cells, 2);
+        Console.WriteLine("written to " + path);
+    }
+}

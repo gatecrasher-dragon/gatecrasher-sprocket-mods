@@ -47,6 +47,19 @@ namespace AmmoOverhaul
         public readonly List<float> PlatesPenetratedMm = new List<float>(); // line-of-sight, each plate the shell came out of
         public float StoppedInMm = -1f; // line-of-sight of the plate the shell stopped in, -1 if none
         public bool Stopped;            // the shell came to rest (in a plate or anywhere else on its path)
+        public float JetPlateMm = -1f;  // HEAT: line of sight through the plate the jet met (measured, not the shell body's dent)
+        public string JetPlateName;     // its material, where known
+        public float JetMm = -1f;       // the jet's penetration at the plate
+        public bool JetPlateReactive;   // HEAT: the plate the jet met is ERA
+        public float JetPlateHeatMm = -1f; // HEAT: that plate's rated HEAT protection (mm RHA)
+
+        /// <summary>"ERA stopped jet: Kontakt-1"; a Custom block, whose protection is its own: "ERA stopped jet: Custom ERA, 300 mm".</summary>
+        private string EraStopped()
+        {
+            if (string.IsNullOrEmpty(JetPlateName)) return "ERA stopped jet";
+            bool custom = JetPlateName.StartsWith("Custom", StringComparison.OrdinalIgnoreCase);
+            return custom && JetPlateHeatMm > 0f ? $"ERA stopped jet: {JetPlateName}, {JetPlateHeatMm:0} mm" : $"ERA stopped jet: {JetPlateName}";
+        }
         public string PathDump = "";    // the shell's own path as the game recorded it, for the log
 
         public string Result = "";
@@ -79,17 +92,19 @@ namespace AmmoOverhaul
                     bool inMat = (flags & PenetrationFragmentFlag.InMaterial) != 0 && float.IsFinite(f.TravelDistance);
                     float los = inMat ? f.TravelDistance * 1000f : 0f, rha = 1f;
                     // Only player armour (5 mm or more; steel-like or one of the armour materials): skips module casings and crew.
-                    bool armour = inMat && ArmourLayer(materials, f.MaterialIndex, out rha) && los >= ApheDetonation.MinArmourMm;
+                    bool armour = inMat && ArmourLayer(materials, f.MaterialIndex, out rha) && los >= ApheDetonation.ArmourFloorMm;
                     path.Add((armour, los, los * rha, f.Speed, f.SpawnPoint, f.SpawnPoint + f.Direction * f.TravelDistance, flags));
                     if (path.Count <= 12) dump.Append($" [{i}: {flags}, {f.TravelDistance * 1000f:0.#} mm, {f.Speed:0} m/s]");
                 }
-                PathDump = dump.ToString();
 
                 // Plates: armour segments that touch (no air between them) are one plate. The game splits a plate
                 // where meshes overlap, and a shell that dies in the second piece never came out of the first.
                 // A plate was penetrated only if the shell left its last piece still moving and carried on; the
                 // game's Penetrated and ModelExit flags are set on shells that stopped as well, so they are not used.
                 bool first = true;
+                var exits = new List<(Vector3 Start, Vector3 End)>();   // plates after the first that the shell went through
+                bool firstPassed = false;                               // no holes further in unless the shell got through the first plate
+                Vector3 firstStart = default;
                 for (int i = 0; i < path.Count; i++)
                 {
                     if (!path[i].Armour) continue;
@@ -104,13 +119,20 @@ namespace AmmoOverhaul
                     }
                     bool bounced = (path[i].Flags & PenetrationFragmentFlag.Bounced) != 0;
                     bool passed = alive && !bounced && last < path.Count - 1 && !Stopped;
+                    dump.Append($" [plate {i}-{last}: alive {alive}, bounced {bounced}, passed {passed}]");
                     PathLosMm += los;
                     PathEffMm += eff;
-                    if (passed) PlatesPenetratedMm.Add(los);
+                    // the last plate of a shell that left the vehicle still flying counts as gone through
+                    bool outOfVehicle = alive && !bounced && !Stopped && last == path.Count - 1 && (path[last].Flags & PenetrationFragmentFlag.ModelExit) != 0;
+                    // Holes go by the game's path alone: the shell carried on past this plate (a later segment), and did not bounce.
+                    if (!first && firstPassed && !bounced && (last < path.Count - 1 || outOfVehicle)) exits.Add((path[i].Start, path[last].End));
+                    if (passed || outOfVehicle) PlatesPenetratedMm.Add(los);
                     else if (!Stopped && !bounced) { Stopped = true; StoppedInMm = los; }
                     if (first)
                     {
                         first = false;
+                        firstPassed = passed;
+                        firstStart = path[i].Start;
                         PlateLosMm = path[i].Los;
                         PlateEffMm = path[i].Eff;
                         PlateNominalMm = AngleDeg >= 0f ? path[i].Los * MathF.Cos(AngleDeg * MathF.PI / 180f) : path[i].Los;
@@ -123,6 +145,8 @@ namespace AmmoOverhaul
                     if (end.Speed <= 1f) Stopped = true;
                     ExitedVehicle = !Stopped && (end.Flags & PenetrationFragmentFlag.ModelExit) != 0;
                 }
+                PathDump = dump.ToString();
+                if (exits.Count > 0) PenetrationHoles.QueueExits(exits, firstStart);
                 HasPath = any;
             }
             catch (Exception e)
@@ -171,7 +195,7 @@ namespace AmmoOverhaul
                     int m = f.MaterialIndex;
                     bool plate = inMat && ArmourLayer(materials, m, out rha, jet ? 1 : 2);
                     // Only player armour counts as a plate (5 mm or more); module casings and crew are skipped.
-                    bool armour = plate && los >= ApheDetonation.MinArmourMm && float.IsFinite(los);
+                    bool armour = plate && los >= ApheDetonation.ArmourFloorMm && float.IsFinite(los);
                     path.Add((los, los * rha, armour, (flags & PenetrationFragmentFlag.Penetrated) != 0, f.Speed));
                 }
                 var through = new List<string>();
@@ -230,6 +254,8 @@ namespace AmmoOverhaul
                 lines.Add(($"Plates: {went}{(StoppedInMm > 0f ? $", stopped by {StoppedInMm:0} mm" : "")}", Severity.Info));
             }
 
+            if (JetPlateMm > 0f)
+                lines.Add(($"Jet plate: {JetPlateMm:0} mm LOS{(string.IsNullOrEmpty(JetPlateName) ? "" : " " + JetPlateName)}{(JetMm > 0f ? $", jet {JetMm:0} mm" : "")}, {(FragmentsPenetrated > 0 ? "penetrated" : JetPlateReactive ? EraStopped() : "not penetrated")}", Severity.Info));
             if (!string.IsNullOrEmpty(Aphe)) lines.Add((Aphe, Severity.Info));
             if (FragmentsFired > 0)
             {
@@ -269,7 +295,7 @@ namespace AmmoOverhaul
                 "Detonated" => Burst(),
                 "HEAT ricochet" => "ricochet",
                 _ when result.EndsWith("detonated") => Burst(),
-                _ when result.StartsWith("HEAT burst") => HasPath && PlateLosMm > 0f ? $"burst on {PlateLosMm:0} mm" : "burst",
+                _ when result.Contains("burst") => Jet(),
                 _ => Kinetic(),
             };
             lines.Add(($"{what}: {outcome}", Severity.Info));
@@ -299,6 +325,17 @@ namespace AmmoOverhaul
                 // Stopped by a plate further in: that is the outcome, with what it got through first after it.
                 if (StoppedInMm > 0f) return $"stopped by {StoppedInMm:0} mm, after {string.Join(" + ", parts)} mm";
                 return $"penetrated {string.Join(" + ", parts)} mm";
+            }
+
+            // HEAT: what the jet did to the plate it burst on. "jet penetrated 25 mm Aluminium", "jet stopped by 300 mm".
+            string Jet()
+            {
+                bool through = FragmentsPenetrated > 0;
+                if (JetPlateReactive && FragmentsFired > 0 && !through) return EraStopped();
+                string plate = JetPlateMm > 0f ? $"{JetPlateMm:0} mm{(string.IsNullOrEmpty(JetPlateName) ? "" : " " + JetPlateName)}" : null;
+                if (FragmentsFired == 0) return plate != null ? $"burst on {plate}" : "burst"; // jets not recorded (missiles)
+                if (plate == null) return through ? "jet penetrated" : FragmentsStruckArmour > 0 ? "jet stopped" : "burst";
+                return through ? $"jet penetrated {plate}" : $"jet stopped by {plate}";
             }
 
             string Burst() => BurstWhere == "on the armour" && HasPath && PlateLosMm > 0f
@@ -560,7 +597,7 @@ namespace AmmoOverhaul
                         if (owner != null)
                         {
                             var seat = owner.TryCast<Sprocket.Vehicles.CrewSystems.CrewSeat>();
-                            name = seat != null ? CrewRoles.Name(seat) : ShellFeed.Pretty(owner.GetIl2CppType().Name);
+                            name = seat != null ? CrewRoles.Name(seat) : ModuleOverhaulLink.NameOf(owner, owner.GetIl2CppType().Name);
                             if (seat != null) crewKeys.Add(key);
                         }
                         break;

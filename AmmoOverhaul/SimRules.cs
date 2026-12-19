@@ -422,7 +422,7 @@ namespace AmmoOverhaul
             bool apcr = kind == AmmoKinds.APCR && role == SimRole.Shell;
             var rod = AmmoKinds.IsRod(kind) && role == SimRole.Shell ? Rod : null;
             var table = role == SimRole.Shell && SlopeTablesInstalled ? SlopeTable(kind) : null;
-            bool composite = ArmourCatalog.Installed;
+            bool composite = ArmourCatalog.Installed || ArmourCatalog.External.Count > 0;
             bool armour = ArmourResistance.Any || composite;
             if (!heat && !capped && !apcr && rod == null && table == null && !armour)
             {
@@ -553,6 +553,8 @@ namespace AmmoOverhaul
                                 {
                                     float want = part == ShellPart.Spall || part == ShellPart.Fragment || (kind == AmmoKinds.HE && part == ShellPart.Shell) ? def.Blast
                                                : heat ? def.Heat : def.Ke;
+                                    // Tandem main jet: the precursor already set the reactive armour off; only its steel remains.
+                                    if (def.Reactive && heat && LauncherWarheads.MainJet) want = 1f;
                                     mult *= want / def.GameRha;
                                 }
                             }

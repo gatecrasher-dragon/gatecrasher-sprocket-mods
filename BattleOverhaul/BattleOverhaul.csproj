@@ -1,0 +1,98 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>BattleOverhaul</AssemblyName>
+    <RootNamespace>BattleOverhaul</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <Version>0.0.1</Version>
+    <SprocketDir Condition="'$(SprocketDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Sprocket</SprocketDir>
+    <DeployToGame Condition="'$(DeployToGame)' == ''">false</DeployToGame>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\roaddecal.bundle" LogicalName="BattleOverhaul.roaddecal.bundle" />
+    <EmbeddedResource Include="Resources\impactfx.bundle" LogicalName="BattleOverhaul.impactfx.bundle" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="design\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="$(SprocketDir)\BepInEx\core\BepInEx.Core.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\core\BepInEx.Unity.IL2CPP.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\core\0Harmony.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\core\Il2CppInterop.Runtime.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\core\Il2CppInterop.Common.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Il2Cppmscorlib.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Il2CppSystem.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.DeathmatchGameMode.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.AIModule.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.TerrainModule.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.AssetBundleModule.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.SettingsMenu.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Formations.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.VehicleController.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.OrderFramework.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Orders.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.HighDefinitionRenderPipelineIntegration.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\JBooth.MicroSplat.Core.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Unity.RenderPipelines.HighDefinition.Runtime.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\BRGInstancedRenderer.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.TreeDestruction.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.DamageModelFramework.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Projectiles.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.VFXModule.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.AudioModule.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.AudioSystems.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Unity.RenderPipelines.Core.Runtime.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.ImageConversionModule.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Unity.AI.Navigation.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Unity.InputSystem.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Vehicles.AI.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.PowertrainDesigner.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.PowertrainLayouts.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Powertrains.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.ContinuousTracks.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Vehicles.Powertrains.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Unity.Collections.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Unity.Mathematics.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.AI.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Gameplay.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.GameControl.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Spawning.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Properties.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.GameModes.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.ScreenCaptureModule.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.SpawningFramework.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.TerrainPhysicsModule.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.SettingsConfiguration.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.VehicleControl.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Core.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.MainMenu.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.VehicleFramework.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Entities.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.SceneManagement.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.CustomBattles.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Core.UI.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Unity.TextMeshPro.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.UI.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.IMGUIModule.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.UIModule.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.TextRenderingModule.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Player.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.PlayerFramework.dll" Private="false" />
+  </ItemGroup>
+
+  <Target Name="DeployPlugin" AfterTargets="Build" Condition="'$(DeployToGame)' == 'true'">
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(SprocketDir)\BepInEx\plugins" />
+    <Message Importance="high" Text="Deployed $(TargetFileName) to $(SprocketDir)\BepInEx\plugins" />
+  </Target>
+
+</Project>

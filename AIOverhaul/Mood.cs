@@ -245,7 +245,9 @@ namespace AIOverhaul
             EvaluateMood(enemies, anyHurtsMe, allCantHurt, anyMetKnown && allMetCantHurtMe, target);
 
             RetreatingNow = Override == CommanderPlan.FallBack && Body.velocity.sqrMagnitude > 1f;
+            TacticThink();
             FireRule(target);
+            MoveThink();
         }
 
         private bool FrontBad(TargetRecord rec)
@@ -310,6 +312,12 @@ namespace AIOverhaul
             SetMood(want, why);
         }
 
+        /// <summary>Shares the mood with other plugins (Battle Overhaul's road preference) without an assembly reference.</summary>
+        private void PublishMood()
+        {
+            try { if (Root != null) AppDomain.CurrentDomain.SetData("Sprocket.AIMood." + Root.GetInstanceID(), Mood.ToString()); } catch { }
+        }
+
         private void SetMood(Mood m, string why)
         {
             if (AiLog.On)
@@ -318,6 +326,7 @@ namespace AIOverhaul
             Mood = m;
             moodReason = why;
             moodSince = Time.time;
+            PublishMood();
         }
 
         // --- fire discipline (§5, §6c, §6f) ------------------------------------------------------
@@ -345,6 +354,9 @@ namespace AIOverhaul
                         if (Util.SideFacing(rec.Pos, rec.Fwd, Pos) == Side.Front || dist > 600f) hold = "sneaky: waiting for a side shot within 600 m";
                         break;
                 }
+                hold ??= TacticHold(rec);
+                if (hold == null && Move == MoveKind.Ambush && Util.SideFacing(rec.Pos, rec.Fwd, Pos) == Side.Front && dist > Settings.AmbushKillRange.Value)
+                    hold = $"ambush: waiting for a side shot or {Settings.AmbushKillRange.Value:0} m";
             }
             bool h = hold != null;
             if (h != HoldFire || (h && hold != holdFireReason))
@@ -362,7 +374,7 @@ namespace AIOverhaul
             Override = null;
             OverrideReason = null;
             if (!Settings.On || !Settings.AdaptiveTactics.Value || combat == null || IsPlayer) return;
-            if (combat.Immobile) { Retreating = false; return; } // vanilla holds position
+            if (combat.Immobile) { Retreating = false; EndMove("immobile"); return; } // vanilla holds position
 
             // Mission orders are always carried out (§4).
             string order = ActiveOrder();
@@ -371,10 +383,11 @@ namespace AIOverhaul
                 if (AiLog.On) AiLog.Change(order != null ? $"{Name}: mission order '{order}' active: carried out as ordered." : $"{Name}: mission order finished.");
                 activeOrder = order;
             }
-            if (order != null) return;
-            if (combat.AttackApproachType == AttackApproachType.Passive && !Settings.ApplyToPassive.Value) return;
+            if (order != null) { EndMove($"mission order '{order}'"); return; }
+            if (combat.AttackApproachType == AttackApproachType.Passive && !Settings.ApplyToPassive.Value) { EndMove(null); return; }
 
             var plan = ChoosePlan(combat, out string why, out bool urgent);
+            var chosen = plan;
             float now = Time.time;
             if (plan != planWant || why != planWhy)
             {
@@ -388,6 +401,8 @@ namespace AIOverhaul
             }
             if (plan == CommanderPlan.FallBack && !regrouping) OnRetreatStarted(why);
             regrouping = plan == CommanderPlan.FallBack;
+            // A position waits out the plan hold; it ends only when the hold plan is no longer wanted at all.
+            if (plan != CommanderPlan.HoldPosition && chosen != CommanderPlan.HoldPosition) EndMove(plan.HasValue ? $"plan {plan.Value}" : "vanilla plan");
             if (plan.HasValue) Set(plan.Value, why);
         }
 
@@ -438,22 +453,37 @@ namespace AIOverhaul
                 }
             }
             bool lastTank = Team.Active <= 1;
+            TargetRecord rec = TargetId != int.MinValue && Targets.TryGetValue(TargetId, out var r) ? r : null;
+            string mv;
 
             if (Mood == Mood.Fearful || Retreating)
             {
                 urgent = true;
-                if (lastTank) { why = "last tank on the team: holds here and fights"; return CommanderPlan.HoldPosition; }
+                EndTactic("must regroup");
+                if (lastTank) { mv = ChooseMove(rec, true); why = "last tank on the team: holds here and fights" + (mv != null ? $"; {mv}" : ""); return CommanderPlan.HoldPosition; }
                 why = Mood == Mood.Fearful ? $"fearful ({moodReason}): regroup with allies" : $"penetrated {pen:0.0} times: fall back to allies";
                 return CommanderPlan.FallBack;
             }
+            if (Time.time < faceThreatUntil && (mv = ChooseMove(rec, lastTank)) != null) { urgent = true; why = mv; return CommanderPlan.HoldPosition; }
+            // Team tactics (charge, pincer, scouting) are set by the coordinator; the plan underneath is a quiet hold.
+            if (Tactic == Tactic.Charge || Tactic == Tactic.PincerHold || Tactic == Tactic.PincerFlank || Tactic == Tactic.Scout || Tactic == Tactic.ScoutHold)
+            { why = $"{Tactic}: {tacticWhy}"; return CommanderPlan.HoldPosition; }
             if (!Contact) return TdGuard(combat, out why);
 
-            TargetRecord rec = TargetId != int.MinValue && Targets.TryGetValue(TargetId, out var r) ? r : null;
+            // A crippled target that still shoots is finished from outside its gun's arc (§6 plan 9).
+            if (rec != null && (Mood == Mood.Aggressive || Mood == Mood.Calm) && Settings.TeamTactics.Value && ById.TryGetValue(rec.Id, out var eb) && eb.IsActive)
+            {
+                bool crippled = eb.Immobile || eb.GunOut;
+                if (crippled && Time.time - eb.LastFiredTime < 10f) { why = StartFinish(rec, eb); return CommanderPlan.HoldPosition; }
+                if (Tactic == Tactic.Finish && !crippled) EndTactic("target no longer crippled");
+            }
+            if (Tactic == Tactic.Finish || Tactic == Tactic.Stalk) { why = $"{Tactic}: {tacticWhy}"; return CommanderPlan.HoldPosition; }
+
             if (rec != null)
             {
                 if (rec.Futile)
                 {
-                    if (lastTank) { why = $"can't penetrate {rec.Name} anywhere; last tank: holds"; return CommanderPlan.HoldPosition; }
+                    if (lastTank) { mv = ChooseMove(rec, true); why = $"can't penetrate {rec.Name} anywhere; last tank: holds" + (mv != null ? $"; {mv}" : ""); return CommanderPlan.HoldPosition; }
                     why = $"can't penetrate {rec.Name} anywhere: avoid it, back to allies";
                     return CommanderPlan.FallBack;
                 }
@@ -478,13 +508,16 @@ namespace AIOverhaul
                     return CommanderPlan.Flank;
                 case Mood.Calm:
                     if (heavier && !IsTD) { why = $"{rec.Name} is {(rec.MassKg - OwnMassKg) / 1000f:0.0} t heavier: flanking"; return CommanderPlan.Flank; }
+                    if ((mv = ChooseMove(rec, lastTank)) != null) { why = $"calm: {mv}"; return CommanderPlan.HoldPosition; }
                     return TdGuard(combat, out why);
                 case Mood.Defensive:
                     if (Odds < 1f && !lastTank) { urgent = true; why = $"outnumbered (odds {Odds:0.00}): regroup with allies"; return CommanderPlan.FallBack; }
-                    why = "defensive: holds its position";
+                    mv = ChooseMove(rec, lastTank);
+                    why = mv != null ? $"defensive: {mv}" : "defensive: holds its position";
                     return CommanderPlan.HoldPosition;
                 case Mood.Sneaky:
-                    if (IsTD) { why = "sneaky tank destroyer: waits in position"; return CommanderPlan.HoldPosition; }
+                    if (IsTD) { mv = ChooseMove(rec, lastTank); why = mv != null ? $"sneaky tank destroyer: {mv}" : "sneaky tank destroyer: waits in position"; return CommanderPlan.HoldPosition; }
+                    if (Settings.TeamTactics.Value && rec != null && (why = StartStalk(rec)) != null) return CommanderPlan.HoldPosition;
                     why = "sneaky: working around to its side";
                     return CommanderPlan.Flank;
             }
@@ -559,6 +592,7 @@ namespace AIOverhaul
             Targets.TryGetValue(t.Id, out var rec);
             if (rec == null) rec = Record(t.Id, t.Transform);
             if (rec.Futile) s *= 4f;
+            if (rec.Ignored) s *= 5f;
             if (rec.Penetrations > 0) s *= 0.8f;
             if (t.Id == TargetId) s *= 0.8f; // keep the current target unless another is clearly better
             byte features = Raw.LongFeatures(longBuffer, t.Id);

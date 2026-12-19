@@ -23,11 +23,14 @@
     <EmbeddedResource Include="Resources\*.png" LogicalName="AmmoOverhaul.Resources.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Resources\*.wav" LogicalName="AmmoOverhaul.Resources.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Resources\*.ulw" LogicalName="AmmoOverhaul.Resources.%(Filename)%(Extension)" />
+    <!-- Unity asset bundles built in ..\UnityAssets (BundleBuilder.BuildAll), copied here. -->
+    <EmbeddedResource Include="Resources\Bundles\*.bundle" LogicalName="AmmoOverhaul.Bundles.%(Filename)" />
   </ItemGroup>
 
   <!-- Shared model and texture code from the Prerender preview tool (compiled into this DLL). -->
   <ItemGroup>
     <Compile Include="..\Prerender\Mesh.cs;..\Prerender\AmmoAtlas.cs;..\Prerender\Shapes.cs;..\Prerender\ShellShapes.cs;..\Prerender\Render.cs;..\Prerender\RackKeys.cs;..\Prerender\Breeches.cs;..\Prerender\BreechArt.cs;..\Prerender\Autocannons.cs" Link="Art\%(Filename)%(Extension)" />
+    <Compile Include="..\UnityAssets\Assets\Shared\ImpactFxShared.cs" Link="Art\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- Compile-time references only: nothing is copied next to the plugin. -->
@@ -46,6 +49,7 @@
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Vehicles.Cannons.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.LayingDriveDesigner.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.WeaponFramework.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.VehicleOptimizations.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.EffectsFramework.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.VehicleFramework.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Vehicles.dll" Private="false" />
@@ -76,6 +80,10 @@
     <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.IMGUIModule.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.UIModule.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.PhysicsModule.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.VFXModule.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.AssetBundleModule.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Unity.RenderPipelines.HighDefinition.Runtime.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Unity.RenderPipelines.Core.Runtime.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.VehicleControlUI.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.CrewTasks.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Vehicles.AI.dll" Private="false" />

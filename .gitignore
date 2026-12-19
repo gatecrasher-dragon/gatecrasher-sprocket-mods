@@ -9,3 +9,7 @@ preview-mix/
 preview-blend/
 *.user
 .vs/
+
+# Raw texture downloads (ambientCG / Poly Haven, CC0): large, fetched again from asset-sources.md
+AssetSource/
+BattleOverhaul/AssetSource/

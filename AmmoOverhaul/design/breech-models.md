@@ -172,3 +172,34 @@ User: "Let's match the gloss, and swap the magazine texture to match", "Make sur
 - In the mod: `Prerender\Breeches.cs` and `Prerender\BreechArt.cs` are now compiled into the DLL, and `MagazineArt` builds the box and drum magazine paint (both use the one painted material) from those two calls with the magazine's colour, scratch and corner-wear settings, normal wear class. The old satin paint code is removed; the shell tray's bare metal is unchanged. Built and installed. Not checked in game.
 - The magazine's edge strips are still drawn in full (no alpha clip), as before; the breeches' strips will need the clip when they go into the mod.
 - Preview: mode `feed` draws each autocannon breech with a box and a drum magazine (`out\autocannons\autocannons_with_magazines.png`). The magazine shapes there are a preview-only copy of the mod's generator (`Prerender\MagazinePreview.cs`), drawn empty and, at the user's request, at half size.
+
+## Recoil animation (user, 2026-12-17)
+
+Request: animate the recoil of the mod's breech models only. "Many cannon recoil animations feature the breech
+sliding back slowly, but I want ours to come back almost as fast as it fired. After we've decided on how far it
+slides back, we will make a new barrel animation that matches it."
+
+Built, untested in game (BreechModels.Fired/Stroke/Current; hooked in AutocannonFirePatch's FireInternal postfix,
+which runs for every cannon):
+- The model's recoil group no longer copies the game's barrel recoil; it runs its own stroke from the shot: back in
+  0.05 s (fast start, ease-out), out again in 0.075 s (ease-in-out, so it settles onto the buffer). The game's
+  barrel still recoils its own slow way until the matching barrel animation is made.
+- If the breech object itself rides a recoiling barrel, the base is still held still against it and the stroke is
+  added on top.
+- Autocannons: the stroke is shortened to fit 80% of the shot interval at the gun's rate of fire; a shot before the
+  breech is home starts from where it is.
+- Travel (proposed, waiting for the user's decision): cannons 1.6 calibres (the designed figure), cut short on
+  short propellant so the tubes never leave their cylinders: min(1.6, inner - 0.2), inner = min(2.2, propellant
+  - 0.03), floor 0.1 calibres. So full travel from about 1.85 calibres of propellant up. Autocannons unchanged:
+  large 1.2, small 0.85 calibres (not checked against short propellant).
+- [User] "Longer, up to 2": cannon travel is now 2.0 calibres (Art.Breech.RecoilTravel 1.6 -> 2.0, shared with the
+  preview). The tubes drawn outside their sleeves grow to 2.2 calibres (the most the base holds), so they keep
+  0.2 calibres inside at full recoil. Full travel from about 2.25 calibres of propellant; shorter propellant cuts it
+  (inner - 0.2). Next: a barrel recoil animation matching this stroke and distance.
+- [User] "Yes, match barrel": every recoiling barrel of a gun with a breech model now takes the breech's stroke and
+  distance (BreechModels.DriveBarrels). The game's VisualizeRecoil coroutine sets each barrel to restZ - distance
+  (RecoiledBarrel.SetRecoilDistance, from disassembly) every frame while it runs; BreechModels.Tick now runs in
+  LauncherTicker.LateUpdate (after coroutines) and writes restZ - travel x stroke every frame, so the game's slow
+  recoil never shows. Metres are converted by the barrel parent's scale against the model root's. When the breech
+  object rides a barrel, the base is held still against the same stroke. Guns without a model (launchers) keep the
+  game's recoil. Untested in game; recoil physics (the game's recoil force) is not touched.

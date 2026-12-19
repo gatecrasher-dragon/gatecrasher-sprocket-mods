@@ -544,7 +544,7 @@ static class Breech
 {
     public const float DefaultWidth = 4f, DefaultHeight = 2f, DefaultBlockDepth = 3f;
     public const float RingLength = 2.6f, FrontWall = 0.9f, RearWall = 0.6f, BlockWidth = 1.5f, Flange = 0.18f;
-    public const float RecoilTravel = 1.6f, LugMargin = 0.07f, Sleeve = 0.8f, EndCollar = 0.03f;
+    public const float RecoilTravel = 2.0f, LugMargin = 0.07f, Sleeve = 0.8f, EndCollar = 0.03f;
     public const float BoltRadius = 0.16f, Washer = 0.2f, BoltHeight = 0.13f, BoltInset = 0.26f;
     public const int CylSides = 24;
     public const float ChamferLength = 1.0f, ChamferSlope = 0.7f;

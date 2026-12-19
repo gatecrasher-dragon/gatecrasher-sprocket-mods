@@ -373,6 +373,27 @@ namespace AmmoOverhaul
             catch { return 0f; }
         }
 
+        /// <summary>The threat shell's real speed at the target (muzzle velocity less drag over the range): the replay flies a
+        /// shell in at this, not at the hover preview's speed.</summary>
+        internal static float ImpactSpeed(int kind)
+        {
+            if (AmmoKinds.IsRod(kind))
+            {
+                // The rod: launched faster than the full-bore shell, with its own drag.
+                var rod = RodSpec(kind);
+                float rv0 = Math.Max(1f, T.MuzzleVelocity) * rod.VelocityMultiplier(ApMass(Math.Max(0.001f, T.CalibreMm / 1000f)));
+                float rv = rod.SpeedAt(rv0, T.RangeM);
+                return float.IsFinite(rv) && rv > 1f ? rv : rv0;
+            }
+            float d = Math.Max(0.001f, T.CalibreMm / 1000f);
+            float massAp = ApMass(d);
+            float mass = massAp * MassFactor(kind);
+            float v0 = Math.Max(1f, T.MuzzleVelocity) * VelocityFactor(kind, massAp, d);
+            float drag = kind == AmmoKinds.APCR ? ApcrConfig.Drag : CapConfig.Drag(kind);
+            float v = SpeedAt(v0, d, mass, drag, T.RangeM);
+            return float.IsFinite(v) && v > 1f ? v : v0;
+        }
+
         /// <summary>Speed after flying this far: the game's drag (own round, scaled by calibre squared) over the scaled mass.</summary>
         private static float SpeedAt(float v0, float d, float mass, float dragMul, float range)
         {

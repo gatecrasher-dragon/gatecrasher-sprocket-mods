@@ -25,6 +25,9 @@ namespace Prerender.Lit
         /// <summary>A strip laid over a surface: u does not repeat, and it shows only where alpha is 0.5 or more.</summary>
         public bool Overlay;
         public bool Opaque;             // an overlay drawn in full, without the alpha clip
+        /// <summary>Alpha-clipped at 0.5 with the texture repeating (leaves); DoubleSided draws back faces with the normal turned to the viewer;
+        /// Translucency lets light through from behind (leaves).</summary>
+        public bool Cutout, DoubleSided, KeepNormals; public float Translucency;
 
         /// <summary>One plain value all over (colour in sRGB).</summary>
         public static LitMaterial Flat(string name, float r, float g, float b, float metallic, float smoothness) => new LitMaterial
@@ -67,7 +70,7 @@ namespace Prerender.Lit
     /// <summary>Dir points from the model to the camera. Focus defaults to the middle of the model.</summary>
     public sealed class LitView
     {
-        public Vector3 Dir; public float Zoom = 1f; public Vector3? Focus;
+        public Vector3 Dir; public float Zoom = 1f; public Vector3? Focus; public bool Ortho; // Ortho: the image spans the framed radius exactly, no perspective
         public LitView(Vector3 dir, float zoom = 1f, Vector3? focus = null) { Dir = dir; Zoom = zoom; Focus = focus; }
     }
 
@@ -86,7 +89,8 @@ namespace Prerender.Lit
             float r = (radius > 0f ? radius : (mx - mn).Length() / 2) / view.Zoom * 1.25f;
             Vector3 dir = Vector3.Normalize(view.Dir), eye = centre + dir * r * 2.8f;
             Vector3 up = MathF.Abs(dir.Y) > 0.95f ? Vector3.UnitZ : Vector3.UnitY;
-            var vp = Matrix4x4.CreateLookAt(eye, centre, up) *
+            var look = Matrix4x4.CreateLookAt(eye, centre, up);
+            var vp = view.Ortho ? look * Matrix4x4.CreateOrthographic(2f * r / 1.25f * W / H, 2f * r / 1.25f, r * 0.05f, r * 20f) : look *
                      Matrix4x4.CreatePerspectiveFieldOfView(2f * MathF.Atan(0.6f / 2.8f) * 1.3f, (float)W / H, r * 0.05f, r * 20f);
 
             // Screen position and 1 / depth of every vertex.
@@ -94,7 +98,8 @@ namespace Prerender.Lit
             for (int i = 0; i < sp.Length; i++)
             {
                 var c = Vector4.Transform(new Vector4(mesh.P[i], 1f), vp);
-                sp[i] = new Vector3((c.X / c.W * 0.5f + 0.5f) * w, (1f - (c.Y / c.W * 0.5f + 0.5f)) * h, 1f / c.W);
+                float vz = view.Ortho ? -Vector3.Transform(mesh.P[i], look).Z : c.W;
+                sp[i] = new Vector3((c.X / c.W * 0.5f + 0.5f) * w, (1f - (c.Y / c.W * 0.5f + 0.5f)) * h, 1f / vz);
             }
 
             // Tangent frame of every triangle, from its UVs.
@@ -116,7 +121,8 @@ namespace Prerender.Lit
             for (int t = 0; t < tris; t++)
             {
                 Vector3 p0 = mesh.P[3 * t], p1 = mesh.P[3 * t + 1], p2 = mesh.P[3 * t + 2];
-                if (Vector3.Dot(Vector3.Cross(p1 - p0, p2 - p0), eye - p0) <= 0f) continue;
+                var matT = materials[mesh.Material[t]];
+                if (!matT.DoubleSided && Vector3.Dot(Vector3.Cross(p1 - p0, p2 - p0), eye - p0) <= 0f) continue;
                 Vector3 a = sp[3 * t], b = sp[3 * t + 1], c = sp[3 * t + 2];
                 float area = (b.X - a.X) * (c.Y - a.Y) - (c.X - a.X) * (b.Y - a.Y);
                 if (MathF.Abs(area) < 1e-7f) continue;
@@ -130,12 +136,12 @@ namespace Prerender.Lit
                         float w0 = ((b.X - px) * (c.Y - py) - (c.X - px) * (b.Y - py)) / area;
                         float w1 = ((c.X - px) * (a.Y - py) - (a.X - px) * (c.Y - py)) / area;
                         float w2 = 1f - w0 - w1;
-                        if (w0 < 0f || w1 < 0f || w2 < 0f) continue;
+                        if (w0 < -2e-5f || w1 < -2e-5f || w2 < -2e-5f) continue; // a hair of overlap: no cracks between neighbours
                         float iw = w0 * a.Z + w1 * b.Z + w2 * c.Z;
                         int i = y * w + x;
                         if (iw <= near[i]) continue;
                         float q1 = w1 * b.Z / iw, q2 = w2 * c.Z / iw;       // perspective-correct weights
-                        if (mat.Overlay)
+                        if (mat.Overlay || mat.Cutout)
                         {
                             Vector2 uv = mesh.UV[3 * t] * (1f - q1 - q2) + mesh.UV[3 * t + 1] * q1 + mesh.UV[3 * t + 2] * q2;
                             if (!mat.Opaque && mat.Alpha(uv.X * mat.UScale, uv.Y * mat.VScale) < 0.5f) continue;
@@ -146,10 +152,22 @@ namespace Prerender.Lit
 
             // How much deeper each sample lies than its surroundings: recesses are darkened a little, which
             // stands in for shadows.
-            var depth = new float[w * h]; var cover = new float[w * h];
-            for (int i = 0; i < depth.Length; i++) if (hit[i] >= 0) { depth[i] = 1f / near[i]; cover[i] = 1f; }
+            // Measured against the surface's own plane carried out to the neighbours' centre, so a flat face seen at
+            // a slant, or cut off by its silhouette, does not read as a recess.
+            var gx = new float[tris]; var gy = new float[tris];
+            for (int t = 0; t < tris; t++)
+            {
+                Vector3 a = sp[3 * t], b = sp[3 * t + 1], c = sp[3 * t + 2];
+                float ar = (b.X - a.X) * (c.Y - a.Y) - (c.X - a.X) * (b.Y - a.Y);
+                if (MathF.Abs(ar) < 1e-7f) continue;
+                gx[t] = ((b.Z - a.Z) * (c.Y - a.Y) - (c.Z - a.Z) * (b.Y - a.Y)) / ar;
+                gy[t] = ((c.Z - a.Z) * (b.X - a.X) - (b.Z - a.Z) * (c.X - a.X)) / ar;
+            }
+            var inv = new float[w * h]; var cover = new float[w * h]; var cxs = new float[w * h]; var cys = new float[w * h];
+            for (int i = 0; i < inv.Length; i++) if (hit[i] >= 0) { inv[i] = near[i]; cover[i] = 1f; cxs[i] = i % w + 0.5f; cys[i] = i / w + 0.5f; }
             int reach = Math.Max(2, Math.Min(w, h) / 45);
-            var around = Blur(Blur(depth, w, h, reach), w, h, reach); var weight = Blur(Blur(cover, w, h, reach), w, h, reach);
+            var around = Blur(Blur(inv, w, h, reach), w, h, reach); var weight = Blur(Blur(cover, w, h, reach), w, h, reach);
+            var aroundX = Blur(Blur(cxs, w, h, reach), w, h, reach); var aroundY = Blur(Blur(cys, w, h, reach), w, h, reach);
 
             // The light is fixed to the camera's heading, so every view is lit alike.
             Vector3 fwd = Vector3.Normalize(new Vector3(dir.X, 0f, dir.Z) is var f && f.LengthSquared() > 1e-6f ? f : Vector3.UnitZ);
@@ -165,6 +183,8 @@ namespace Prerender.Lit
                     var mat = materials[mesh.Material[t]];
                     Vector3 p = mesh.P[3 * t] * q0 + mesh.P[3 * t + 1] * q1 + mesh.P[3 * t + 2] * q2;
                     Vector3 n = Vector3.Normalize(mesh.N[3 * t] * q0 + mesh.N[3 * t + 1] * q1 + mesh.N[3 * t + 2] * q2);
+                    bool backSide = false;
+                    if (mat.DoubleSided && !mat.KeepNormals && Vector3.Dot(Vector3.Cross(mesh.P[3 * t + 1] - mesh.P[3 * t], mesh.P[3 * t + 2] - mesh.P[3 * t]), eye - p) < 0f) { n = -n; backSide = true; }
                     Vector2 uv = mesh.UV[3 * t] * q0 + mesh.UV[3 * t + 1] * q1 + mesh.UV[3 * t + 2] * q2;
                     mat.Sample(uv.X * mat.UScale, uv.Y * mat.VScale, out var colour, out var surface, out float ao);
 
@@ -181,12 +201,18 @@ namespace Prerender.Lit
                     float metal = Math.Clamp(surface.Z, 0f, 1f), rough = 1f - Math.Clamp(surface.W, 0f, 1f);
                     var albedo = new Vector3(colour.X, colour.Y, colour.Z);
                     Vector3 f0 = Vector3.Lerp(new Vector3(0.04f), albedo, metal);
-                    float deeper = weight[i] > 1e-4f ? (around[i] / weight[i] - depth[i]) / r : 0f;
-                    float shade = (1f + Math.Clamp(deeper * 7f, -0.5f, 0f)) * ao;
+                    float deeper = 0f;
+                    if (weight[i] > 1e-4f)
+                    {
+                        float expect = near[i] + gx[t] * (aroundX[i] / weight[i] - (x + 0.5f)) + gy[t] * (aroundY[i] / weight[i] - (y + 0.5f));
+                        deeper = (expect - around[i] / weight[i]) / (near[i] * near[i]) / r;
+                    }
+                    float shade = (1f + Math.Clamp(deeper * 5f, -0.4f, 0f)) * ao;
 
                     Vector3 rd = Vector3.Reflect(-v, n);
                     Vector3 diffuse = albedo * (1f - metal) * Irradiance(ToLight(n, right, fwd)) * shade;
                     Vector3 specular = Env(ToLight(rd, right, fwd), rough) * EnvBrdf(f0, rough, nv) * (0.4f + 0.6f * shade);
+                    if (mat.Translucency > 0f) diffuse += albedo * mat.Translucency * Irradiance(ToLight(-n, right, fwd)) * shade;
                     lit[i] = diffuse + specular;
                 }
             });

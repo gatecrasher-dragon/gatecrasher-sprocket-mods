@@ -1,0 +1,88 @@
+using System;
+using BepInEx;
+using BepInEx.Configuration;
+using BepInEx.Logging;
+using BepInEx.Unity.IL2CPP;
+using HarmonyLib;
+
+namespace ModuleOverhaul
+{
+    internal enum RepairMode
+    {
+        FullRepair = 0,
+        DamagedOnly = 1,
+        NoRepair = 2,
+    }
+
+    [BepInPlugin(Guid, Name, Version)]
+    [BepInDependency("sprocket.ammooverhaul", BepInDependency.DependencyFlags.SoftDependency)]
+    public class Plugin : BasePlugin
+    {
+        public const string Guid = "sprocket.moduleoverhaul";
+        public const string Name = "Module Overhaul";
+        public const string Version = "0.1.0";
+
+        internal static ManualLogSource Logger;
+        internal static ConfigEntry<bool> Verbose;
+        internal static ConfigEntry<RepairMode> Repair;
+
+        public override void Load()
+        {
+            Logger = Log;
+
+            Repair = Config.Bind("Gameplay", "Module repair", RepairMode.DamagedOnly,
+                "Which modules crews can repair in battle. Also set in Options > Gameplay > Module Overhaul.");
+            Verbose = Config.Bind("Debug", "Verbose logging", false,
+                "Log module health pools, damage state changes and repairs to BepInEx\\LogOutput.log.");
+            ModuleRules.Bind(Config);
+            Power.Bind(Config);
+            Stabilisers.Bind(Config);
+            ElevationBooster.Bind(Config);
+            DriverControls.Bind(Config);
+            Era.Bind(Config);
+            EraBurst.Bind(Config);
+            EraLook.Bind(Config);
+            EraDecorationMassPatch.Bind(Config);
+            Drivetrain.Bind(Config);
+            Turbine.Bind(Config);
+            FuelTypes.Bind(Config);
+            Recuperator.Bind(Config);
+            Rangefinders.Bind(Config);
+            Heat.Bind(Config);
+            PartMass.Bind(Config);
+            TurbineSound.Register();
+            EngineEmission.RegisterDefaults();
+            DestroyedLooks.Bind(Config);
+            DestroyedLooks.RegisterDefaults();
+            ModuleOverhaul.Repair.Bind(Config);
+
+            var harmony = new Harmony(Guid);
+            int ok = 0, failed = 0;
+            foreach (var type in typeof(Plugin).Assembly.GetTypes())
+            {
+                if (type.GetCustomAttributes(typeof(HarmonyPatch), false).Length == 0) continue;
+                try
+                {
+                    harmony.CreateClassProcessor(type).Patch();
+                    ok++;
+                    Verb($"Patched {type.Name}");
+                }
+                catch (Exception e)
+                {
+                    failed++;
+                    Logger.LogError($"Failed to apply {type.Name}: {e}");
+                }
+            }
+            try { AddComponent<ModuleHud>(); }
+            catch (Exception e) { Logger.LogError($"Module HUD unavailable: {e.Message}"); }
+            Logger.LogInfo($"{Name} {Version} loaded: {ok} patch classes applied, {failed} failed.");
+            // Bake every model now, while the game loads (baked on worker threads; cached on disk between launches).
+            try { BakedLook.StartupBakes(); } catch (Exception e) { Logger.LogWarning($"Startup bakes not started: {e.Message}"); }
+        }
+
+        internal static void Verb(string msg)
+        {
+            if (Verbose != null && Verbose.Value) Logger.LogInfo(msg);
+        }
+    }
+}
