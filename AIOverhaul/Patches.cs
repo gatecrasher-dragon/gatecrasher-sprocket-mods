@@ -55,6 +55,43 @@ namespace AIOverhaul
     }
 
     // ---------------------------------------------------------------------------------------------
+    // Spotting: vanilla recognises a still target only within 5 degrees of the commander's view.
+    // SlowTick writes DetectionAngleMultiplier (0.5 + 0.5 crew) just before this runs, so scale it here.
+    // ---------------------------------------------------------------------------------------------
+
+    [HarmonyPatch(typeof(RecognizedTargetBuffer), nameof(RecognizedTargetBuffer.Update))]
+    internal static class RecognitionPatch
+    {
+        private static void Prefix(RecognizedTargetBuffer __instance)
+        {
+            var b = Brain.Current;
+            if (b == null || b.IsPlayer || !Settings.On) return;
+            try
+            {
+                if (b.C.recognizedTargets == null || b.C.recognizedTargets.Pointer != __instance.Pointer) return;
+                __instance.DetectionAngleMultiplier *= Math.Max(0f, Settings.SpottingCone.Value);
+            }
+            catch { }
+        }
+    }
+
+    [HarmonyPatch(typeof(FieldOfVisionDetectionBuffer), nameof(FieldOfVisionDetectionBuffer.Update))]
+    internal static class FieldOfViewPatch
+    {
+        private static void Prefix(FieldOfVisionDetectionBuffer __instance)
+        {
+            var b = Brain.Current;
+            if (b == null || b.IsPlayer || !Settings.On) return;
+            try
+            {
+                if (b.C.fieldOfVisionTargets == null || b.C.fieldOfVisionTargets.Pointer != __instance.Pointer) return;
+                __instance.FieldOfVision = Mathf.Clamp(Settings.FieldOfView.Value, 1f, 360f);
+            }
+            catch { }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
     // Target choice
     // ---------------------------------------------------------------------------------------------
 

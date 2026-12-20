@@ -57,6 +57,7 @@ namespace AIOverhaul
         internal static ConfigEntry<bool> Positions, TeamTactics;
         internal static ConfigEntry<float> ChargeLeaderMph, AmbushKillRange;
         internal static ConfigEntry<float> BoundDistance, AngleDegrees, PeekMaxDistance, PeekWaitMax, ReacquireTime;
+        internal static ConfigEntry<float> SpottingCone, FieldOfView;
 
         internal static bool On => Enabled == null || Enabled.Value;
 
@@ -106,6 +107,9 @@ namespace AIOverhaul
                 "Charges in arrow or echelon formation, pincers (one tank holds the front, others flank), stalking, scouting for unseen enemies, finishing crippled targets.");
             ChargeLeaderMph = c.Bind("Team tactics", "Charge leader speed cap (mph)", 20f, "The AI tank leading a charge drives no faster than this so the group keeps together. The player is never capped.");
             AmbushKillRange = c.Bind("Positions", "Ambush kill range (m)", 400f, "A tank in ambush opens fire at a target showing its front only within this range.");
+            SpottingCone = c.Bind("Spotting", "Recognition cone multiplier", 6f,
+                "Vanilla recognises a still target only within 5 degrees of where the commander looks (30 / 45 / 90 when moving), times its visible fraction and crew skill. 1 = vanilla.");
+            FieldOfView = c.Bind("Spotting", "Field of view (degrees)", 120f, "Vanilla 90.");
             ShareDelay = c.Bind("Team data", "Report delay (s)", 2f, "Time for a finding to reach the rest of the team. 0 = instant.");
             BlockedHitsBeforePlanChange = c.Bind("Tactics", "Blocked hits before changing plan", 3,
                 "Hits that failed to penetrate, with no better ammunition left to try, before the AI changes its plan against that target.");
