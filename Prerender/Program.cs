@@ -35,9 +35,15 @@ namespace Prerender
             if (args.Length > 2 && args[1] == "kit") { Kit.KitGen.Run(outDir, args[2], args.Length > 3 ? args[3] : null); return; }
             if (args.Length > 2 && args[1] == "roadprops") { Road.RoadProps.Run(outDir, args[2], args.Length > 3 ? args[3] : null); return; }
             if (args.Length > 2 && args[1] == "grounds") { Grounds.GroundPreview.Run(outDir, args.Skip(2).ToList()); return; }
+            if (args.Length > 1 && args[1] == "trackbake") { TrackBake.Run(outDir, args.Length > 2 ? args[2] : "all"); return; }
             if (args.Length > 1 && args[1] == "tracks") { TracksPreview.Run(outDir, args.Length > 2 ? args[2] : "all"); return; }
             if (args.Length > 1 && args[1] == "fcsmech") { StereoPreview.RunFcsMechanical(outDir); return; }
             if (args.Length > 1 && args[1] == "fcs") { StereoPreview.RunFcs(outDir); return; }
+            if (args.Length > 3 && args[1] == "obj") { ObjPreview.Run(outDir, args[2], args.Skip(3)); return; }
+            if (args.Length > 1 && args[1] == "turbines") { StereoPreview.RunTurbines(outDir); return; }
+            if (args.Length > 1 && args[1] == "pistons") { StereoPreview.RunPistons(outDir); return; }
+            if (args.Length > 1 && args[1] == "pistoncheck") { PistonCheck.Run(); return; }
+            if (args.Length > 1 && args[1] == "stab") { StereoPreview.RunStabilisers(outDir, args.Length > 2 ? args[2] : "all"); return; }
             if (args.Length > 1 && args[1] == "baked") { BakePreview.Run(outDir, args.Length > 2 ? args[2] : "all"); return; }
             if (args.Length > 1 && args[1] == "battery") { StereoPreview.RunBattery(outDir); return; }
             if (args.Length > 1 && args[1] == "laser") { StereoPreview.RunLaser(outDir); return; }

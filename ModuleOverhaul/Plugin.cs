@@ -49,7 +49,12 @@ namespace ModuleOverhaul
             Recuperator.Bind(Config);
             Rangefinders.Bind(Config);
             Heat.Bind(Config);
+            Cooling.Bind(Config);
             PartMass.Bind(Config);
+            EngineSoundChoice.Bind(Config);
+            EngineSoundPlayer.Bind(Config);
+            EngineCoast.Bind(Config);
+            try { AddComponent<EngineSoundWatch>(); } catch (Exception e) { Logger.LogWarning($"Engine sound watchdog: {e.Message}"); }
             TurbineSound.Register();
             EngineEmission.RegisterDefaults();
             DestroyedLooks.Bind(Config);

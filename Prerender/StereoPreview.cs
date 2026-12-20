@@ -99,6 +99,45 @@ internal static class StereoPreview
         Console.WriteLine("written to " + path);
     }
 
+    /// <summary>Flat-colour sheets of the five stabilisers. Subs follow PanelKit, plus 17 polished steel.</summary>
+    public static void RunStabilisers(string outDir, string which)
+    {
+        string o = Path.Combine(outDir, "modules");
+        Directory.CreateDirectory(o);
+        var mats = new List<LitMaterial>(Materials)
+        {
+            LitMaterial.Flat("dark grey", 0.16f, 0.16f, 0.17f, 0f, 0.5f),       // 15
+            LitMaterial.Flat("rubber", 0.03f, 0.03f, 0.032f, 0f, 0.28f),       // 16
+            LitMaterial.Flat("polished steel", 0.72f, 0.72f, 0.74f, 1f, 0.8f), // 17
+        }.ToArray();
+        //            sub: 0 paint, 1 black, 2 steel, 3 dark, 4 red, 5 green, 6 amber, 7 white, 8 brass, 9..12 unused, 13 glass, 14 rubber, 15 unused, 16 red paint, 17 polished
+        int[] map = { 6, 8, 7, 15, 13, 10, 11, 12, 14, 8, 8, 0, 11, 2, 16, 6, 9, 17 };
+        foreach (var v in (ModuleOverhaul.Models.StabModel.Variant[])Enum.GetValues(typeof(ModuleOverhaul.Models.StabModel.Variant)))
+        {
+            if (which != "all" && !v.ToString().Equals(which, StringComparison.OrdinalIgnoreCase)) continue;
+            var model = ModuleOverhaul.Models.StabModel.Build(v);
+            var mesh = Lit(model);
+            for (int i = 0; i < mesh.Material.Count; i++) mesh.Material[i] = map[mesh.Material[i]];
+            Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
+            foreach (var p in model.P) { lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
+            var size = ModuleOverhaul.Models.StabModel.Size(v);
+            var mid = (lo + hi) * 0.5f;
+            float r = Math.Max(size.X, Math.Max(size.Y, size.Z)) * 0.66f;
+            string dims = $"model {hi.X - lo.X:0.000} x {hi.Y - lo.Y:0.000} x {hi.Z - lo.Z:0.000} m, part {size.X:0.00} x {size.Y:0.00} x {size.Z:0.00} m, {model.T.Count / 3} triangles";
+            Console.WriteLine($"{v}: {dims}; bounds {lo} .. {hi}");
+            var cells = new List<(string, string, Image)>
+            {
+                ("front, three quarters", dims, LitRenderer.Render(mesh, mats, Look(0.8f, 0.5f, 1f, 1f, mid), 900, 560, BgTop, BgBottom, r)),
+                ("back, three quarters", "", LitRenderer.Render(mesh, mats, Look(-0.8f, 0.5f, -1f, 1f, mid), 900, 560, BgTop, BgBottom, r)),
+                ("other front quarter", "", LitRenderer.Render(mesh, mats, Look(-1f, 0.35f, 0.8f, 1f, mid), 900, 560, BgTop, BgBottom, r)),
+                ("top", "", LitRenderer.Render(mesh, mats, Look(0.25f, 1f, 0.45f, 1f, mid), 900, 560, BgTop, BgBottom, r)),
+            };
+            string path = Path.Combine(o, $"stab_{v.ToString().ToLowerInvariant()}.png");
+            LitRenderer.Sheet(path, $"{v} stabiliser - model (flat colours)", cells, 2);
+            Console.WriteLine("written to " + path);
+        }
+    }
+
     public static void RunFcs(string outDir)
     {
         string o = Path.Combine(outDir, "modules");
@@ -204,5 +243,111 @@ internal static class StereoPreview
         string path = Path.Combine(o, "stereo_rangefinder.png");
         LitRenderer.Sheet(path, "Stereoscopic rangefinder - model (flat colours)", cells, 2);
         Console.WriteLine("written to " + path);
+    }
+
+    /// <summary>Turbine engine clay models: each style at its reference length (two middle sections), then one to three.</summary>
+    public static void RunTurbines(string outDir)
+    {
+        string o = Path.Combine(outDir, "modules");
+        Directory.CreateDirectory(o);
+        var clay = new[]
+        {
+            LitMaterial.Flat("clay", 0.62f, 0.6f, 0.57f, 0f, 0.35f),
+            LitMaterial.Flat("clay pipes", 0.45f, 0.52f, 0.6f, 0f, 0.35f),
+            LitMaterial.Flat("openings", 0.08f, 0.08f, 0.09f, 0f, 0.2f),
+            LitMaterial.Flat("fasteners", 0.78f, 0.74f, 0.66f, 0f, 0.4f),
+        };
+        foreach (var s in new[] { ModuleOverhaul.Models.TurbineEngineModel.Style.Agt1500, ModuleOverhaul.Models.TurbineEngineModel.Style.Gtd1000 })
+        {
+            string name = s == ModuleOverhaul.Models.TurbineEngineModel.Style.Agt1500 ? "Coaxial: AGT1500 style (Abrams)" : "Transaxial: GTD-1000 style (T-80)";
+            (LitMesh mesh, Vector3 mid, float r, string dims) Make()
+            {
+                var model = ModuleOverhaul.Models.TurbineEngineModel.Build(s);
+                Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
+                foreach (var p in model.P) { lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
+                var sz = hi - lo;
+                return (Lit(model), (lo + hi) * 0.5f, Math.Max(sz.X, Math.Max(sz.Y, sz.Z)) * 0.62f,
+                        $"{sz.X:0.00} x {sz.Y:0.00} x {sz.Z:0.00} m (w x h x l), {model.T.Count / 3} triangles");
+            }
+            var (mesh, mid, r, dims) = Make();
+            Console.WriteLine($"{s}: {dims}");
+            var cells = new List<(string, string, Image)>
+            {
+                ("inlet end, three quarters", "reference size, scales as a whole - " + dims, LitRenderer.Render(mesh, clay, Look(0.8f, 0.5f, -1f, 1f, mid), 900, 560, BgTop, BgBottom, r)),
+                ("output end, three quarters", "", LitRenderer.Render(mesh, clay, Look(-0.8f, 0.45f, 1f, 1f, mid), 900, 560, BgTop, BgBottom, r)),
+                ("+x side", "", LitRenderer.Render(mesh, clay, Look(1f, 0.1f, 0.02f, 1f, mid), 900, 560, BgTop, BgBottom, r)),
+                ("-x side, from above", "", LitRenderer.Render(mesh, clay, Look(-1f, 0.7f, 0.1f, 1f, mid), 900, 560, BgTop, BgBottom, r)),
+            };
+            cells.Add(("top", "", LitRenderer.Render(mesh, clay, Look(0.05f, 1f, 0.15f, 1f, mid), 900, 560, BgTop, BgBottom, r)));
+            cells.Add(("underside, output end", "", LitRenderer.Render(mesh, clay, Look(-0.6f, -0.6f, 1f, 1f, mid), 900, 560, BgTop, BgBottom, r)));
+            string file = s == ModuleOverhaul.Models.TurbineEngineModel.Style.Agt1500 ? "turbine_agt1500_clay.png" : "turbine_gtd1000_clay.png";
+            string path = Path.Combine(o, file);
+            LitRenderer.Sheet(path, name + " - clay (blue: pipes and drives)", cells, 2);
+            Console.WriteLine("written to " + path);
+        }
+    }
+
+    /// <summary>Clay sheets of the gasoline piston engines: each layout stacked as the game stacks it, at two cylinder
+    /// counts, with the driveshaft port marked red.</summary>
+    public static void RunPistons(string outDir)
+    {
+        string o = Path.Combine(outDir, "modules");
+        Directory.CreateDirectory(o);
+        var clay = new[]
+        {
+            LitMaterial.Flat("clay", 0.62f, 0.6f, 0.57f, 0f, 0.35f),
+            LitMaterial.Flat("clay pipes", 0.45f, 0.52f, 0.6f, 0f, 0.35f),
+            LitMaterial.Flat("openings", 0.08f, 0.08f, 0.09f, 0f, 0.2f),
+            LitMaterial.Flat("fasteners", 0.78f, 0.74f, 0.66f, 0f, 0.4f),
+            LitMaterial.Flat("clay exhaust", 0.55f, 0.48f, 0.44f, 0f, 0.35f),
+            LitMaterial.Flat("clay brass", 0.72f, 0.62f, 0.4f, 0f, 0.35f),
+            LitMaterial.Flat("clay rubber", 0.2f, 0.2f, 0.21f, 0f, 0.3f),
+            LitMaterial.Flat("clay castings", 0.68f, 0.68f, 0.66f, 0f, 0.35f),
+            LitMaterial.Flat("clay polished", 0.82f, 0.82f, 0.82f, 0f, 0.45f),
+            LitMaterial.Flat("clay black", 0.16f, 0.16f, 0.17f, 0f, 0.35f),
+            LitMaterial.Flat("driveshaft port", 0.9f, 0.1f, 0.08f, 0f, 0.4f),
+        };
+        var L = ModuleOverhaul.Models.PistonEngineModel.Layout.Inline;
+        foreach (var (layout, name, file, few, many) in new[]
+        {
+            (ModuleOverhaul.Models.PistonEngineModel.Layout.Inline, "Inline", "piston_inline_clay.png", 4, 6),
+            (ModuleOverhaul.Models.PistonEngineModel.Layout.V, "V", "piston_v_clay.png", 4, 6),
+            (ModuleOverhaul.Models.PistonEngineModel.Layout.Radial, "Radial", "piston_radial_clay.png", 5, 9),
+        })
+        {
+            _ = L;
+            (LitMesh mesh, Vector3 mid, float r, string dims, int tris) Make(int n)
+            {
+                var model = ModuleOverhaul.Models.PistonEngineModel.Assemble(layout, n);
+                int t = model.T.Count / 3;
+                // Port marker: a red pin out of the port along +z.
+                var (len, port) = ModuleOverhaul.Models.PistonEngineModel.Vanilla(layout);
+                var at = layout == ModuleOverhaul.Models.PistonEngineModel.Layout.Radial ? port : port + new Vector3(0f, 0f, n * len);
+                model.Current = 10;
+                ModuleOverhaul.Models.BatteryModel.Tube(model, at, at + Vector3.UnitZ * 0.12f, 0.012f, 16);
+                ModuleOverhaul.Models.BatteryModel.Tube(model, at + Vector3.UnitZ * 0.12f, at + Vector3.UnitZ * 0.16f, 0.025f, 16, 0.001f);
+                Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
+                foreach (var p in model.P) { lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
+                var sz = hi - lo;
+                return (Lit(model), (lo + hi) * 0.5f, Math.Max(sz.X, Math.Max(sz.Y, sz.Z)) * (layout == ModuleOverhaul.Models.PistonEngineModel.Layout.Radial ? 0.6f : 0.46f),
+                        $"{sz.X:0.00} x {sz.Y:0.00} x {sz.Z:0.00} m at the vanilla reference size", t);
+            }
+            var (mesh, mid, r, dims, tris) = Make(many);
+            var (small, smid, sr, _, stris) = Make(few);
+            string unit = layout == ModuleOverhaul.Models.PistonEngineModel.Layout.Radial ? "cylinders" : "cylinder pieces";
+            Console.WriteLine($"{name}: {many} {unit} {tris} triangles, {few} {unit} {stris} triangles; {dims}");
+            var cells = new List<(string, string, Image)>
+            {
+                ($"{(layout == ModuleOverhaul.Models.PistonEngineModel.Layout.Radial ? "fan end" : "front")} three quarters, {many} {unit}", $"{dims}, {tris} triangles", LitRenderer.Render(mesh, clay, Look(0.8f, 0.5f, -1f, 1f, mid), 900, 560, BgTop, BgBottom, r)),
+                ("output end, three quarters", "red: driveshaft port", LitRenderer.Render(mesh, clay, Look(-0.8f, 0.45f, 1f, 1f, mid), 900, 560, BgTop, BgBottom, r)),
+                ("+x side", "", LitRenderer.Render(mesh, clay, Look(1f, 0.15f, 0.02f, 1f, mid), 900, 560, BgTop, BgBottom, r)),
+                ("-x side, from above", "", LitRenderer.Render(mesh, clay, Look(-1f, 0.6f, 0.1f, 1f, mid), 900, 560, BgTop, BgBottom, r)),
+                ("top", "", LitRenderer.Render(mesh, clay, Look(0.05f, 1f, 0.15f, 1f, mid), 900, 560, BgTop, BgBottom, r)),
+                ($"{few} {unit}", $"{stris} triangles", LitRenderer.Render(small, clay, Look(0.8f, 0.5f, -1f, 1f, smid), 900, 560, BgTop, BgBottom, sr)),
+            };
+            string path = Path.Combine(o, file);
+            LitRenderer.Sheet(path, $"Gasoline piston engine: {name} - clay (blue: lines and conduits)", cells, 2);
+            Console.WriteLine("written to " + path);
+        }
     }
 }

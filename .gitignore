@@ -13,3 +13,9 @@ preview-blend/
 # Raw texture downloads (ambientCG / Poly Haven, CC0): large, fetched again from asset-sources.md
 AssetSource/
 BattleOverhaul/AssetSource/
+
+# Track Expansion: baked meshes and maps, made by Prerender trackbake (embedded in the DLL at build)
+TrackExpansion/Assets/
+
+# Work folder: recordings, built engine sound sets, sweeps (private sources)
+temp/

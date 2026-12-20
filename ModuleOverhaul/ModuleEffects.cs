@@ -246,7 +246,7 @@ namespace ModuleOverhaul
         private static void Prefix(EngineBehaviour __instance)
         {
             if (!Registry.ByBehaviour.TryGetValue(__instance.Pointer, out var m)) return;
-            Raw.F(m.Behaviour, ModuleEffects.EbHealth, m.Performance);
+            Raw.F(m.Behaviour, ModuleEffects.EbHealth, m.Performance * Cooling.PowerFactor(m));
             Power.EngineGate(m);
         }
     }

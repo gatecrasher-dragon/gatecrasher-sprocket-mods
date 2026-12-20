@@ -584,3 +584,90 @@ namespace AIOverhaul
         }
     }
 }
+
+namespace AIOverhaul
+{
+    /// <summary>
+    /// Passive AI (the game's Passive attack approach, e.g. the target tanks in the designer test level) never
+    /// moves or reacts, so it asks for no path (user, 2026-12-20: those path requests stalled the game for up to
+    /// 1.8 s). Move and formation orders still path (halt does not); the player's tank is never touched.
+    /// </summary>
+    [HarmonyPatch(typeof(DriverAI), nameof(DriverAI.TryComputePath))]
+    internal static class PassivePathPatch
+    {
+        private static readonly Dictionary<IntPtr, Brain> byDriver = new();
+        private static readonly HashSet<IntPtr> logged = new();
+        private static readonly HashSet<IntPtr> noBrain = new();
+
+        internal static Brain BrainOfDriver(DriverAI d) => BrainOf(d);
+
+        private static Brain BrainOf(DriverAI d)
+        {
+            if (byDriver.TryGetValue(d.Pointer, out var b) && b != null && Brain.All.ContainsKey(b.Ptr)) return b;
+            if (byDriver.Count > 512) byDriver.Clear();
+            foreach (var x in Brain.All.Values)
+            {
+                try { if (x.C != null && x.C.driver != null && x.C.driver.Pointer == d.Pointer) { byDriver[d.Pointer] = x; return x; } }
+                catch { }
+            }
+            return null;
+        }
+
+        private static bool Prefix(DriverAI __instance, Vector3 destination, ref bool __result)
+        {
+            try
+            {
+                if (!Settings.On) return true;
+                var b = BrainOf(__instance);
+                if (b == null) { if (noBrain.Add(__instance.Pointer) && AiLog.On) AiLog.Info("Path request from a driver with no AI brain: allowed."); return true; }
+                if (b.IsPlayer) return true;
+                var combat = b.C.combat;
+                if (combat == null || combat.AttackApproachType != AttackApproachType.Passive) return true;
+                // a halt order keeps it still too; so does a formation with no real destination (the designer
+                // targets carry "join formation" and path to the origin, 2026-12-20 log); real move / formation orders path
+                string order = b.ActiveOrder();
+                bool noDest = destination.sqrMagnitude < 0.01f;
+                if (Settings.ApplyToPassive.Value || (order != null && order != "halt" && !noDest)) { if (logged.Add(__instance.Pointer) && AiLog.On) AiLog.Info($"{b.Name}: passive but order {order}, paths allowed."); return true; }
+                __instance.pathRecomputeRequired = false;
+                __result = false;
+                if (logged.Add(__instance.Pointer) && AiLog.On) AiLog.Info($"{b.Name}: passive, no path requests.");
+                return false;
+            }
+            catch { return true; }
+        }
+    }
+}
+
+namespace AIOverhaul
+{
+    /// <summary>
+    /// Passive AI that stays put (no order, a halt, or a formation with no real destination) also sends no drive
+    /// input: user, 2026-12-20, the designer targets revved in glitchy bursts every few seconds (driver blips after
+    /// declined paths / stall prevention). The driver's solution is replaced with Idle after its step.
+    /// </summary>
+    [HarmonyPatch(typeof(DriverAI), nameof(DriverAI.Step))]
+    internal static class PassiveStillPatch
+    {
+        private static readonly HashSet<IntPtr> logged = new();
+
+        private static void Postfix(DriverAI __instance)
+        {
+            try
+            {
+                if (!Settings.On || Settings.ApplyToPassive.Value) return;
+                var b = PassivePathPatch.BrainOfDriver(__instance);
+                if (b == null || b.IsPlayer) return;
+                var combat = b.C.combat;
+                if (combat == null || combat.AttackApproachType != AttackApproachType.Passive) return;
+                string order = b.ActiveOrder();
+                bool noDest = __instance.destination.sqrMagnitude < 0.01f;
+                if (order != null && order != "halt" && !noDest) return;
+                var t = __instance.target;
+                if (t == null) return;
+                t.Solution = Sprocket.VehicleControl.DriveSolution.Idle;
+                if (logged.Add(__instance.Pointer) && AiLog.On) AiLog.Info($"{b.Name}: passive and still, no drive input.");
+            }
+            catch { }
+        }
+    }
+}

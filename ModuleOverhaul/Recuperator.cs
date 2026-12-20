@@ -22,8 +22,9 @@ namespace ModuleOverhaul
             FuelFactor = cfg.Bind(s, "Turbine fuel use factor", 0.7f, "Turbine fuel use with full recuperator coverage, as a share of without.");
             PowerFactor = cfg.Bind(s, "Turbine power factor", 1.1f, "Turbine torque with full recuperator coverage, as a multiple of without.");
             HeatFactor = cfg.Bind(s, "Turbine heat factor", 0.7f, "Turbine heat rating with full recuperator coverage, as a share of without.");
-            VolumeShare = cfg.Bind(s, "Needed volume share of turbine", 0.2f,
+            VolumeShare = cfg.Bind(s, "Needed volume share of turbine", 0.11f,
                 "Recuperator volume a turbine needs for full effect, as a share of the turbine's box volume (0.0265 x hp^0.56 m3).");
+            if (VolumeShare.Value == 0.2f) VolumeShare.Value = 0.11f;   // the old default, for the larger part
         }
 
         /// <summary>Recuperator volume (m3) a turbine of this power needs for the full effect.</summary>

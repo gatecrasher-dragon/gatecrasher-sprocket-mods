@@ -16,6 +16,11 @@
     <Compile Include="..\ModuleOverhaul\DriverModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
     <Compile Include="..\ModuleOverhaul\EraModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
     <Compile Include="..\ModuleOverhaul\EraKit.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\StabModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\RadiatorModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\RecuperatorModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\TurbineEngineModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\PistonEngineModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
     <Compile Include="..\TrackExpansion\Models\*.cs" Link="TrackExpansion\%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>

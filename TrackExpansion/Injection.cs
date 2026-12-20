@@ -1,0 +1,167 @@
+using System;
+using System.Collections.Generic;
+using System.Security.Cryptography;
+using System.Text;
+using HarmonyLib;
+using Il2CppInterop.Runtime;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using Sprocket.AssetManagement;
+using Sprocket.Vehicles;
+using Sprocket.Vehicles.AssetManagement;
+using UnityEngine;
+using UnityEngine.AddressableAssets;
+using UnityEngine.ResourceManagement.AsyncOperations;
+
+namespace TrackExpansion
+{
+    /// <summary>
+    /// Our meshes and materials as game assets (design\research-asset-injection.md). Every asset reference the game makes
+    /// goes through SoftReferenceFactory.Create(guid); for one of our GUIDs the postfix hands back a reference already in
+    /// the Loaded state, holding a completed operation whose result is our own VehicleMesh (LODs, shadow proxy,
+    /// interaction hull) or VehicleMaterialConfiguration (our four maps). Everything after that is vanilla: wheel
+    /// merging, LODs, colliders, the left-side mirror, the instanced belt, spare wheels and links, paint and grime.
+    /// </summary>
+    internal static class Injection
+    {
+        private sealed class Entry
+        {
+            internal Parts.Def Def;
+            internal bool Material;
+            internal bool Built;
+            internal AsyncOperationHandle Handle;
+        }
+
+        private static readonly Dictionary<string, Entry> byGuid = new(StringComparer.OrdinalIgnoreCase);
+        private static int mainThread = -1;
+        private static readonly HashSet<string> warned = new();
+
+        /// <summary>Our asset GUID for a part's mesh or material: 32 hex digits, fixed for the part.</summary>
+        internal static string AssetGuid(Parts.Def d, string what)
+        {
+            using var md5 = MD5.Create();
+            var h = md5.ComputeHash(Encoding.UTF8.GetBytes("TrackExpansion/" + d.Asset + "/" + what));
+            var sb = new StringBuilder(32);
+            foreach (var b in h) sb.Append(b.ToString("x2"));
+            return sb.ToString();
+        }
+
+        internal static void Init()
+        {
+            mainThread = Environment.CurrentManagedThreadId;
+            foreach (var d in Parts.All)
+            {
+                byGuid[AssetGuid(d, "mesh")] = new Entry { Def = d };
+                byGuid[AssetGuid(d, "material")] = new Entry { Def = d, Material = true };
+            }
+        }
+
+        internal static bool IsOurs(string guid) => guid != null && guid.Length == 32 && byGuid.ContainsKey(guid);
+
+        /// <summary>Builds every asset now (main thread), so later requests never wait on a build.</summary>
+        internal static void BuildAll()
+        {
+            foreach (var e in byGuid.Values) Build(e);
+        }
+
+        private static bool Build(Entry e)
+        {
+            if (e.Built) return true;
+            if (Environment.CurrentManagedThreadId != mainThread)
+            {
+                if (warned.Add(e.Def.Name)) Plugin.Logger.LogWarning($"{e.Def.Name}: first asked for off the main thread; not built yet.");
+                return false;
+            }
+            try
+            {
+                var part = Assets.Get(e.Def);
+                if (part == null) return false;
+                if (e.Material)
+                {
+                    var cfg = ScriptableObject.CreateInstance(Il2CppType.Of<VehicleMaterialConfiguration>()).Cast<VehicleMaterialConfiguration>();
+                    cfg.name = "TE " + e.Def.Asset + " material";
+                    StandIn(e.Def, cfg, part);
+                    cfg.hideFlags = HideFlags.DontUnloadUnusedAsset;
+                    UnityEngine.Object.DontDestroyOnLoad(cfg);
+                    var h = Addressables.ResourceManager.CreateCompletedOperation<IVehicleMaterialFactory>(new IVehicleMaterialFactory(cfg.Pointer), null);
+                    e.Handle = h;
+                }
+                else
+                {
+                    var vm = ScriptableObject.CreateInstance(Il2CppType.Of<VehicleMesh>()).Cast<VehicleMesh>();
+                    vm.name = "TE " + e.Def.Asset + " mesh";
+                    int lods = e.Def.Kind == Parts.Kind.Link ? 2 : 3;
+                    var arr = new Mesh[lods];
+                    for (int i = 0; i < lods; i++) arr[i] = part.Lods[Math.Min(i, part.Lods.Length - 1)];
+                    vm.levelsOfDetail = new Il2CppReferenceArray<Mesh>(arr);
+                    vm.shadowProxy = part.Lods[^1];   // shadows from the lightest LOD, as vanilla's proxies are
+                    vm.interactionMesh = part.Hull;
+                    vm.damageModelMesh = part.Hull;
+                    vm.hideFlags = HideFlags.DontUnloadUnusedAsset;
+                    UnityEngine.Object.DontDestroyOnLoad(vm);
+                    var h = Addressables.ResourceManager.CreateCompletedOperation<IVehicleMesh>(new IVehicleMesh(vm.Pointer), null);
+                    e.Handle = h;
+                }
+                e.Built = true;
+                Plugin.Logger.LogInfo($"Asset ready: {e.Def.Name} {(e.Material ? "material" : "mesh")}.");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                if (warned.Add(e.Def.Name + e.Material)) Plugin.Logger.LogError($"{e.Def.Name}: asset build failed: {ex}");
+                return false;
+            }
+        }
+
+        /// <summary>Copies the stand-in part's paint slot and flags; if the stand-in builds its material from a source
+        /// material, ours is a copy of it with our maps set.</summary>
+        private static void StandIn(Parts.Def d, VehicleMaterialConfiguration cfg, Assets.Part part)
+        {
+            VehicleMaterialConfiguration v = null;
+            try
+            {
+                var op = Addressables.LoadAssetAsync<VehicleMaterialConfiguration>((Il2CppSystem.String)d.StandInMaterial);
+                v = op.WaitForCompletion();
+            }
+            catch (Exception ex) { Plugin.Logger.LogWarning($"{d.Name}: stand-in material not read ({ex.Message}); using defaults."); }
+
+            cfg.slot = v != null ? v.slot : VehicleMaterialSlot.Exterior;
+            cfg.flags = v != null ? v.flags : (d.Kind == Parts.Kind.Link ? VehicleMaterialFlags.Unpainted : VehicleMaterialFlags.None);
+            cfg.baseColourMap = part.Base; cfg.armMap = part.Arm; cfg.normalMap = part.Normal; cfg.dpmMap = part.Dpm;
+            if (v != null && v.materialSource != null)
+            {
+                var copy = new Material(v.materialSource) { name = "TE " + d.Asset, hideFlags = HideFlags.DontUnloadUnusedAsset };
+                if (copy.HasProperty("_BaseColour")) copy.SetTexture("_BaseColour", part.Base);
+                if (copy.HasProperty("_ARM")) copy.SetTexture("_ARM", part.Arm);
+                if (copy.HasProperty("_NormalMap")) copy.SetTexture("_NormalMap", part.Normal);
+                if (copy.HasProperty("_DPM")) copy.SetTexture("_DPM", part.Dpm);
+                UnityEngine.Object.DontDestroyOnLoad(copy);
+                cfg.materialSource = copy;
+            }
+            Plugin.Logger.LogInfo($"{d.Name}: stand-in {(v != null ? v.name : "none")}, slot {cfg.slot}, flags {cfg.flags}, source {(v?.materialSource != null ? v.materialSource.name : "none")}" +
+                                  (v?.normalMap != null ? $", stand-in normal {v.normalMap.format}" : "") +
+                                  (v?.baseColourMap != null ? $"; stand-in base {v.baseColourMap.graphicsFormat} sRGB {v.baseColourMap.isDataSRGB}" : "") +
+                                  $"; ours base {part.Base.graphicsFormat} sRGB {part.Base.isDataSRGB}");
+        }
+
+        /// <summary>Makes a fresh reference to one of our assets read as already loaded.</summary>
+        internal static void Prime(string guid, SoftReference r)
+        {
+            if (r == null || !byGuid.TryGetValue(guid, out var e)) return;
+            if (!Build(e)) return;
+            if (r.state == SoftReference.LoadState.Loaded) return;
+            r.reference.m_Operation = e.Handle.Acquire();
+            r.state = SoftReference.LoadState.Loaded;
+        }
+    }
+
+    [HarmonyPatch(typeof(SoftReferenceFactory), nameof(SoftReferenceFactory.Create))]
+    internal static class SoftReferencePatch
+    {
+        private static void Postfix(string guid, SoftReference __result)
+        {
+            if (!Injection.IsOurs(guid)) return;
+            try { Injection.Prime(guid, __result); }
+            catch (Exception e) { Plugin.Logger.LogError($"Asset {guid}: {e}"); }
+        }
+    }
+}

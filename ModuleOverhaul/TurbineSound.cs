@@ -155,7 +155,7 @@ namespace ModuleOverhaul
             [FieldOffset(8)] public int Length;
         }
 
-        private static AudioClip MakeClip(string name, float[] data, int channels, int rate)
+        internal static AudioClip MakeClip(string name, float[] data, int channels, int rate)
         {
             AudioClip clip = null;
             try { clip = AudioClip.Construct_Internal(); } catch { }

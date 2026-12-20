@@ -23,7 +23,7 @@ namespace ModuleOverhaul
             TurbineWaste = cfg.Bind(s, "Turbine waste heat per kW", 2.6f, "Heat given off per kW of peak power, without a recuperator.");
         }
 
-        private struct EngineHeat { public float PeakKw, Waste; public bool Turbine; }
+        private struct EngineHeat { public float PeakKw, Waste; public bool Turbine, Radial; }
         private static readonly Dictionary<IntPtr, EngineHeat> engines = new();
 
         /// <summary>Peak power from the final battle torque table (after the turbine / diesel / two-stroke reshaping).</summary>
@@ -47,6 +47,7 @@ namespace ModuleOverhaul
                     {
                         PeakKw = peak / 1000f,
                         Turbine = turbine,
+                        Radial = !turbine && blueprint != null && (int)blueprint.EngineLayout == 3,   // air cooled
                         Waste = turbine ? TurbineWaste.Value : diesel ? DieselWaste.Value : GasolineWaste.Value,
                     };
                     if (engines.Count > 1024) engines.Clear();
@@ -54,6 +55,19 @@ namespace ModuleOverhaul
                 catch (Exception e) { Plugin.Logger.LogError($"Engine heat rating failed: {e.Message}"); }
             }
         }
+
+        /// <summary>Peak power (kW) of an engine in battle, and whether it is an air-cooled radial.</summary>
+        internal static bool EngineInfo(IntPtr behaviour, out float peakKw, out bool radial)
+        {
+            peakKw = 0f; radial = false;
+            if (!engines.TryGetValue(behaviour, out var e)) return false;
+            peakKw = e.PeakKw; radial = e.Radial;
+            return true;
+        }
+
+        /// <summary>Waste heat per kW of an engine blueprint (designer).</summary>
+        internal static float WasteOf(Sprocket.Vehicles.Engines.EngineBlueprint bp) =>
+            Turbine.Get(bp) != null ? TurbineWaste.Value : EngineOptions.Get(bp.Pointer)?.Diesel == true ? DieselWaste.Value : GasolineWaste.Value;
 
         /// <summary>Heat rating of one module (kW of waste heat at full load); 0 for parts that make none.</summary>
         internal static float RatingOf(ModuleInfo m)

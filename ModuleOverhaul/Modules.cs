@@ -11,7 +11,7 @@ namespace ModuleOverhaul
     internal enum ModuleKind
     {
         Other, Crew, Radio, Cannon, LayingDrive, TraverseMotor, AmmoRack, Engine, Transmission, FuelTank, Tracks,
-        Battery, Fcs, Stabiliser, ElevationBooster, Era, DriverControls, Recuperator, Rangefinder,
+        Battery, Fcs, Stabiliser, ElevationBooster, Era, DriverControls, Recuperator, Rangefinder, Radiator,
     }
 
     internal enum ModuleState { Working, Damaged, Destroyed }
@@ -59,6 +59,8 @@ namespace ModuleOverhaul
         internal bool Repairing;
         internal float RepairStarted;
         internal readonly PowerState Power = new();
+        internal float Coolant;          // cooling: 0 normal, 1 overheating, 2 the limit
+        internal float FireWait;         // cooling: seconds before the next fire roll
 
         internal IEnumerable<ModuleInfo> OfKind(ModuleKind k)
         {
@@ -330,6 +332,7 @@ namespace ModuleOverhaul
                 Power.Tick(v, dt);
                 Repair.Tick(v, dt);
                 FuelTypes.Tick(v);
+                Cooling.Tick(v, dt);
             }
             catch (Exception e)
             {

@@ -434,6 +434,8 @@ namespace ModuleOverhaul
             try { Era.Setup(__instance, __result); }
             catch (Exception e) { Plugin.Logger.LogError($"ERA setup failed: {e.Message}"); }
             try { ModelLook.Setup(__instance); } catch (Exception e) { Plugin.Logger.LogError($"Model look setup failed: {e.Message}"); }
+            try { TurbineModel.Setup(__instance); } catch (Exception e) { Plugin.Logger.LogError($"Turbine look setup failed: {e.Message}"); }
+            try { PistonModel.Setup(__instance); } catch (Exception e) { Plugin.Logger.LogError($"Piston engine look setup failed: {e.Message}"); }
             try { RangefinderLook.Setup(__instance); }
             catch (Exception e) { Plugin.Logger.LogError($"Rangefinder setup failed: {e.Message}"); }
         }

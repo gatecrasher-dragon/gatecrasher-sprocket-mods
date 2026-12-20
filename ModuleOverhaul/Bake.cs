@@ -35,6 +35,17 @@ namespace ModuleOverhaul.Models
             internal float PaintMask = 1f;    // how much of the vehicle's paint shows over this colour (soot: 0.5 = black at 50% over the paint)
             internal Wear Wear;
             internal Vector3 Under = new(0.30f, 0.30f, 0.31f);   // the steel under paint, sRGB
+            /// <summary>Optional surface of its own (Track Expansion rubber): (chart uv metres, position, normal) to
+            /// (sRGB colour, smoothness, height in bake units); replaces the colour, smoothness and height, metallic 0.</summary>
+            internal Func<Vector2, Vector3, Vector3, (Vector3 Colour, float Smooth, float Height)> Surface;
+            /// <summary>Optional extra wear (position, normal) added to the wear order: parts that rub wear through first.</summary>
+            internal Func<Vector3, Vector3, float> WearBoost;
+            /// <summary>Optional shading on top of the finish, by chart uv (metres): colour multiplier, smoothness added,
+            /// height added. Metallic is kept (weld beads).</summary>
+            internal Func<Vector2, (float Mul, float Smooth, float Height)> Pattern;
+            /// <summary>Optional base layer by chart uv (metres): (sRGB colour, smoothness, metallic) in place of Colour,
+            /// Smooth and Metal, before the wear is applied (Track Expansion: the game's RHA steel under the track links).</summary>
+            internal Func<Vector2, (Vector3 Colour, float Smooth, float Metal)> BaseLayer;
         }
 
         // The finishes the models use (colours as the approved preview sheets).
@@ -74,6 +85,64 @@ namespace ModuleOverhaul.Models
 
         // Each model's finishes, by its triangles' Sub.
         internal static readonly Finish[] Rangefinder = { TankPaint, Charcoal, Glass };
+        internal static readonly Finish Polished = new() { Name = "polished steel", Colour = new(0.72f, 0.72f, 0.74f), Metal = 1f, Smooth = 0.8f, Wear = Wear.Metal };
+        /// <summary>The stabilisers: the PanelKit layout on grey paint, plus 17 polished steel.</summary>
+        internal static readonly Finish[] Stabiliser = { GreyPaint, Bakelite, Steel, DarkGrey, LampRed, LampGreen, LampAmber, WhitePaint, Brass, ScreenGlass, ScreenSymbol, OlivePaint, YellowPaint, Glass, Rubber, LightGrey, RedPaint, Polished };
+        internal static readonly Finish RadiatorAlu = new() { Name = "bright aluminium", Colour = new(0.82f, 0.83f, 0.84f), Metal = 1f, Smooth = 0.86f, Wear = Wear.Metal };
+        internal static readonly Finish RadiatorCore = new() { Name = "radiator core", Colour = new(0.62f, 0.63f, 0.64f), Metal = 1f, Smooth = 0.5f, Wear = Wear.Metal };
+        internal static readonly Finish WeldBead = new() { Name = "weld bead", Colour = new(0.76f, 0.76f, 0.75f), Metal = 1f, Smooth = 0.7f, Wear = Wear.Metal, Pattern = WeldPattern };
+
+        /// <summary>
+        /// A TIG bead on aluminium, drawn on a weld strip (u along it, v across, 0 to RadiatorModel.WeldW): a raised crown,
+        /// curved ripples like a stack of coins, darker in their grooves, and a frosted, etched band along each toe.
+        /// </summary>
+        internal static (float Mul, float Smooth, float Height) WeldPattern(Vector2 uv)
+        {
+            const float k = Models.RadiatorModel.WeldScale;     // weld strips carry k times the texels: uv is k times metres
+            float s = Math.Clamp(uv.Y / (Models.RadiatorModel.WeldW * k), 0f, 1f), c = 2f * s - 1f;
+            float crown = 1f - c * c;
+            float phase = uv.X / (0.0034f * k) + 1.2f * c * c;
+            float f = phase - MathF.Floor(phase);
+            float rip = (1f - f) * (1f - f);                      // sharp edge, slow fall: each ripple overlaps the next
+            float toe = Math.Clamp((MathF.Abs(c) - 0.72f) / 0.2f, 0f, 1f);
+            float heat = MathF.Exp(-MathF.Pow((MathF.Abs(c) - 0.86f) / 0.05f, 2f));
+            float mul = (1f - 0.18f * rip * crown) * (1f + 0.1f * toe) * (1f - 0.22f * heat);
+            float smooth = -0.12f * rip * crown - 0.4f * toe;
+            float height = (6f * crown + 1.6f * rip * crown) * k;
+            return (mul, smooth, height);
+        }
+        /// <summary>
+        /// The recuperator's plate stack, seen edge on (u along the stack, RecuperatorModel.CoreScale times metres): each plate
+        /// pair a rounded edge, a dark gap between, the tint drifting slowly across the face.
+        /// </summary>
+        internal static (float Mul, float Smooth, float Height) PlatePattern(Vector2 uv)
+        {
+            const float k = Models.RecuperatorModel.CoreScale;
+            float t = uv.X / (Models.RecuperatorModel.PlatePitch * k);
+            float f = t - MathF.Floor(t), c = 2f * f - 1f;
+            float crown = MathF.Max(0f, 1f - c * c * c * c);
+            float drift = 0.04f * MathF.Sin(uv.Y * 6.3f + MathF.Sin(uv.X * 2.7f) * 2f) + 0.02f * MathF.Sin(uv.X * 11f + uv.Y * 3f);
+            float mul = (0.8f + 0.2f * crown) * (1f + drift);
+            float smooth = -0.15f * (1f - crown);
+            float height = 3.5f * crown * k;
+            return (mul, smooth, height);
+        }
+
+        internal static readonly Finish Stainless = new() { Name = "stainless steel", Colour = new(0.60f, 0.59f, 0.57f), Metal = 1f, Smooth = 0.62f, Wear = Wear.Metal, Grime = true };
+        internal static readonly Finish PlateStack = new() { Name = "plate stack, heat tinted", Colour = new(0.63f, 0.60f, 0.54f), Metal = 1f, Smooth = 0.55f, Wear = Wear.Metal, Grime = true, Pattern = PlatePattern };
+        internal static readonly Finish PlateStackHot = new() { Name = "plate stack, exhaust face", Colour = new(0.58f, 0.50f, 0.58f), Metal = 1f, Smooth = 0.5f, Wear = Wear.Metal, Grime = true, Pattern = PlatePattern };
+        internal static readonly Finish StainlessWeld = new() { Name = "stainless weld", Colour = new(0.56f, 0.50f, 0.42f), Metal = 1f, Smooth = 0.62f, Wear = Wear.Metal, Pattern = WeldPattern };
+        /// <summary>The recuperator: stainless, plate stack, weld, brass, rubber, polished, holes, exhaust face.</summary>
+        internal static readonly Finish[] Recuperator = { Stainless, PlateStack, StainlessWeld, Brass, Rubber, Polished, Charcoal, PlateStackHot };
+        /// <summary>The radiator: bright aluminium, core, weld, brass, rubber, polished, holes.</summary>
+        internal static readonly Finish EngineGrey = new() { Name = "engine grey paint", Colour = new(0.33f, 0.34f, 0.33f), Smooth = 0.62f, Wear = Wear.PaintChip, Under = new(0.5f, 0.5f, 0.5f) };
+        internal static readonly Finish DuctDark = new() { Name = "duct interior", Colour = new(0.025f, 0.025f, 0.027f), Smooth = 0.2f, Wear = Wear.Metal };
+        internal static readonly Finish HeatTint = new() { Name = "heat-tinted steel", Colour = new(0.47f, 0.455f, 0.45f), Metal = 1f, Smooth = 0.45f, Wear = Wear.Metal };
+        internal static readonly Finish CastAlu = new() { Name = "cast aluminium", Colour = new(0.64f, 0.645f, 0.63f), Metal = 1f, Smooth = 0.38f, Wear = Wear.Metal };
+        internal static readonly Finish[] Turbine = { EngineGrey, Steel, DuctDark, Steel, HeatTint, Brass, Rubber, CastAlu, Polished, Bakelite };
+        /// <summary>Gasoline piston engines share the turbines' finishes, so every engine in a bay reads as one family.</summary>
+        internal static readonly Finish[] Piston = Turbine;
+        internal static readonly Finish[] Radiator ={ RadiatorAlu, RadiatorCore, WeldBead, Brass, Rubber, Polished, Charcoal };
         internal static readonly Finish[] Battery = { GreyPlastic, BlackPaint, Steel, Aluminium, RedPlastic };
         internal static readonly Finish[] FcsMechanical = { GreyPlastic, Bakelite, Steel, Aluminium, LampRed, LampGreen, LampAmber, WhitePaint, Brass };
         internal static readonly Finish[] FcsElectronic = { GreyPaint, Bakelite, Steel, Aluminium, LampRed, LampGreen, LampAmber, WhitePaint, Brass };
@@ -101,8 +170,30 @@ namespace ModuleOverhaul.Models
 
         // ------------------------------------------------------------------ unwrap
 
+        /// <summary>The charts Unwrap packed: per triangle its chart; per chart its uv origin (metres), whether it was
+        /// turned, its packed corner and extent (texels). Lets a lower LOD of the same surface reuse the atlas.</summary>
+        internal sealed class Charts
+        {
+            internal int[] Of;
+            internal Vector2[] Lo, At, Ext;
+            internal bool[] Turn;
+            internal float Scale;
+            internal int Size;
+
+            /// <summary>Atlas uv of a uv (metres) on chart c, kept inside the chart's packed rectangle.</summary>
+            internal Vector2 Map(int c, Vector2 uvMetres)
+            {
+                var d = uvMetres - Lo[c];
+                if (Turn[c]) d = new Vector2(d.Y, d.X);
+                var px = Vector2.Clamp(At[c] + d * Scale, At[c], At[c] + Ext[c] * Scale);
+                return px / Size;
+            }
+        }
+
         /// <summary>Atlas uv for every vertex of m (charts packed into size x size texels).</summary>
-        internal static Vector2[] Unwrap(Mesh m, int size, out float texelsPerMetre)
+        internal static Vector2[] Unwrap(Mesh m, int size, out float texelsPerMetre) => Unwrap(m, size, out texelsPerMetre, out _);
+
+        internal static Vector2[] Unwrap(Mesh m, int size, out float texelsPerMetre, out Charts charts)
         {
             int tris = m.T.Count / 3;
             var parent = new int[tris];
@@ -184,6 +275,7 @@ namespace ModuleOverhaul.Models
                     uv[v] = (at[c] + d * slo) / size;
                 }
             }
+            charts = new Charts { Of = chartOf, Lo = lo.ToArray(), At = at, Ext = ext, Turn = turn, Scale = slo, Size = size };
             return uv;
         }
 
@@ -266,13 +358,17 @@ namespace ModuleOverhaul.Models
                     float scratch = Scratches(muv, seed + m.Sub[t] * 31);
                     float broad = Fbm(p * 40f, seed), fine = Fbm(p * 400f, seed + 5);
                     float s = Math.Clamp(MathF.Pow(edge, 1.4f) * 1.05f + (broad - 0.5f) * 0.35f + scratch * 0.55f, 0f, 1f);
+                    float rubbed = f.WearBoost != null ? f.WearBoost(p, nrm) : 0f;    // rubbed parts: worn through first, polished bright
+                    if (rubbed > 0f) s = Math.Clamp(s + rubbed * (0.75f + 0.5f * broad), 0f, 1f);
 
                     Vector3 col = Linear(f.Colour); float sm = f.Smooth, me = f.Metal, h = 0f;
+                    if (f.BaseLayer != null) { var bl = f.BaseLayer(muv); col = Linear(bl.Colour); sm = bl.Smooth; me = bl.Metal; }
                     Vector3 under = Linear(f.Under) * (0.92f + 0.16f * fine);
                     switch (f.Wear)
                     {
                         case Wear.PaintChip when f.TankPaint:
-                            col = under; sm = 0.55f - 0.1f * fine; me = 0.6f;              // what the paint wears through to
+                            col = Vector3.Lerp(under, Linear(new Vector3(0.60f, 0.60f, 0.62f)) * (0.92f + 0.16f * fine), rubbed * 0.85f);
+                            sm = 0.55f - 0.1f * fine + 0.22f * rubbed; me = 0.6f + 0.3f * rubbed;   // what the paint wears through to
                             h = -0.3f * scratch;
                             break;
                         case Wear.PaintChip:
@@ -304,6 +400,8 @@ namespace ModuleOverhaul.Models
                             break;
                     }
 
+                    if (f.Pattern != null) { var pt = f.Pattern(muv); col *= pt.Mul; sm += pt.Smooth; h += pt.Height; }
+                    if (f.Surface != null) { var su = f.Surface(muv, p, nrm); col = Linear(su.Colour) * (0.9f + 0.1f * occ); sm = su.Smooth; me = 0f; h = su.Height; }
                     baseC[i] = col; rough[i] = 1f - Math.Clamp(sm, 0.02f, 0.98f); metal[i] = Math.Clamp(me, 0f, 1f);
                     ao[i] = occ; height[i] = h; wearG[i] = f.TankPaint ? s : 0f; paint[i] = f.TankPaint ? f.PaintMask : 0f;
                     grime[i] = f.Grime ? Math.Clamp(1.2f * (1f - occ) + 0.25f * (broad - 0.5f) + 0.1f * (fine - 0.5f) - 0.02f, 0f, 1f) : 0f;

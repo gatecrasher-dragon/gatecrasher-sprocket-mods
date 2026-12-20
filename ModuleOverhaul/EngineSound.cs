@@ -101,7 +101,9 @@ namespace ModuleOverhaul
                 try
                 {
                     if (typeOfBehaviour.Count > 1024) typeOfBehaviour.Clear();
-                    typeOfBehaviour[__instance.Pointer] = TypeOf(blueprint?.TryCast<EngineBlueprint>());
+                    var bp = blueprint?.TryCast<EngineBlueprint>();
+                    typeOfBehaviour[__instance.Pointer] = TypeOf(bp);
+                    EngineSoundChoice.Track(__instance.Pointer, bp);
                 }
                 catch (Exception e) { Plugin.Logger.LogError($"Engine sound type failed: {e.Message}"); }
             }
@@ -146,6 +148,7 @@ namespace ModuleOverhaul
                     pending.Remove(__instance.Pointer);
                     var set = Resolve(key);
                     if (set != null) Apply(__instance, engine, set, key);
+                    EngineSoundPlayer.Attach(__instance, engine);
                 }
                 catch (Exception e) { Plugin.Logger.LogError($"Engine sound failed: {e.Message}"); pending.Remove(__instance.Pointer); }
             }

@@ -166,6 +166,24 @@ namespace ModuleOverhaul
         // (UpdatePowerDisplay) and the power category (UpdateContextMass) are its only callers.
         [ThreadStatic] private static EngineBlueprint previewTarget;
 
+        /// <summary>Peak power (kW) of an engine blueprint, from the same curves as the power preview.</summary>
+        internal static float PeakKw(EngineBlueprint bp)
+        {
+            if (bp == null) return 0f;
+            var t = Turbine.Get(bp);
+            if (t != null) return t.PowerKw;
+            var prev = previewTarget;
+            previewTarget = bp;
+            try
+            {
+                float max = bp.MaxRPM, tq = bp.MaxTorque, best = 0f;
+                if (max <= 0f) return 0f;
+                for (int i = 1; i <= 40; i++) best = Math.Max(best, EngineRules.CalculatePowerAtRPM(tq, max * i / 40f, max));
+                return best;
+            }
+            finally { previewTarget = prev; }
+        }
+
         [HarmonyPatch(typeof(EngineProperties), nameof(EngineProperties.UpdatePowerDisplay))]
         internal static class PowerDisplayPatch
         {

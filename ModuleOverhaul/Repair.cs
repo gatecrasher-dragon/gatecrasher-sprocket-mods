@@ -185,6 +185,8 @@ namespace ModuleOverhaul
             try { RangefinderLook.Tick(); } catch { }
             t2 = clock.Elapsed.TotalMilliseconds;
             try { ModelLook.Tick(); } catch { }
+            try { TurbineModel.Tick(); } catch (Exception e) { Plugin.Logger.LogError($"Turbine look failed: {e.Message}"); }
+            try { PistonModel.Tick(); } catch (Exception e) { Plugin.Logger.LogError($"Piston engine look failed: {e.Message}"); }
             t3 = clock.Elapsed.TotalMilliseconds;
             try { BakedLook.Pump(); } catch { }
             t4 = clock.Elapsed.TotalMilliseconds;

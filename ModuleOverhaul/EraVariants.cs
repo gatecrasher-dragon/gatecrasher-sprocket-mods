@@ -20,15 +20,17 @@ namespace ModuleOverhaul
         /// <summary>The variants of a brick's style, in list order; null for a part with none.</summary>
         internal static List<Parts.Def> Of(Parts.Def d)
         {
-            if (d == null || d.Kind != ModuleKind.Era || d.Variant == null) return null;
+            if (d == null || d.Variant == null) return null;
             var l = new List<Parts.Def>();
             foreach (var x in Parts.All)
-                if (x.Kind == ModuleKind.Era && x.Era == d.Era && x.Variant != null) l.Add(x);
+                if (x.Kind == d.Kind && x.Variant != null && (d.Kind != ModuleKind.Era || x.Era == d.Era)) l.Add(x);
             return l.Count > 1 ? l : null;
         }
 
         private static readonly Dictionary<IntPtr, (VehicleObjectEditor Keep, UnityAction<int> Pick)> actions = new();
-        private static readonly Dictionary<EraType, Il2CppGeneric.IReadOnlyList<string>> options = new();
+        private static readonly Dictionary<string, Il2CppGeneric.IReadOnlyList<string>> options = new();
+
+        private static string GroupOf(Parts.Def d) => d.Kind == ModuleKind.Era ? "era " + d.Era : d.Kind.ToString();
 
         [HarmonyPatch(typeof(VehicleObjectEditor), nameof(VehicleObjectEditor.OnGUI))]
         internal static class PanelPatch
@@ -41,11 +43,11 @@ namespace ModuleOverhaul
                     var def = Parts.OfGuid(target?.GUID);
                     var variants = Of(def);
                     if (variants == null || layout == null) return;
-                    if (!options.TryGetValue(def.Era, out var names))
+                    if (!options.TryGetValue(GroupOf(def), out var names))
                     {
                         var list = new Il2CppGeneric.List<string>();
                         foreach (var v in variants) list.Add(v.Variant);
-                        options[def.Era] = names = new Il2CppGeneric.IReadOnlyList<string>(list.Pointer);
+                        options[GroupOf(def)] = names = new Il2CppGeneric.IReadOnlyList<string>(list.Pointer);
                     }
                     if (!actions.TryGetValue(__instance.Pointer, out var a))
                     {
@@ -63,14 +65,14 @@ namespace ModuleOverhaul
                                 // The new variant's size range (the six-sided plate is fixed in size; the others resize).
                                 var r = obj.GetComponentInChildren<Sprocket.Vehicles.Radios.Radio>(true);
                                 if (r != null) PartSpacePatch.FixScale(r, vs[i]);
-                                Plugin.Verb($"ERA brick: {cur.Title} {cur.Variant} -> {vs[i].Variant}.");
+                                Plugin.Verb($"{cur.Title}: {cur.Variant} -> {vs[i].Variant}.");
                             }
                             catch (Exception e) { Plugin.Logger.LogError($"ERA variant change failed: {e.Message}"); }
                         }));
                         actions[__instance.Pointer] = a;
                     }
                     var drawer = new IGUIElementDrawer(layout.Pointer);
-                    drawer.Dropdown("Variant", names, variants.IndexOf(def), a.Pick, null);
+                    drawer.Dropdown(def.Kind == ModuleKind.Era ? "Variant" : "Model", names, variants.IndexOf(def), a.Pick, null);
                 }
                 catch (Exception e) { Plugin.Logger.LogError($"ERA variant panel failed: {e.Message}"); }
             }

@@ -525,7 +525,14 @@ Coverage follows the stabiliser answer.
   engine's type key (EngineSound keys, shorter-key fallback). ExhaustEffect.EffectUpdate postfix forces the heat
   haze (distortion toggle, vanilla only at LOD 0) on to LOD 1 for types that ask. Only the VFX graph's exposed
   rate, richness and haze are driven: no colour control (the graph exposes none we know of).
-  Defaults: high-octane richness x0.8; diesel richness x1.4 + black puff on throttle-up (clears in ~1.2 s);
+  [User 2026-12-20] FIX: vanilla rate (RPM / 0.9 max RPM) and richness (fuel burn fraction) are both 0-1 and the graph
+  only ever sees 0-1; plain multipliers pushed rate to 4.5 and gave LESS smoke. Profiles now apply 1-(1-x)^scale
+  (stays in 0-1), the puff pushes rate toward 1, verbose log every 2 s per exhaust. Diesel: rate 2.5, richness 3
+  (floor 0.55), puff 4 / 3 s / 0.8; diesel two-stroke rate 3, richness 3.5 (floor 0.65). Superseded first attempt:
+  diesel rate x1.8, richness x2.8 (floor 0.55), throttle puff sized
+  by the relative rate rise (rise / rate, above 0.3/s jitter) that also boosts the rate (PuffRate x2.5 at full),
+  clears in ~3 s; diesel two-stroke rate x2.4, richness x3.2 (floor 0.65), stronger puff. Earlier defaults:
+  high-octane richness x0.8; diesel richness x1.4 + black puff on throttle-up (clears in ~1.2 s);
   two-stroke rate x1.4 with a constant oily-smoke floor (richness >= 0.35 gasoline, 0.3 high-octane, 0.25 diesel
   with a bigger puff); turbine rate x0.7, richness x0.1 (nearly clear), heat haze. Gasoline four-stroke is vanilla.
   Api: RegisterEngineEmission(key, EmissionProfile{scales, floors, puff, haze, Hook(ExhaustEmission)}).

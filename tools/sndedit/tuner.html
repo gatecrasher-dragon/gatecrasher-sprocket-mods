@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Engine stage tuner</title>
+<style>
+  :root { --bg:#1b1d21; --panel:#25282e; --line:#3a3e46; --text:#e6e6e6; --dim:#9aa0a8; --acc:#e0a040; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:20px 24px; background:var(--bg); color:var(--text); font:14px/1.4 system-ui, sans-serif; }
+  h1 { font-size:18px; margin:0 0 14px; }
+  .row { display:flex; gap:16px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:12px 14px; margin-bottom:14px; }
+  table { border-collapse:collapse; width:100%; }
+  th, td { padding:5px 8px; border-bottom:1px solid var(--line); text-align:left; white-space:nowrap; }
+  th { color:var(--dim); font-weight:500; }
+  input[type=range] { width:220px; accent-color:var(--acc); }
+  input[type=number] { width:70px; background:#15171a; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:2px 4px; }
+  button { background:#33373f; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:5px 12px; cursor:pointer; }
+  button.on { background:var(--acc); color:#111; border-color:var(--acc); }
+  .meter { display:inline-block; width:80px; height:8px; background:#15171a; border-radius:4px; overflow:hidden; vertical-align:middle; }
+  .meter > div { height:100%; background:var(--acc); width:0; }
+  #rpmVal { font-variant-numeric:tabular-nums; font-size:22px; min-width:110px; }
+  textarea { width:100%; height:120px; background:#15171a; color:var(--text); border:1px solid var(--line); border-radius:4px; font:12px monospace; }
+  .dim { color:var(--dim); }
+</style>
+</head>
+<body>
+<h1>Engine stage tuner</h1>
+
+<div class="panel">
+  <div class="row">
+    <label>Set folder <input type="file" id="folder" webkitdirectory multiple></label>
+    <span id="setName" class="dim">no set loaded</span>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="row">
+    <button id="play">Play</button>
+    <span id="rpmVal">0 rpm</span>
+    <input type="range" id="rpm" min="600" max="5200" step="5" value="900" style="width:420px">
+    <button id="sweep">Sweep</button>
+    <label>sweep s <input type="number" id="sweepSecs" value="16" min="4" max="60"></label>
+    <button id="offBtn">Throttle closed (off loops)</button>
+  </div>
+  <div class="row dim">
+    <label>Pitch lift <input type="number" id="lift" value="1.25" step="0.05" min="0.5" max="2"></label>
+    <label>Idle volume <input type="number" id="idleVol" value="0.6" step="0.05" min="0" max="2"></label>
+  </div>
+</div>
+
+<div class="panel">
+  <table>
+    <thead><tr><th>Stage</th><th>Plays at rpm</th><th>Built for rpm</th><th>Pitch trim</th><th></th><th>Level dB</th><th>Now</th></tr></thead>
+    <tbody id="stages"></tbody>
+  </table>
+</div>
+
+<div class="panel">
+  <table>
+    <thead><tr><th>Crossfade</th><th>Width (share of the gap)</th><th></th><th>Centre (0 = at the lower stage, 1 = at the upper)</th><th></th><th>Starts / ends at rpm</th></tr></thead>
+    <tbody id="fades"></tbody>
+  </table>
+</div>
+<div class="panel">
+  <div class="row"><button id="export">Export values</button><span class="dim">Paste the text back to Claude.</span></div>
+  <textarea id="out" readonly></textarea>
+</div>
+
+<script>
+// Mirrors ModuleOverhaul EngineSoundPlayer: stages at their game rpm (Pos), recordings built for a grid rpm,
+// one shared rpm->sound mapping (Content), equal-power crossfades in log rpm, loudness levelled by RMS.
+const ON = ['idle', 'low', 'mid', 'high', 'top'], OFF = ['low_off', 'high_off'];
+const GRID = { idle: 800, low: 1200, mid: 2500, high: 3500, top: 4500, low_off: 1200, high_off: 3500 };
+const POS  = { idle: 800, low: 1200, mid: 3000, high: 4250, top: 5000, low_off: 1200, high_off: 4250 };
+const StageRamp = 1.1, OffLevel = 0.85;
+let ctx = null, setName = '', st = {}, playing = false, offOn = false, sweepT = null;
+
+const $ = id => document.getElementById(id);
+
+$('folder').addEventListener('change', async e => {
+  const files = [...e.target.files].filter(f => f.name.endsWith('.wav'));
+  if (!ctx) ctx = new AudioContext();
+  stopAll(); st = {};
+  for (const slot of [...ON, ...OFF]) {
+    const f = files.find(f => f.name.endsWith('_' + slot + '.wav') && !f.name.includes('rev'));
+    if (!f) continue;
+    if (!setName) setName = f.name.slice(0, f.name.length - slot.length - 5);
+    const buf = await ctx.decodeAudioData(await f.arrayBuffer());
+    st[slot] = { buf, trim: 1, db: 0, rms: rmsOf(buf), gain: null, src: null, w: 0 };
+  }
+  setName = files.length ? files[0].name.replace(/_(idle|low|mid|high|top|low_off|high_off|rev.*|turbo.*|shift|blowoff.*)\.wav$/, '') : '';
+  $('setName').textContent = setName ? `${setName}: ${Object.keys(st).join(', ')}` : 'no engine stages found';
+  level(); buildTable(); buildFades();
+});
+
+function rmsOf(b) { let s = 0, n = 0; for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i += 4) { s += d[i] * d[i]; n++; } } return Math.sqrt(s / Math.max(1, n)); }
+
+function level() {
+  const base = st.low ? st.low.rms : 0;
+  for (const [i, s] of ON.entries()) if (st[s]) st[s].auto = (i >= 1 && base > 0) ? clamp(base * Math.pow(StageRamp, i - 1) / st[s].rms, 0.5, 2) : 1;
+  if (st.low_off) st.low_off.auto = base > 0 ? clamp(base * OffLevel / st.low_off.rms, 0.5, 2) : 1;
+  if (st.high_off) st.high_off.auto = base > 0 ? clamp(base * StageRamp * StageRamp * OffLevel / st.high_off.rms, 0.5, 2) : 1;
+}
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+function buildTable() {
+  const tb = $('stages'); tb.innerHTML = '';
+  for (const slot of [...ON, ...OFF]) {
+    if (!st[slot]) continue;
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${slot}</td>
+      <td><input type="number" data-k="pos" value="${POS[slot]}" step="50"></td>
+      <td class="dim">${GRID[slot]}</td>
+      <td><input type="range" data-k="trim" min="-60" max="60" step="0.5" value="0"></td>
+      <td><input type="number" data-k="trimN" value="0" step="0.5" min="-75" max="200" style="width:64px"> %</td>
+      <td><input type="number" data-k="db" value="0" step="0.5"></td>
+      <td><span class="meter"><div data-m="${slot}"></div></span></td>`;
+    tr.querySelector('[data-k=pos]').oninput = e => { POS[slot] = +e.target.value; refreshFades(); };
+    const setTrim = (v, from) => { v = +v; st[slot].trim = 1 + v / 100; if (from !== 'r') tr.querySelector('[data-k=trim]').value = v; if (from !== 'n') tr.querySelector('[data-k=trimN]').value = v; };
+    tr.querySelector('[data-k=trim]').oninput = e => setTrim(e.target.value, 'r');
+    tr.querySelector('[data-k=trimN]').oninput = e => setTrim(e.target.value, 'n');
+    tr.querySelector('[data-k=db]').oninput = e => { st[slot].db = +e.target.value; };
+    tb.appendChild(tr);
+  }
+}
+
+function start() {
+  for (const slot of Object.keys(st)) {
+    const s = st[slot];
+    s.src = ctx.createBufferSource(); s.src.buffer = s.buf; s.src.loop = true;
+    s.gain = ctx.createGain(); s.gain.gain.value = 0;
+    s.src.connect(s.gain).connect(ctx.destination);
+    s.src.start(0, Math.random() * s.buf.duration * 0.9);
+  }
+  playing = true; $('play').textContent = 'Stop'; $('play').classList.add('on'); tick();
+}
+function stopAll() {
+  for (const s of Object.values(st)) { try { s.src && s.src.stop(); } catch (e) {} s.src = null; }
+  playing = false; $('play').textContent = 'Play'; $('play').classList.remove('on');
+  if (sweepT) { cancelAnimationFrame(sweepT); sweepT = null; $('sweep').classList.remove('on'); }
+}
+$('play').onclick = () => { if (!Object.keys(st).length) return; if (!ctx) ctx = new AudioContext(); ctx.resume(); playing ? stopAll() : start(); };
+$('offBtn').onclick = () => { offOn = !offOn; $('offBtn').classList.toggle('on', offOn); };
+$('sweep').onclick = () => {
+  if (!playing) $('play').onclick();
+  if (sweepT) { cancelAnimationFrame(sweepT); sweepT = null; $('sweep').classList.remove('on'); return; }
+  $('sweep').classList.add('on');
+  const t0 = performance.now(), secs = +$('sweepSecs').value, lo = +$('rpm').min + 200, hi = +$('rpm').max - 200;
+  const step = () => {
+    const u = ((performance.now() - t0) / 1000) / secs, ph = u % 2, k = ph < 1 ? ph : 2 - ph;
+    $('rpm').value = Math.round(lo * Math.pow(hi / lo, k));
+    sweepT = requestAnimationFrame(step);
+  };
+  step();
+};
+
+// Per-transition crossfades (user sets each by ear): width = share of the log-rpm gap the fade takes,
+// centre = where in the gap it is centred (0 = at the lower stage, 1 = at the upper). Defaults = the game's.
+const FADES = {
+  'idle-low':          { w: 0.15, c: 0.925 },
+  'low-mid':           { w: 0.15, c: 0.5 },
+  'mid-high':          { w: 0.7,  c: 0.4 },
+  'high-top':          { w: 0.7,  c: 0.4 },
+  'low_off-high_off':  { w: 0.15, c: 0.5 },
+};
+function fadeRange(a, b) {
+  const f = FADES[a + '-' + b], P0 = POS[a], P1 = POS[b], L = Math.log(P1 / P0);
+  const u0 = clamp(f.c - f.w / 2, 0, 1), u1 = clamp(f.c + f.w / 2, 0, 1);
+  return [Math.round(P0 * Math.exp(u0 * L)), Math.round(P0 * Math.exp(u1 * L))];
+}
+function buildFades() {
+  const tb = $('fades'); tb.innerHTML = '';
+  for (const key of Object.keys(FADES)) {
+    const [a, b] = key.split('-');
+    if (!st[a] || !st[b]) continue;
+    const f = FADES[key], tr = document.createElement('tr');
+    tr.innerHTML = `<td>${a} &rarr; ${b}</td>
+      <td><input type="range" data-k="w" min="0.02" max="1" step="0.01" value="${f.w}"></td><td data-v="w">${f.w.toFixed(2)}</td>
+      <td><input type="range" data-k="c" min="0" max="1" step="0.01" value="${f.c}"></td><td data-v="c">${f.c.toFixed(2)}</td>
+      <td data-v="r"></td>`;
+    const show = () => { const r = fadeRange(a, b); tr.querySelector('[data-v=w]').textContent = f.w.toFixed(2); tr.querySelector('[data-v=c]').textContent = f.c.toFixed(2); tr.querySelector('[data-v=r]').textContent = `${r[0]} – ${r[1]}`; };
+    tr.querySelector('[data-k=w]').oninput = e => { f.w = +e.target.value; show(); };
+    tr.querySelector('[data-k=c]').oninput = e => { f.c = +e.target.value; show(); };
+    tr.dataset.key = key; tr.show = show; show();
+    tb.appendChild(tr);
+  }
+}
+function refreshFades() { for (const tr of $('fades').children) tr.show && tr.show(); }
+
+function weights(slots, x) {
+  const w = slots.map(() => 0), P = slots.map(s => POS[s]);
+  if (x <= P[0]) { w[0] = 1; return w; }
+  if (x >= P[P.length - 1]) { w[w.length - 1] = 1; return w; }
+  for (let i = 0; i < P.length - 1; i++) if (x < P[i + 1]) {
+    const fd = FADES[slots[i] + '-' + slots[i + 1]] || { w: 0.15, c: 0.5 };
+    const f = clamp((Math.log(x / P[i]) / Math.log(P[i + 1] / P[i]) - fd.c) / fd.w + 0.5, 0, 1);
+    w[i] = Math.cos(f * Math.PI / 2); w[i + 1] = Math.sin(f * Math.PI / 2); return w;
+  }
+  return w;
+}
+function content(on, x) {
+  const P = on.map(s => POS[s]), G = on.map(s => s === 'idle' ? POS.idle : GRID[s]);
+  if (x <= P[0]) return G[0] * x / P[0];
+  for (let i = 0; i < P.length - 1; i++) if (x < P[i + 1]) { const t = Math.log(x / P[i]) / Math.log(P[i + 1] / P[i]); return G[i] * Math.pow(G[i + 1] / G[i], t); }
+  return G[G.length - 1] * x / P[P.length - 1];
+}
+
+function tick() {
+  if (!playing) return;
+  const x = +$('rpm').value; $('rpmVal').textContent = x + ' rpm';
+  const on = ON.filter(s => st[s]), off = OFF.filter(s => st[s]);
+  const wOn = weights(on, x), wOff = off.length ? weights(off, Math.max(x, POS[off[0]])) : [];
+  const lowPos = POS.low, idleZone = x < lowPos;
+  const offAmt = offOn && !idleZone && off.length ? clamp((x - lowPos * 0.9) / (lowPos * 0.2), 0, 1) : 0;
+  const onA = Math.sqrt(1 - offAmt), offA = Math.sqrt(offAmt);
+  const liftV = 1 + (+$('lift').value - 1) * clamp((x - POS.idle) / Math.max(1, lowPos - POS.idle), 0, 1);
+  const c = content(on, x), now = ctx.currentTime;
+  const set = (slot, w, grid) => {
+    const s = st[slot]; let v = w * (s.auto || 1) * Math.pow(10, s.db / 20);
+    if (slot === 'idle') v *= +$('idleVol').value;
+    s.gain.gain.setTargetAtTime(v * 0.5, now, 0.02);
+    s.src.playbackRate.setTargetAtTime(clamp(liftV * c / grid * s.trim, 0.25, 4), now, 0.02);
+    const m = document.querySelector(`[data-m="${slot}"]`); if (m) m.style.width = Math.round(clamp(w, 0, 1) * 100) + '%';
+  };
+  on.forEach((s, i) => set(s, wOn[i] * onA, s === 'idle' ? POS.idle : GRID[s]));
+  off.forEach((s, i) => set(s, wOff[i] * offA, GRID[s]));
+  requestAnimationFrame(tick);
+}
+
+$('export').onclick = () => {
+  const lines = [`# ${setName}`];
+  for (const slot of Object.keys(st)) lines.push(`${slot} trim=${st[slot].trim.toFixed(3)} db=${st[slot].db}`);
+  lines.push(`pos idle=${POS.idle} low=${POS.low} mid=${POS.mid} high=${POS.high} top=${POS.top}`);
+  for (const tr of $('fades').children) { const k = tr.dataset.key, fd = FADES[k]; lines.push(`fade ${k} width=${fd.w.toFixed(2)} centre=${fd.c.toFixed(2)}`); }
+  $('out').value = lines.join('\n'); $('out').select();
+};
+</script>
+</body>
+</html>

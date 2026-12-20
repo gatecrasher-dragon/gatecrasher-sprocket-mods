@@ -22,9 +22,13 @@ namespace ModuleOverhaul
             ["moFcsMechanical"] = 35f,
             ["moFcs"] = 25f,
             ["moFcsDigital"] = 15f,
+            ["moFcsDigitalB"] = 15f,
             ["moPoweredElevation"] = 45f,
             ["moDriverControls"] = 20f,
-            ["moRecuperator"] = 180f,
+            ["moDriverControlsB"] = 20f,
+            ["moRecuperator"] = 100f,
+            ["moRadiator"] = 30f,
+            ["moRadiatorRect"] = 45f,
             ["moGyroStabilizer"] = 70f,
             ["moElecVertStabilizer"] = 40f,
             ["moHydVertStabilizer"] = 80f,
@@ -44,6 +48,7 @@ namespace ModuleOverhaul
                 if (d.Kind == ModuleKind.Battery && d.Name != "moBattery") continue; // one entry: per battery
                 masses[d.Name] = cfg.Bind("Part masses", d.Title + " (kg)", def,
                     d.Kind == ModuleKind.Battery ? "Mass of each battery." : d.MaxSize != UnityEngine.Vector3.zero ? "Mass at the default size; scales with volume." : "");
+                if (d.Name == "moRecuperator" && masses[d.Name].Value == 180f) masses[d.Name].Value = 100f;   // the old default, for the larger part
             }
         }
 

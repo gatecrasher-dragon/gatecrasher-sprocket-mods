@@ -406,7 +406,7 @@ namespace AIOverhaul
             if (plan.HasValue) Set(plan.Value, why);
         }
 
-        private string ActiveOrder()
+        internal string ActiveOrder()
         {
             try { if (C.HaltReason == HaltReason.Ordered) return "halt"; } catch { }
             // The latest order wins: after an attack order the tank is fighting, even inside a formation.

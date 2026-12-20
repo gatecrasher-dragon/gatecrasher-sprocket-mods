@@ -505,7 +505,11 @@ namespace ModuleOverhaul
             foreach (var k in new List<IntPtr>(editorOfDrawer.Keys))
                 if (editorOfDrawer[k] == null || editorOfDrawer[k].WasCollected) editorOfDrawer.Remove(k);
             TurbineModel.Prune();
+            PistonModel.Prune();
             TurbineSound.Prune();
+            EngineSoundChoice.Prune();
+            EngineSoundPlayer.Prune();
+            EngineCoast.Prune();
         }
     }
 }

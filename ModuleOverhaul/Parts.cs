@@ -27,11 +27,14 @@ namespace ModuleOverhaul
             internal int EraPlates = 2;      // Kontakt-1: 2 = box, 1 = wedge
             internal bool EraBolted = true;  // Kontakt-5, Blazer: bolts (and Kontakt-5 poles) or none
             internal bool EraHex;            // Kontakt-5: the six-sided plate
-            internal string Variant;         // ERA: the variant's name in the brick's dropdown
+            internal string Variant;         // ERA, driver controls: the variant's name in the part's dropdown
             internal bool Hidden;            // not in any spawn list (an ERA variant: reached from its style's dropdown)
             internal RangefinderType Rf;
             internal FcsType Fcs; // FCS parts: which type
             internal Models.BatteryModel.Variant Bat; // Battery parts: which arrangement
+            internal Models.DriverModel.Variant Drv; // Driver controls: which model
+            internal Models.DigitalModel.Variant Dig; // Digital FCS: which model
+            internal Models.RadiatorModel.Variant Rad; // Radiators: which model
             internal Vector3 MinSize, MaxSize; // resizable parts only (zero = fixed size)
             internal Vector3 Size; // metres
         }
@@ -62,18 +65,25 @@ namespace ModuleOverhaul
                 Description = "Electronic fire control computer.", Kind = ModuleKind.Fcs, Fcs = FcsType.Electronic,
                 Size = ElecSize() },
             new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c06", Name = "moFcsDigital", Title = "Digital FCS",
-                Description = "Digital fire control computer.", Kind = ModuleKind.Fcs, Fcs = FcsType.Digital,
-                Size = new Vector3(0.30f, 0.20f, 0.26f) },
+                Description = "Digital fire control computer.", Kind = ModuleKind.Fcs, Fcs = FcsType.Digital, Dig = Models.DigitalModel.Variant.A,
+                Variant = "Display", Size = DigSize(Models.DigitalModel.Variant.A) },
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c07", Name = "moFcsDigitalB", Title = "Digital FCS",
+                Description = "Digital fire control computer.", Kind = ModuleKind.Fcs, Fcs = FcsType.Digital, Dig = Models.DigitalModel.Variant.B,
+                Variant = "Cabinet", Hidden = true, Size = DigSize(Models.DigitalModel.Variant.B) },
             new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c20", Name = "moPoweredElevation", Title = "Powered Elevation Drive",
                 Description = "Powered elevation drive.", Kind = ModuleKind.ElevationBooster, Size = new Vector3(0.35f, 0.25f, 0.25f) },
             new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c40", Name = "moDriverControls", Title = "Driver Controls",
-                Description = "Power-assisted driver controls.", Kind = ModuleKind.DriverControls, Size = new Vector3(0.35f, 0.20f, 0.25f) },
+                Description = "Power-assisted driver controls.", Kind = ModuleKind.DriverControls, Drv = Models.DriverModel.Variant.A,
+                Variant = "Console", Size = DrvSize(Models.DriverModel.Variant.A) },
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c42", Name = "moDriverControlsB", Title = "Driver Controls",
+                Description = "Power-assisted driver controls.", Kind = ModuleKind.DriverControls, Drv = Models.DriverModel.Variant.B,
+                Variant = "Panel", Hidden = true, Size = DrvSize(Models.DriverModel.Variant.B) },
             new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c41", Name = "moRecuperator", Title = "Recuperator",
-                Description = "Turbine exhaust heat exchanger.", Kind = ModuleKind.Recuperator, Size = new Vector3(1.00f, 0.60f, 0.55f),
-                MinSize = new Vector3(0.30f, 0.20f, 0.20f), MaxSize = new Vector3(2.0f, 1.2f, 1.2f) },
-            Stab("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c10", "moGyroStabilizer", "Gyro Stabilizer", StabType.Gyro, 0.30f, 0.30f, 0.30f),
-            Stab("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c11", "moElecVertStabilizer", "Electrical Vertical Stabilizer", StabType.ElectricalVertical, 0.35f, 0.25f, 0.25f),
-            Stab("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c12", "moHydVertStabilizer", "Hydraulic Vertical Stabilizer", StabType.HydraulicVertical, 0.50f, 0.35f, 0.35f),
+                Description = "Turbine exhaust heat exchanger.", Kind = ModuleKind.Recuperator, Size = RecSize(),
+                MinSize = new Vector3(0.30f, 0.10f, 0.20f), MaxSize = new Vector3(2.0f, 0.8f, 1.2f) },
+            Stab("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c10", "moGyroStabilizer", "Gyro Stabilizer", StabType.Gyro, StabSize(StabType.Gyro)),
+            Stab("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c11", "moElecVertStabilizer", "Electrical Vertical Stabilizer", StabType.ElectricalVertical, StabSize(StabType.ElectricalVertical)),
+            Stab("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c12", "moHydVertStabilizer", "Hydraulic Vertical Stabilizer", StabType.HydraulicVertical, StabSize(StabType.HydraulicVertical)),
             // ERA: each variant is its own part. Kontakt-1 is fixed in size; Kontakt-5 and Blazer resize in length and width.
             Era("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c30", "moEraKontakt1", "Kontakt-1", EraType.Kontakt1, 0.315f, 0.065f, 0.148f, variant: "Box"),
             Era("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c34", "moEraKontakt1Wedge", "Kontakt-1", EraType.Kontakt1, 0.315f, 0.065f, 0.148f, plates: 1, variant: "Wedge", hidden: true),
@@ -91,8 +101,10 @@ namespace ModuleOverhaul
             new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c51", Name = "moLaserRangefinder", Title = "Laser Rangefinder",
                 Description = "Laser rangefinder.", Kind = ModuleKind.Rangefinder, Rf = RangefinderType.Laser,
                 Size = new Vector3(0.24f, 0.18f, 0.33f) },
-            Stab("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c13", "moElecHorzStabilizer", "Electrical Horizontal Stabilizer", StabType.ElectricalHorizontal, 0.35f, 0.25f, 0.25f),
-            Stab("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c14", "moHydHorzStabilizer", "Hydraulic Horizontal Stabilizer", StabType.HydraulicHorizontal, 0.50f, 0.35f, 0.35f),
+            Stab("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c13", "moElecHorzStabilizer", "Electrical Horizontal Stabilizer", StabType.ElectricalHorizontal, StabSize(StabType.ElectricalHorizontal)),
+            Stab("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c14", "moHydHorzStabilizer", "Hydraulic Horizontal Stabilizer", StabType.HydraulicHorizontal, StabSize(StabType.HydraulicHorizontal)),
+            Radiator("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c60", "moRadiator", Models.RadiatorModel.Variant.Square, "Square", new Vector3(0.15f, 0.15f, 0.04f), new Vector3(1.6f, 1.6f, 0.30f), false),
+            Radiator("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c61", "moRadiatorRect", Models.RadiatorModel.Variant.Rectangle, "Rectangle", new Vector3(0.20f, 0.12f, 0.04f), new Vector3(2.4f, 1.4f, 0.30f), true),
         };
 
         private static Def Era(string guid, string name, string title, EraType t, float x, float y, float z, int plates = 2, bool bolted = true,
@@ -106,6 +118,18 @@ namespace ModuleOverhaul
 
         private static Def Stab(string guid, string name, string title, StabType t, float x, float y, float z) =>
             new Def { Guid = guid, Name = name, Title = title, Description = title + ".", Kind = ModuleKind.Stabiliser, Stab = t, Size = new Vector3(x, y, z) };
+        private static Def Stab(string guid, string name, string title, StabType t, Vector3 size) => Stab(guid, name, title, t, size.x, size.y, size.z);
+
+        private static Def Radiator(string guid, string name, Models.RadiatorModel.Variant v, string variant, Vector3 min, Vector3 max, bool hidden)
+        {
+            var s = Models.RadiatorModel.ModelSize(v);
+            return new Def { Guid = guid, Name = name, Title = "Radiator", Description = "Engine coolant radiator.", Kind = ModuleKind.Radiator, Rad = v,
+                             Variant = variant, Hidden = hidden, Size = new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f), MinSize = min, MaxSize = max };
+        }
+
+        /// <summary>The stabiliser's model (same order as StabType, less None).</summary>
+        internal static Models.StabModel.Variant StabVariant(StabType t) => (Models.StabModel.Variant)((int)t - 1);
+        private static Vector3 StabSize(StabType t) { var s = Models.StabModel.ModelSize(StabVariant(t)); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
 
         private static readonly Dictionary<string, Def> byGuid = new(StringComparer.OrdinalIgnoreCase);
 
@@ -114,8 +138,11 @@ namespace ModuleOverhaul
             foreach (var d in All) byGuid[d.Guid] = d;
         }
 
+        private static Vector3 RecSize() { var s = Models.RecuperatorModel.ModelSize(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
         private static Vector3 FcsSize() { var s = Models.FcsModel.MechanicalSize(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
         private static Vector3 ElecSize() { var s = Models.FcsModel.ElectronicSize(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
+        private static Vector3 DrvSize(Models.DriverModel.Variant v) { var s = Models.DriverModel.Size(v); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
+        private static Vector3 DigSize(Models.DigitalModel.Variant v) { var s = Models.DigitalModel.Size(v); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
 
         internal static Def OfGuid(string guid) => guid != null && byGuid.TryGetValue(guid, out var d) ? d : null;
 
@@ -160,7 +187,7 @@ namespace ModuleOverhaul
         /// in its structure list (DesignerFolders). TagProbe logs the tags each list asks for.</summary>
         private static string Tags(Def d) => d.Hidden ? "[]" : d.Kind switch
         {
-            ModuleKind.Battery or ModuleKind.Recuperator => "[\"" + DesignerFolders.EngineModulesTag + "\",\"internal\"]",
+            ModuleKind.Battery or ModuleKind.Recuperator or ModuleKind.Radiator => "[\"" + DesignerFolders.EngineModulesTag + "\",\"internal\"]",
             ModuleKind.DriverControls => "[\"crewEquipment\",\"driver\",\"internal\"]",
             ModuleKind.Era => "[\"structure\",\"external\"]",
             ModuleKind.Rangefinder => "[\"" + DesignerFolders.FireControlTag + "\"]",

@@ -90,8 +90,9 @@ namespace BattleOverhaul
             catch { }
         }
 
-        private static bool Prefix(DriverAI __instance, Vector3 start, Vector3 destination, ref bool __result)
+        private static bool Prefix(DriverAI __instance, Vector3 start, Vector3 destination, ref bool __result, bool __runOriginal)
         {
+            if (!__runOriginal) return false;   // an earlier prefix (AI Overhaul: passive tanks) already declined the path
             if (!Plugin.SlopeRoutingOn.Value) return true;
             WhyRepath(__instance, start, destination);
             var t0 = System.Diagnostics.Stopwatch.StartNew();

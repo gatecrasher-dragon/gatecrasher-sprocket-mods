@@ -1,32 +1,58 @@
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using Sprocket.Engines;
+using Sprocket.Vehicles;
 using Sprocket.Vehicles.Engines;
 using UnityEngine;
+using UnityEngine.Rendering;
+using Bake = ModuleOverhaul.Models.Bake;
+using Style = ModuleOverhaul.Models.TurbineEngineModel.Style;
 
 namespace ModuleOverhaul
 {
     /// <summary>
-    /// Placeholder turbine models (research-turbine.md §2). The generator's own output meshes (LODs, shadow,
-    /// collision) are overwritten in place after CombustionEngineModel.BuildMeshes, so the renderer, collider and
-    /// damage hull all take the turbine shape. Boxy shapes, coloured with texels picked from the vanilla mesh.
-    /// Coaxial: shaft along the hull with the reduction gearbox and output at the front end.
-    /// Transaxial: shaft across the hull with the gearbox and output at one side.
+    /// Turbine engine models (research-turbine.md §2). The generator's own output meshes (LODs, shadow, collision) are
+    /// overwritten in place after CombustionEngineModel.BuildMeshes with the baked turbine model, so the renderer,
+    /// collider and damage hull all take the turbine shape; the engine's renderers get the model's baked material.
+    /// The model is fixed and scales as a whole to the turbine's size (SizeOf), one stretch per axis.
+    ///  - Coaxial: the AGT1500-style model, shaft along the hull (z), output flange on the axis at the +z end.
+    ///  - Transaxial: the GTD-1000-style model turned a quarter so its shaft runs across the hull (x); the output
+    ///    flange on its gearbox side faces +z.
+    /// Both output flanges face +z, like the vanilla engines' output segment. The powertrain port (outputLocalPosition)
+    /// is the flange face's centre, so the game's driveshaft starts on it.
     /// </summary>
     internal static class TurbineModel
     {
         private sealed class Gen
         {
             public CombustionEngineModel Keep;
+            public CombustionEngine Engine;
             public TurbineSettings Settings;
             public Vector3 Size;
             public float BaseY;
+            public bool Textured;   // meshes carry the baked atlas uv
         }
 
+        /// <summary>A turbine style's model in metres, as placed in the engine (turned for transaxial), its size and output.</summary>
+        private sealed class Shape
+        {
+            public Models.StereoModel.Mesh Model;
+            public Vector3 Size;
+            public Vector3 Output;
+        }
+
+        private const int AtlasSize = 2048;
         private static readonly Dictionary<IntPtr, Gen> gens = new();
+        private static readonly Dictionary<Style, Shape> shapes = new();
         private static bool inBuild;
         private static TurbineSettings building;
+        private static CombustionEngine buildingEngine;
+
+        /// <summary>For the piston models: is this generator a turbine's, and the engine being built if any.</summary>
+        internal static bool Owns(IntPtr gen) => gens.ContainsKey(gen);
+        internal static CombustionEngine BuildingEngine => inBuild ? buildingEngine : null;
 
         // CombustionEngine: modelGenerator 0xE8. CombustionEngineModel: outputLocalPosition 0x28.
         private const int CeGenerator = 0xE8, GenOutput = 0x28;
@@ -41,15 +67,58 @@ namespace ModuleOverhaul
             return s.Arrangement == TurbineArrangement.Coaxial ? new Vector3(w, h, l) : new Vector3(l, h, w);
         }
 
+        private static Style StyleOf(TurbineSettings s) => s.Arrangement == TurbineArrangement.Coaxial ? Style.Agt1500 : Style.Gtd1000;
+        private static string Key(Style s) => s == Style.Agt1500 ? "turbine AGT1500" : "turbine GTD-1000";
+
+        /// <summary>Model space to engine space: transaxial turns the model a quarter about y (its shaft from z to x,
+        /// its +x side to +z). A rotation, so winding is kept.</summary>
+        private static Vector3 Turn(Style s, System.Numerics.Vector3 p) =>
+            s == Style.Agt1500 ? new Vector3(p.X, p.Y, p.Z) : new Vector3(-p.Z, p.Y, p.X);
+
+        private static Shape ShapeOf(Style s)
+        {
+            if (shapes.TryGetValue(s, out var sh)) return sh;
+            var m = Models.TurbineEngineModel.Build(s);
+            Vector3 lo = new(float.MaxValue, float.MaxValue, float.MaxValue), hi = -lo;
+            foreach (var p in m.P) { var q = Turn(s, p); lo = Vector3.Min(lo, q); hi = Vector3.Max(hi, q); }
+            var (o, _) = Models.TurbineEngineModel.Output(s);
+            sh = new Shape { Model = m, Size = hi - lo, Output = Turn(s, o) };
+            shapes[s] = sh;
+            return sh;
+        }
+
+        /// <summary>Game load: starts both styles' bakes.</summary>
+        internal static void Prewarm()
+        {
+            foreach (var s in new[] { Style.Agt1500, Style.Gtd1000 })
+            {
+                var st = s;
+                BakedLook.Get(Key(st), () => Models.TurbineEngineModel.Build(st), Bake.Turbine, AtlasSize);
+            }
+        }
+
+        /// <summary>Per-axis stretch from the model to the turbine's size.</summary>
+        private static Vector3 Stretch(Gen g, Shape sh) =>
+            new(g.Size.x / Mathf.Max(1e-4f, sh.Size.x), g.Size.y / Mathf.Max(1e-4f, sh.Size.y), g.Size.z / Mathf.Max(1e-4f, sh.Size.z));
+
+        /// <summary>The driveshaft port: the output flange's face centre, in the model's (unflipped) engine space.</summary>
+        private static Vector3 OutputOf(Gen g)
+        {
+            var sh = ShapeOf(StyleOf(g.Settings));
+            var k = Stretch(g, sh);
+            return new Vector3(sh.Output.x * k.x, g.BaseY + sh.Output.y * k.y, sh.Output.z * k.z);
+        }
+
         [HarmonyPatch(typeof(CombustionEngine), nameof(CombustionEngine.BuildEngineBlueprint))]
         internal static class BuildPatch
         {
-            private static void Prefix(IEngineBlueprint blueprint)
+            private static void Prefix(CombustionEngine __instance, IEngineBlueprint blueprint)
             {
                 inBuild = true;
+                buildingEngine = __instance;
                 building = blueprint == null ? null : Turbine.Get(blueprint.Pointer)?.Copy();
             }
-            private static Exception Finalizer(Exception __exception) { inBuild = false; building = null; return __exception; }
+            private static Exception Finalizer(Exception __exception) { inBuild = false; building = null; buildingEngine = null; return __exception; }
         }
 
         [HarmonyPatch(typeof(CombustionEngineModel), nameof(CombustionEngineModel.BuildMeshes))]
@@ -61,7 +130,7 @@ namespace ModuleOverhaul
                 {
                     if (inBuild) Track(__instance);
                     if (!gens.TryGetValue(__instance.Pointer, out var g)) return;
-                    Overwrite(__instance, g);
+                    Overwrite(__instance, g, fresh: true);
                 }
                 catch (Exception e) { Plugin.Logger.LogError($"Turbine model failed: {e.Message}"); }
             }
@@ -76,12 +145,12 @@ namespace ModuleOverhaul
                 {
                     if (inBuild) Track(__instance);
                     if (!gens.TryGetValue(__instance.Pointer, out var g)) return;
-                    Vector3 sz = g.Size;
-                    Vector3 output = g.Settings.Arrangement == TurbineArrangement.Coaxial
-                        ? new Vector3(0f, g.BaseY + 0.3f * sz.y, 0.5f * sz.z)
-                        : new Vector3(0.5f * sz.x, g.BaseY + 0.3f * sz.y, 0f);
+                    // The port is in the engine's own space, outside the model's (-1,1,1) flip: the game negates its
+                    // side offset when flipped, so the mirrored flange's port is negated here the same way.
+                    Vector3 output = OutputOf(g);
                     if (b.Flipped) output.x = -output.x;
                     unsafe { *(Vector3*)((byte*)__instance.Pointer + GenOutput) = output; }
+                    Plugin.Verb($"Turbine ({g.Settings.Arrangement}): size {g.Size}, base {g.BaseY:0.###}, driveshaft port {output}.");
                 }
                 catch (Exception e) { Plugin.Logger.LogError($"Turbine output position failed: {e.Message}"); }
             }
@@ -93,140 +162,117 @@ namespace ModuleOverhaul
             private static void Postfix(CombustionEngine __instance, ref Vector3 __result)
             {
                 IntPtr gen = Raw.P(__instance.Pointer, CeGenerator);
-                if (gen != IntPtr.Zero && gens.TryGetValue(gen, out var g)) __result = new Vector3(0f, g.BaseY + 0.42f * g.Size.y, 0f);
+                if (gen != IntPtr.Zero && gens.TryGetValue(gen, out var g)) __result = new Vector3(0f, g.BaseY + 0.45f * g.Size.y, 0f);
             }
         }
 
         private static void Track(CombustionEngineModel model)
         {
             if (building == null) { gens.Remove(model.Pointer); return; }
-            if (gens.TryGetValue(model.Pointer, out var g) && g.Settings.ToString() == building.ToString()) return;
+            if (gens.TryGetValue(model.Pointer, out var g) && g.Settings.ToString() == building.ToString())
+            {
+                if (buildingEngine != null) g.Engine = buildingEngine;
+                return;
+            }
             float baseY = g?.BaseY ?? 0f;
-            gens[model.Pointer] = new Gen { Keep = model, Settings = building, Size = SizeOf(building), BaseY = baseY };
+            gens[model.Pointer] = new Gen { Keep = model, Engine = buildingEngine ?? g?.Engine, Settings = building, Size = SizeOf(building), BaseY = baseY };
         }
 
         // ---- geometry ---------------------------------------------------------------------------------
 
-        private sealed class Builder
-        {
-            public readonly List<Vector3> V = new();
-            public readonly List<Vector3> N = new();
-            public readonly List<Vector2> U = new();
-            public readonly List<int> T = new();
-
-            /// <summary>Convex polygon (points in order around it), facing along n.</summary>
-            public void Poly(Vector3[] p, Vector3 n, Vector2 uv)
-            {
-                int b = V.Count;
-                foreach (var q in p) { V.Add(q); N.Add(n); U.Add(uv); }
-                bool flip = Vector3.Dot(Vector3.Cross(p[1] - p[0], p[2] - p[0]), n) < 0f;
-                for (int i = 1; i + 1 < p.Length; i++)
-                {
-                    if (flip) { T.Add(b); T.Add(b + i + 1); T.Add(b + i); }
-                    else { T.Add(b); T.Add(b + i); T.Add(b + i + 1); }
-                }
-            }
-
-            public void Box(Vector3 c, Vector3 size, Vector2 uv)
-            {
-                Vector3 h = size * 0.5f;
-                for (int axis = 0; axis < 3; axis++)
-                    for (int sign = -1; sign <= 1; sign += 2)
-                    {
-                        Vector3 n = Vector3.zero; n[axis] = sign;
-                        Vector3 u = Vector3.zero; u[(axis + 1) % 3] = h[(axis + 1) % 3];
-                        Vector3 v = Vector3.zero; v[(axis + 2) % 3] = h[(axis + 2) % 3];
-                        Vector3 f = c + n * h[axis];
-                        Poly(new[] { f - u - v, f - u + v, f + u + v, f + u - v }, n, uv);
-                    }
-            }
-
-            /// <summary>Octagonal prism from a to b (a, b on the axis), radius r.</summary>
-            public void Prism(Vector3 a, Vector3 b, float r, Vector2 uv)
-            {
-                Vector3 axis = (b - a).normalized;
-                Vector3 p = Vector3.Cross(axis, Mathf.Abs(axis.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
-                Vector3 q = Vector3.Cross(axis, p);
-                var ra = new Vector3[8];
-                var rb = new Vector3[8];
-                for (int i = 0; i < 8; i++)
-                {
-                    float ang = (i + 0.5f) * Mathf.PI / 4f;
-                    Vector3 d = (p * Mathf.Cos(ang) + q * Mathf.Sin(ang)) * r;
-                    ra[i] = a + d; rb[i] = b + d;
-                }
-                for (int i = 0; i < 8; i++)
-                {
-                    int j = (i + 1) % 8;
-                    Vector3 mid = ((ra[i] + ra[j]) * 0.5f - a).normalized;
-                    Poly(new[] { ra[i], ra[j], rb[j], rb[i] }, mid, uv);
-                }
-                Poly(ra, -axis, uv);
-                Poly(rb, axis, uv);
-            }
-        }
-
-        private static Builder Build(TurbineSettings s, Vector3 sz, float baseY, Vector2 body, Vector2 accent)
-        {
-            var g = new Builder();
-            float y0 = baseY;
-            float r = 0.3f * Math.Min(sz.x, sz.z);
-            float coreY = y0 + 0.08f * sz.y + r;
-            // base frame
-            g.Box(new Vector3(0f, y0 + 0.04f * sz.y, 0f), new Vector3(sz.x * 0.9f, 0.08f * sz.y, sz.z * 0.9f), accent);
-            if (s.Arrangement == TurbineArrangement.Coaxial)
-            {
-                // exhaust collector at the rear, core along z, gearbox at the front, intake on top
-                g.Box(new Vector3(0f, y0 + 0.08f * sz.y + 0.3f * sz.y, -0.41f * sz.z), new Vector3(0.75f * sz.x, 0.6f * sz.y, 0.18f * sz.z), accent);
-                g.Prism(new Vector3(0f, coreY, -0.32f * sz.z), new Vector3(0f, coreY, 0.28f * sz.z), r, body);
-                g.Box(new Vector3(0f, y0 + 0.08f * sz.y + 0.32f * sz.y, 0.39f * sz.z), new Vector3(0.7f * sz.x, 0.64f * sz.y, 0.22f * sz.z), accent);
-                g.Box(new Vector3(0f, coreY + r + 0.06f * sz.y, -0.05f * sz.z), new Vector3(0.45f * sz.x, 0.12f * sz.y, 0.35f * sz.z), accent);
-            }
-            else
-            {
-                // exhaust collector at -x, core across x, gearbox at +x, intake on top
-                g.Box(new Vector3(-0.42f * sz.x, y0 + 0.08f * sz.y + 0.3f * sz.y, 0f), new Vector3(0.16f * sz.x, 0.6f * sz.y, 0.75f * sz.z), accent);
-                g.Prism(new Vector3(-0.34f * sz.x, coreY, 0f), new Vector3(0.28f * sz.x, coreY, 0f), r, body);
-                g.Box(new Vector3(0.39f * sz.x, y0 + 0.08f * sz.y + 0.33f * sz.y, 0f), new Vector3(0.22f * sz.x, 0.66f * sz.y, 0.9f * sz.z), accent);
-                g.Box(new Vector3(-0.05f * sz.x, coreY + r + 0.06f * sz.y, 0f), new Vector3(0.3f * sz.x, 0.12f * sz.y, 0.45f * sz.z), accent);
-            }
-            return g;
-        }
-
-        private static void Overwrite(CombustionEngineModel model, Gen g)
+        /// <summary>Writes the turbine into the generator's meshes. fresh: they hold the vanilla geometry just combined
+        /// (its base height is taken first).</summary>
+        private static void Overwrite(CombustionEngineModel model, Gen g, bool fresh)
         {
             var lods = model.outputLODs;
             Mesh first = lods != null && lods.Length > 0 ? lods[0] : null;
-            Vector2 body = new(0.5f, 0.5f), accent = new(0.5f, 0.5f);
-            if (first != null)
+            if (fresh && first != null && first.vertexCount > 0) g.BaseY = first.bounds.min.y;
+            var style = StyleOf(g.Settings);
+            var sh = ShapeOf(style);
+            var baked = BakedLook.Get(Key(style), () => Models.TurbineEngineModel.Build(style), Bake.Turbine, AtlasSize);
+            var k = Stretch(g, sh);
+            var m = sh.Model;
+            int n = m.P.Count;
+            var verts = new Vector3[n];
+            var normals = new Vector3[n];
+            var uvs = new Vector2[n];
+            var atlas = baked?.Maps.UV;
+            for (int i = 0; i < n; i++)
             {
-                // Vanilla geometry is still in the mesh on a fresh build; take its base height and two texels.
-                var uv = first.uv;
-                int n = first.vertexCount;
-                if (uv != null && uv.Length > 0 && n > 0)
-                {
-                    body = uv[0];
-                    accent = uv[Math.Min(uv.Length - 1, uv.Length / 2)];
-                    g.BaseY = first.bounds.min.y;
-                }
+                var p = Turn(style, m.P[i]);
+                verts[i] = new Vector3(p.x * k.x, g.BaseY + p.y * k.y, p.z * k.z);
+                var q = Turn(style, m.N[i]);
+                normals[i] = new Vector3(q.x / k.x, q.y / k.y, q.z / k.z).normalized;
+                uvs[i] = atlas != null && i < atlas.Length ? new Vector2(atlas[i].X, atlas[i].Y) : new Vector2(0.5f, 0.5f);
             }
-            var built = Build(g.Settings, g.Size, g.BaseY, body, accent);
-            if (lods != null) for (int i = 0; i < lods.Length; i++) Write(lods[i], built);
-            Write(model.outputShadow, built);
-            Write(model.outputCollisionMesh, built);
+            var tris = m.T.ToArray();
+            if (lods != null) for (int i = 0; i < lods.Length; i++) Write(lods[i], verts, normals, uvs, tris);
+            Write(model.outputShadow, verts, normals, uvs, tris);
+            Write(model.outputCollisionMesh, verts, normals, uvs, tris);
+            g.Textured = atlas != null;
         }
 
-        private static void Write(Mesh m, Builder b)
+        private static void Write(Mesh m, Vector3[] v, Vector3[] nrm, Vector2[] uv, int[] t)
         {
             if (m == null) return;
             m.Clear();
+            m.indexFormat = IndexFormat.UInt32;
             m.subMeshCount = 1;
-            m.vertices = b.V.ToArray();
-            m.normals = b.N.ToArray();
-            m.uv = b.U.ToArray();
-            m.triangles = b.T.ToArray();
+            m.vertices = new Il2CppStructArray<Vector3>(v);
+            m.normals = new Il2CppStructArray<Vector3>(nrm);
+            m.uv = new Il2CppStructArray<Vector2>(uv);
+            m.SetTriangles(new Il2CppStructArray<int>(t), 0);
             m.RecalculateBounds();
             try { m.RecalculateTangents(); } catch { }
+        }
+
+        // ---- material ---------------------------------------------------------------------------------
+
+        /// <summary>Each frame: a turbine built before its bake finished gets the atlas uv, and every turbine's renderers
+        /// carry the baked material (the engine's own material load would otherwise put the vanilla one back).</summary>
+        internal static void Tick()
+        {
+            if (gens.Count == 0) return;
+            foreach (var g in gens.Values)
+            {
+                if (g.Keep == null || g.Keep.WasCollected || g.Engine == null || g.Engine.WasCollected || !g.Engine) continue;
+                var style = StyleOf(g.Settings);
+                var baked = BakedLook.Get(Key(style), () => Models.TurbineEngineModel.Build(style), Bake.Turbine, AtlasSize);
+                if (baked == null) continue;
+                if (!g.Textured) Overwrite(g.Keep, g, fresh: false);
+                var mat = BakedLook.Unpainted(Key(style), baked);
+                if (mat == null) continue;
+                var lods = g.Keep.outputLODs;
+                if (lods == null) continue;
+                var renderers = g.Engine.GetComponentsInChildren<MeshRenderer>(true);
+                if (renderers == null) continue;
+                foreach (var r in renderers)
+                {
+                    var mf = r.GetComponent<MeshFilter>();
+                    var mesh = mf != null ? mf.sharedMesh : null;
+                    if (mesh == null || !Ours(mesh, lods)) continue;
+                    if (r.sharedMaterial != mat) r.sharedMaterials = new Il2CppReferenceArray<Material>(new[] { mat });
+                }
+            }
+        }
+
+        private static bool Ours(Mesh mesh, Il2CppReferenceArray<Mesh> lods)
+        {
+            foreach (var l in lods) if (l != null && l.Pointer == mesh.Pointer) return true;
+            return false;
+        }
+
+        /// <summary>Battle: keep turbine engines out of the static merge, so their material stays the baked one.</summary>
+        internal static void Setup(Vehicle vehicle)
+        {
+            var engines = vehicle.GetComponentsInChildren<CombustionEngine>(true);
+            if (engines == null) return;
+            foreach (var ce in engines)
+            {
+                IntPtr gen = Raw.P(ce.Pointer, CeGenerator);
+                if (gen == IntPtr.Zero || !gens.ContainsKey(gen)) continue;
+                try { ce.GetComponentInChildren<VehicleObjectModel>(true)?.MarkDynamic(); } catch { }
+            }
         }
 
         internal static void Prune()

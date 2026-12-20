@@ -11,8 +11,8 @@ using Bat = ModuleOverhaul.Models.BatteryModel;
 namespace ModuleOverhaul
 {
     /// <summary>
-    /// The look of the fixed-size mod parts that have a model: the batteries (one battery, a pair, a stack) and the
-    /// Mechanical and Electronic FCS. The part sits on the vanilla radio component; its placeholder renderers are hidden once the
+    /// The look of the fixed-size mod parts that have a model: the batteries (one battery, a pair, a stack), the driver controls, the
+    /// Mechanical, Electronic and Digital FCS, the Gyro Stabilizer. The part sits on the vanilla radio component; its placeholder renderers are hidden once the
     /// model's maps are baked (BakedLook), and a child object carries the model with one baked, unpainted material.
     /// </summary>
     internal static class ModelLook
@@ -20,6 +20,7 @@ namespace ModuleOverhaul
         private sealed class Entry
         {
             public Radio Radio;
+            public Parts.Def Def;
             public string Key;
             public Func<Models.StereoModel.Mesh> Build;
             public Bake.Finish[] Finishes;
@@ -33,38 +34,51 @@ namespace ModuleOverhaul
         private static readonly Dictionary<IntPtr, Entry> entries = new();
 
         /// <summary>Whether a part has a model here.</summary>
-        internal static bool Has(Parts.Def def) => def != null && (def.Kind == ModuleKind.Battery || def.Fcs == FcsType.Mechanical || def.Fcs == FcsType.Electronic);
+        internal static bool Has(Parts.Def def) => def != null && (def.Kind == ModuleKind.Battery || def.Kind == ModuleKind.DriverControls || def.Fcs == FcsType.Mechanical || def.Fcs == FcsType.Electronic || def.Fcs == FcsType.Digital || def.Kind == ModuleKind.Stabiliser || def.Kind == ModuleKind.Radiator || def.Kind == ModuleKind.Recuperator);
 
         internal static void Track(Radio radio, Parts.Def def)
         {
             if (radio == null || !Has(def)) return;
             if (entries.TryGetValue(radio.Pointer, out var old) && old.Look != null) UnityEngine.Object.Destroy(old.Look);
             var e = new Entry { Radio = radio };
-            if (def.Kind == ModuleKind.Battery)
-            {
-                var v = def.Bat;
-                e.Key = "battery " + v; e.Build = () => Bat.Build(v); e.Finishes = Bake.Battery;
-            }
-            else if (def.Fcs == FcsType.Electronic)
-            {
-                e.Key = "electronic FCS"; e.Build = Models.FcsModel.Build; e.Finishes = Bake.FcsElectronic;
-            }
-            else
-            {
-                e.Key = "mechanical FCS"; e.Build = Models.FcsModel.BuildMechanical; e.Finishes = Bake.FcsMechanical;
-            }
+            Configure(e, def);
             entries[radio.Pointer] = e;
+        }
+
+        /// <summary>The model, bake key and finishes for a part (again when its Model dropdown switches it).</summary>
+        private static void Configure(Entry e, Parts.Def def)
+        {
+            e.Def = def;
+            e.Built = false;
+            (e.Key, e.Build, e.Finishes) = Recipe(def);
+        }
+
+        private static (string, Func<Models.StereoModel.Mesh>, Bake.Finish[]) Recipe(Parts.Def def)
+        {
+            if (def.Kind == ModuleKind.Battery) { var v = def.Bat; return ("battery " + v, () => Bat.Build(v), Bake.Battery); }
+            if (def.Kind == ModuleKind.DriverControls)
+            {
+                var v = def.Drv;
+                return ("driver controls " + v, () => Models.DriverModel.Build(v), v == Models.DriverModel.Variant.A ? Bake.DriverConsole : Bake.DriverPanel);
+            }
+            if (def.Kind == ModuleKind.Stabiliser) { var v = Parts.StabVariant(def.Stab); return ("stabiliser " + v, () => Models.StabModel.Build(v), Bake.Stabiliser); }
+            if (def.Kind == ModuleKind.Radiator) { var v = def.Rad; return ("radiator " + v, () => Models.RadiatorModel.Build(v), Bake.Radiator); }
+            if (def.Kind == ModuleKind.Recuperator) return ("recuperator", Models.RecuperatorModel.Build, Bake.Recuperator);
+            if (def.Fcs == FcsType.Digital) { var v = def.Dig; return ("digital FCS " + v, () => Models.DigitalModel.Build(v), Bake.FcsDigital); }
+            if (def.Fcs == FcsType.Electronic) return ("electronic FCS", Models.FcsModel.Build, Bake.FcsElectronic);
+            return ("mechanical FCS", Models.FcsModel.BuildMechanical, Bake.FcsMechanical);
         }
 
         /// <summary>Game load: starts every model's bake, so a part shows its model as soon as it is placed.</summary>
         internal static void Prewarm()
         {
+            TurbineModel.Prewarm();
+            PistonModel.Prewarm();
             foreach (var d in Parts.All)
             {
                 if (!Has(d)) continue;
-                if (d.Kind == ModuleKind.Battery) { var v = d.Bat; BakedLook.Get("battery " + v, () => Bat.Build(v), Bake.Battery, Size); }
-                else if (d.Fcs == FcsType.Electronic) BakedLook.Get("electronic FCS", Models.FcsModel.Build, Bake.FcsElectronic, Size);
-                else BakedLook.Get("mechanical FCS", Models.FcsModel.BuildMechanical, Bake.FcsMechanical, Size);
+                var (key, build, finishes) = Recipe(d);
+                BakedLook.Get(key, build, finishes, Size);
             }
         }
 
@@ -103,6 +117,12 @@ namespace ModuleOverhaul
 
         private static void Update(Entry e)
         {
+            var now = Parts.Of(e.Radio);   // the Model dropdown swaps the part
+            if (now != null && now != e.Def && Has(now))
+            {
+                Configure(e, now);
+                Plugin.Verb($"{now.Title}: model {now.Variant}.");
+            }
             var baked = BakedLook.Get(e.Key, e.Build, e.Finishes, Size);
             if (baked == null) { if (!BakedLook.Failed(e.Key)) Hide(e); return; }   // still baking: hidden (the radio placeholder is not shown)
             var tr = e.Radio.transform;
@@ -110,6 +130,7 @@ namespace ModuleOverhaul
             if (Mathf.Abs(ls.x) < 1e-5f || Mathf.Abs(ls.y) < 1e-5f || Mathf.Abs(ls.z) < 1e-5f) return;
             if (e.Look == null) Create(e);
             BakedLook.PlaceLook(e.Look.transform, e.Radio); // world scale 1 (the model is in metres), turned and mirrored as the game's own model
+            if (e.Def.Kind is ModuleKind.Radiator or ModuleKind.Recuperator) Stretch(e.Look.transform, e.Radio, e.Def);   // resizable: the model follows the part
             BakedLook.SyncHighlight(e.Renderer, e.Radio);
             if (!e.Built)
             {
@@ -120,6 +141,15 @@ namespace ModuleOverhaul
                 Plugin.Verb($"{e.Key}: model built, {e.Mesh.vertexCount} vertices.");
             }
             Hide(e);
+        }
+
+        /// <summary>A resizable part's model (built at its default size) stretched to the part's current size.</summary>
+        private static void Stretch(Transform look, Radio radio, Parts.Def def)
+        {
+            var w = Era.WorldSize(radio);
+            var s = def.Kind == ModuleKind.Recuperator ? Models.RecuperatorModel.ModelSize() : Models.RadiatorModel.ModelSize(def.Rad);
+            if (s.X <= 0f || s.Y <= 0f || s.Z <= 0f) return;
+            look.localScale = Vector3.Scale(look.localScale, new Vector3(w.x / (s.X + 0.002f), w.y / (s.Y + 0.002f), w.z / (s.Z + 0.002f)));
         }
 
         private static VehicleRendererGroup Group(Radio r) =>

@@ -217,7 +217,7 @@ namespace ModuleOverhaul
             }
         }
 
-        private static string EngineName(EngineBlueprint bp)
+        internal static string EngineName(EngineBlueprint bp)
         {
             if (bp == null) return "Engine";
             var t = Turbine.Get(bp);
