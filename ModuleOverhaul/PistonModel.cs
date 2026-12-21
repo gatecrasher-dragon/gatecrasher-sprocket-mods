@@ -156,6 +156,7 @@ namespace ModuleOverhaul
         internal static void Tick()
         {
             if (gens.Count == 0) return;
+            FindEngines();
             foreach (var g in gens.Values)
             {
                 if (g.Keep == null || g.Keep.WasCollected || g.Engine == null || g.Engine.WasCollected || !g.Engine) continue;
@@ -174,6 +175,29 @@ namespace ModuleOverhaul
                     var mesh = mf != null ? mf.sharedMesh : null;
                     if (mesh == null || !Ours(mesh, lods)) continue;
                     if (r.sharedMaterial != mat) r.sharedMaterials = new Il2CppReferenceArray<Material>(new[] { mat });
+                }
+            }
+        }
+
+        private static float nextFind;
+
+        /// <summary>An engine loaded with a design builds its model after the build call returns, so its generator was
+        /// not matched to the engine then: find the engine by its generator (twice a second while any is missing).</summary>
+        private static void FindEngines()
+        {
+            bool missing = false;
+            foreach (var g in gens.Values) if (g.Engine == null || g.Engine.WasCollected || !g.Engine) { missing = true; break; }
+            if (!missing || Time.unscaledTime < nextFind) return;
+            nextFind = Time.unscaledTime + 0.5f;
+            var all = UnityEngine.Object.FindObjectsByType<CombustionEngine>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            if (all == null) return;
+            foreach (var ce in all)
+            {
+                IntPtr gen = Raw.P(ce.Pointer, 0xE8);
+                if (gen != IntPtr.Zero && gens.TryGetValue(gen, out var g) && (g.Engine == null || g.Engine.WasCollected || !g.Engine))
+                {
+                    g.Engine = ce;
+                    Plugin.Verb($"Piston engine ({g.Layout}): matched to its engine after loading.");
                 }
             }
         }

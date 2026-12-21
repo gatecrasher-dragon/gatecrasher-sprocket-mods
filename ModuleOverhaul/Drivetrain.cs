@@ -80,9 +80,9 @@ namespace ModuleOverhaul
                 "Share of the inner track's speed cut applied to the outer track (0 = only the inner track slows).");
             FirstGearRadius = cfg.Bind(s, "Double differential first gear radius", 1.5f,
                 "Turn radius in first gear, in track widths (centre to centre). Higher gears scale it by the ratio.");
-            CvtRadius = cfg.Bind(s, "CVT low-speed turn radius", 1.5f,
+            CvtRadius = cfg.Bind(s, "CVT slow turn radius", 0.8f,
                 "CVT turn radius at the CVT's highest ratio (lowest speed), in track widths.");
-            CvtTopRadius = cfg.Bind(s, "CVT top-speed turn radius", 4f,
+            CvtTopRadius = cfg.Bind(s, "CVT fast turn radius", 2.5f,
                 "CVT turn radius at the CVT's lowest ratio (top speed), in track widths. In between it changes geometrically with the ratio; it never grows past this.");
             CvtMinRadius = cfg.Bind(s, "Regenerative clutch-brake minimum turn radius", 1.2f, "Tightest regenerative clutch-brake turn at full steer, in track widths.");
             CvtEngineSpeed = cfg.Bind(s, "CVT engine speed", 0.6f,
@@ -272,10 +272,10 @@ namespace ModuleOverhaul
             float min = Math.Max(0.01f, props.minRatio), max = Math.Max(min + 0.01f, props.maxRatio);
             var drawer = new IGUIElementDrawer(layout.Pointer);
             drawer.Header("CVT");
-            drawer.Slider("Highest ratio", high, min, max, a.High);
-            drawer.Slider("Lowest ratio", low, min, max, a.Low);
-            drawer.Slider("Held engine speed (%)", s.HeldSpeed * 100f, 0f, 100f, a.Speed);
-            drawer.Slider("Ratio change rate (/s)", s.Rate, 0.2f, 5f, a.Rate);
+            drawer.Slider("Low gear", high, min, max, a.High);
+            drawer.Slider("Top gear", low, min, max, a.Low);
+            drawer.Slider("Engine %", s.HeldSpeed * 100f, 0f, 100f, a.Speed);
+            drawer.Slider("Shift rate", s.Rate, 0.2f, 5f, a.Rate);
         }
 
         /// <summary>The highest and lowest drive ratio of a gear set.</summary>

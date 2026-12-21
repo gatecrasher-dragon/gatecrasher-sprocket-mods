@@ -221,6 +221,23 @@ namespace ModuleOverhaul
         [HarmonyPatch(typeof(VehicleObjectEditor), nameof(VehicleObjectEditor.OnGUI))]
         internal static class RadiatorPanelPatch
         {
+            private static VehicleObjectEditor shown;
+            private static float shownCooling = -1f;
+
+            /// <summary>Every frame: redraws the open radiator panel when its cooling changes (resizing).</summary>
+            internal static void Tick()
+            {
+                if (shown == null) return;
+                try
+                {
+                    var target = shown.target;
+                    if (target == null || Parts.OfGuid(target.GUID)?.Kind != ModuleKind.Radiator) { shown = null; return; }
+                    float c = Capacity(target.GetComponentInChildren<Radio>(true));
+                    if (Mathf.Abs(c - shownCooling) > 0.5f) { shownCooling = c; shown.RequestRedraw(); }
+                }
+                catch { shown = null; }
+            }
+
             private static void Postfix(VehicleObjectEditor __instance, IGUILayout layout)
             {
                 try
@@ -230,6 +247,7 @@ namespace ModuleOverhaul
                     var r = target.GetComponentInChildren<Radio>(true);
                     var engines = new List<(string, float, bool)>();
                     Totals(target, out float cooling, out float required, engines);
+                    shown = __instance; shownCooling = Capacity(r);
                     var d = new IGUIElementDrawer(layout.Pointer);
                     layout.BeginDropdown("Cooling", true, null);
                     d.InfoField($"Cooling: {Capacity(r):F0} kW", 1);

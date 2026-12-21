@@ -12,11 +12,10 @@ namespace ModuleOverhaul
 
     /// <summary>
     /// Stabilisers (design §4). Vanilla drives are thrown off when the hull turns faster than they can follow or
-    /// reverses faster than they can brake. A stabiliser counters that with its own torque: each frame, on the
-    /// linked axis, it adds to the drive's speed and acceleration budget for the physics step only (the drive's own
-    /// budget is untouched, restored right after). Physics: the torque needed against hull motion is
-    /// I·α + m·c·a (mount inertia, hull angular acceleration, gun mass × centre-of-mass offset × hull acceleration
-    /// across the trunnion), so an unbalanced gun eats more of the budget than a balanced one.
+    /// reverses faster than they can brake. A stabiliser holds the gun's world direction: each frame, before the
+    /// physics step, the hull's turn about the linked axis is taken back out of the axis angle, up to the stabiliser's
+    /// max rate, and scaled down when the unbalanced-gun torque m·c·a (gun mass × centre-of-mass offset × hull
+    /// acceleration across the trunnion) exceeds its torque. The drive still follows the gunner's aim at its own speed.
     /// Linking: for now each stabiliser serves the nearest drive of its axis (vertical: laying drive elevation;
     /// horizontal: traverse motor), one stabiliser per drive. The designer link dropdown comes later.
     /// </summary>
@@ -62,8 +61,8 @@ namespace ModuleOverhaul
             internal ModuleInfo Drive, Stab;
             internal Quaternion PrevRot;
             internal Vector3 PrevPos, PrevVel, Accel;
-            internal float PrevOmega, Alpha;
-            internal bool Primed;
+            internal float PrevOmega, Alpha, PrevTarget, SignVote;
+            internal bool Primed, HasPrevTarget;
             internal float PeakNeed, LastLog;
         }
 
@@ -132,7 +131,7 @@ namespace ModuleOverhaul
         // ---- the physics step (prefix First / postfix Last on RotationAxisPhysicsRegister.Update) ----
 
         private const int ElementSize = 0x38, ArrayData = 0x20, ArrayLength = 0x18;
-        private const int MaxAccel = 0x18, MaxDecel = 0x1C, MaxSpeed = 0x20, Flags = 0x34;
+        private const int Angle = 0x00, Min = 0x0C, Max = 0x10, Target = 0x14, MaxAccel = 0x18, MaxDecel = 0x1C, MaxSpeed = 0x20, Flags = 0x34;
 
         private struct Swap { internal IntPtr Element; internal float Accel, Decel, Speed; }
         private static readonly List<Swap> swaps = new();
@@ -208,28 +207,43 @@ namespace ModuleOverhaul
             if (!Active(s, a, speedKmh)) return;
 
             byte* e = (byte*)array + ArrayData + handle * ElementSize;
-            if ((*(e + Flags) & 2) != 0) return; // Lock: no gunner / aim lock — the gun rides with the hull
+            // Lock: aim hold, or no working gunner. The stabiliser is off and the gun rides with the hull.
+            if ((*(e + Flags) & 2) != 0) { a.HasPrevTarget = false; return; }
 
             var spec = Specs[s.Stab];
-            // Torque against hull motion: inertia term + unbalanced-gun term (hull acceleration across the bore).
+            // A stabilised gun holds its world direction: its own inertia keeps it still while the hull turns under it,
+            // and the stabiliser's motor only has to fight the unbalanced gun (hull acceleration across the bore) and
+            // its own rate limit. So the hull's turn about the axis since the last step is taken back out of the axis
+            // angle directly, as far as the stabiliser can; the drive is left to follow the gunner's aim as before.
             float aPerp = pivot != null ? Mathf.Abs(Vector3.Dot(a.Accel, pivot.up)) : 0f;
             float imbalanceTorque = imbalance * aPerp;
             float need = inertia * Mathf.Abs(a.Alpha) * Mathf.Deg2Rad + imbalanceTorque;
             float budget = spec.Torque.Value * s.Performance;
-            float spare = Mathf.Max(0f, budget - imbalanceTorque);
-            float extraAccel = spare / inertia * Mathf.Rad2Deg;                    // deg/s²
-            float extraSpeed = Mathf.Min(Mathf.Abs(omega), spec.Rate.Value);         // deg/s
+            float share = imbalanceTorque > budget ? budget / imbalanceTorque : 1f;   // an unbalanced gun overpowers a weak motor
+            float turn = Mathf.Clamp(omega * dt, -spec.Rate.Value * dt, spec.Rate.Value * dt) * share;   // deg about the axis
 
-            swaps.Add(new Swap { Element = (IntPtr)e, Accel = *(float*)(e + MaxAccel), Decel = *(float*)(e + MaxDecel), Speed = *(float*)(e + MaxSpeed) });
-            *(float*)(e + MaxAccel) += extraAccel;
-            *(float*)(e + MaxDecel) += extraAccel;
-            *(float*)(e + MaxSpeed) += extraSpeed;
+            // Axis angle convention: hull turning +x about the elevation axis (nose down) raises the elevation target by x;
+            // a turret's target goes the other way. Checked against the game's own target change each frame and
+            // corrected if the measured sign disagrees.
+            float target = *(float*)(e + Target);
+            if (a.HasPrevTarget && Mathf.Abs(omega * dt) > 0.02f)
+            {
+                float dTarget = Mathf.DeltaAngle(a.PrevTarget, target);
+                a.SignVote = Mathf.Clamp(a.SignVote + Mathf.Sign(dTarget * omega), -50f, 50f);
+            }
+            a.PrevTarget = target; a.HasPrevTarget = true;
+            float sign = a.SignVote > 10f ? 1f : a.SignVote < -10f ? -1f : (d.Kind == ModuleKind.LayingDrive ? 1f : -1f);
+
+            float angle = *(float*)(e + Angle) + sign * turn;
+            if ((*(e + Flags) & 4) != 0) angle = Mathf.Repeat(angle + 180f, 360f) - 180f;   // wrapping (turret ring)
+            else angle = Mathf.Clamp(angle, *(float*)(e + Min), *(float*)(e + Max));
+            *(float*)(e + Angle) = angle;
 
             if (need > a.PeakNeed) a.PeakNeed = need;
             if (Plugin.Verbose.Value && Time.time - a.LastLog > 5f)
             {
                 a.LastLog = Time.time;
-                Plugin.Logger.LogInfo($"Stabiliser {s.Stab} on {d.Name}: peak torque needed {a.PeakNeed:0} N m (budget {budget:0}), " +
+                Plugin.Logger.LogInfo($"Stabiliser {s.Stab} on {d.Name}: peak torque needed {a.PeakNeed:0} N m (budget {budget:0}), sign {a.SignVote:0}, " +
                                       $"I {inertia:0} kg m2, m*c {imbalance:0}, hull {omega:0.0} deg/s, {speedKmh:0} km/h.");
                 a.PeakNeed = 0f;
             }
