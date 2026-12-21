@@ -61,8 +61,10 @@ namespace AmmoOverhaul
         {
             try
             {
-                if (shell != null && (HeShells.IsHeGuid(shell.ProjectileTypeGuid) || HeatShells.IsHeatGuid(shell.ProjectileTypeGuid)
-                                      || CappedShells.IsApcHeGuid(shell.ProjectileTypeGuid) || LauncherWarheads.IsTandemGuid(shell.ProjectileTypeGuid)))
+                // Any entry of another known type is not APHE, whatever its functions (APC-HE and APCBC-HE carry the
+                // same AP + HE functions; APCBC-HE taken for APHE left new cannons without a real APHE entry).
+                if (shell != null && (LauncherWarheads.IsTandemGuid(shell.ProjectileTypeGuid)
+                                      || AmmoKinds.OfGuid(shell.ProjectileTypeGuid) is int k && k != AmmoKinds.AP && k != AmmoKinds.APHE))
                     return false;
             }
             catch { }
@@ -867,8 +869,13 @@ namespace AmmoOverhaul
                     float along = Vector3.Dot(start - a, dir);
                     if (along >= dist) break;
                     int m = f.MaterialIndex;
-                    float rha = materials != null && m >= 0 && m < materials.Length ? materials[m].rhaFactor : 1f;
-                    if (rha < 0.5f) continue;
+                    // Plate materials count with their blast rating (textolite and quartz have a low KE factor but
+                    // stop blast like steel; structural steel and aluminium are weak, not absent). Only materials the
+                    // catalogue doesn't know (module casings etc.) are skipped by the old 0.5 RHA rule.
+                    var def = SimRules.MaterialOf(sim, m);
+                    float rha = def != null ? def.Blast : materials != null && m >= 0 && m < materials.Length ? materials[m].rhaFactor : 1f;
+                    if (def == null && rha < 0.5f) continue;
+                    if (rha <= 0f) continue;
                     // The probe glanced off armour (a burst on a plate's face looks along the plate at a module
                     // just behind it): it never crossed, so nothing was measured. A plate seen that flat is a wall.
                     if ((flags & PenetrationFragmentFlag.Bounced) != 0) return float.PositiveInfinity;

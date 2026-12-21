@@ -169,7 +169,7 @@ namespace AmmoOverhaul
             if (def != null && !def.Vanilla) { rha = Channel(def, channel); return true; }
             rha = info.rhaFactor > 0f ? info.rhaFactor : 1f;
             if (def != null && def.Vanilla) rha = Channel(def, channel);
-            return info.rhaFactor >= 0.5f;
+            return def != null || info.rhaFactor >= 0.5f; // structural steel (0.4) is armour too
         }
 
         private static float Channel(ArmourDef d, int c) => c == 1 ? d.Heat : c == 2 ? d.Blast : d.Ke;
