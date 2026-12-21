@@ -99,6 +99,47 @@ namespace AmmoOverhaul
             return list;
         }
 
+        private static int applyRoute; // 0 interface, 1 concrete class, 2 our own copy of the native method
+
+        /// <summary>
+        /// PenetrationSimulation.ApplyFragmentHits, safe on interop builds that lack it (a playtester's
+        /// game threw MissingMethodException for the interface method, which broke every caller's whole
+        /// method). Each route sits in its own non-inlined method so a missing one fails alone, once.
+        /// </summary>
+        internal static void ApplyHits(IPenetrationSimulation sim)
+        {
+            if (sim == null) return;
+            if (applyRoute == 0)
+            {
+                try { ApplyByInterface(sim); return; }
+                catch (MissingMethodException e) { applyRoute = 1; Plugin.Logger.LogWarning($"IPenetrationSimulation.ApplyFragmentHits missing ({e.Message}); trying the class method."); }
+            }
+            if (applyRoute == 1)
+            {
+                try { ApplyByClass(sim); return; }
+                catch (MissingMethodException e) { applyRoute = 2; Plugin.Logger.LogWarning($"PenetrationSimulation.ApplyFragmentHits missing ({e.Message}); applying fragment hits directly."); }
+            }
+            ApplyDirect(sim);
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void ApplyByInterface(IPenetrationSimulation sim) => sim.ApplyFragmentHits();
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void ApplyByClass(IPenetrationSimulation sim) => new PenetrationSimulation(sim.Pointer).ApplyFragmentHits();
+
+        /// <summary>The native method's work (see ReadHits): each fragment's damage to every object it hit, as piercing damage.</summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void ApplyDirect(IPenetrationSimulation sim)
+        {
+            var applier = new PenetrationSimulation(sim.Pointer).damageApplier;
+            if (applier == null) return;
+            var modifiers = DamageModelDamageModifiers.PiercingModifier;
+            foreach (var h in ReadHits(sim))
+                foreach (int id in h.Ids)
+                    applier.HealthDelta(id, -h.Damage, modifiers);
+        }
+
         /// <summary>
         /// Removes every hit on these object IDs from the simulation's fragment hit lists, before
         /// ApplyFragmentHits (lists are compacted in place; an emptied list is cleared). Returns hits removed.

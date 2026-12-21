@@ -228,11 +228,18 @@ namespace AmmoOverhaul
         /// <summary>Air distance (m) over which fragment penetration halves; 0 = no falloff.</summary>
         public Func<float> FragmentHalfDistanceM;
 
+        /// <summary>The shared warhead this one was copied from (null when it is not a filler copy).</summary>
+        private Warhead origin;
+
+        /// <summary>Same warhead type, whatever the filler. Use this, never ==: WithFiller returns copies.</summary>
+        internal bool Is(Warhead w) => w != null && (origin ?? this) == (w.origin ?? w);
+
         /// <summary>A copy whose filler is scaled by ratio (the cannon's saved filler setting).</summary>
         internal Warhead WithFiller(float ratio)
         {
             if (Math.Abs(ratio - 1f) < 1e-4f || FillerKg == null) return this;
             var c = (Warhead)MemberwiseClone();
+            c.origin = origin ?? this;
             var f = FillerKg;
             c.FillerKg = (mass, calibre) => f(mass, calibre) * ratio;
             return c;

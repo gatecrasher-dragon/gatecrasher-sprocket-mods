@@ -587,7 +587,7 @@ namespace AmmoOverhaul
                     if (hitSomething)
                     {
                         ApplyingJet = true;
-                        try { sim.ApplyFragmentHits(); }
+                        try { SimInterop.ApplyHits(sim); }
                         finally { ApplyingJet = false; }
                         hits++;
                         farthest = Math.Max(farthest, reach);

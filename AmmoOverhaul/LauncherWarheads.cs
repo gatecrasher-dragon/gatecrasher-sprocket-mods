@@ -334,7 +334,7 @@ namespace AmmoOverhaul
         private static void Apply(IPenetrationSimulation sim)
         {
             HeatHit.ApplyingJet = true;
-            try { sim.ApplyFragmentHits(); }
+            try { SimInterop.ApplyHits(sim); }
             finally { HeatHit.ApplyingJet = false; }
         }
 

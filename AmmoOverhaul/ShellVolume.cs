@@ -451,7 +451,7 @@ namespace AmmoOverhaul
                     {
                         var sim = fly(info);
                         if (sim == null || !sim.Hit) continue;
-                        sim.ApplyFragmentHits();
+                        SimInterop.ApplyHits(sim);
                         hits++;
                     }
                 }

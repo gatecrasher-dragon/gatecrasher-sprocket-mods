@@ -929,7 +929,7 @@ namespace AmmoOverhaul
             // during the hit too: only the game's simulation of the shell is the shell's path.
             if (SimRules.Role == SimRole.Probe) return;
             Captured = __result;
-            if (Warhead == AmmoOverhaul.Warhead.Heat)
+            if (Warhead != null && Warhead.Is(AmmoOverhaul.Warhead.Heat))
             {
                 // HEAT bursts outside the vehicle: the shell body itself does no damage, so every hit of
                 // its kinetic path (and any spall from it) is removed before the game applies them.
@@ -1111,7 +1111,7 @@ namespace AmmoOverhaul
             {
                 record?.ReadPath(sim);
                 if (record != null) record.Result = __result.ToString();
-                if (w == Warhead.Heat)
+                if (w.Is(Warhead.Heat))
                 {
                     HeatHit.Resolve(__instance, ref projectile, ref hit, ref __result, record, heatSurface, cutHits);
                     return;
@@ -1145,7 +1145,7 @@ namespace AmmoOverhaul
                         var fragSim = ApheDetonation.TraceFragment(structure, info, w, out _);
                         bool fragHit = fragSim != null && fragSim.Hit;
                         record?.AddFragment(fragHit ? fragSim : null);
-                        if (fragHit) { fragSim.ApplyFragmentHits(); fragmentHits++; }
+                        if (fragHit) { SimInterop.ApplyHits(fragSim); fragmentHits++; }
                     }
                     // The nose carries on along the shell's path as one solid piece.
                     ushort shellConstant = 0;
@@ -1155,7 +1155,7 @@ namespace AmmoOverhaul
                         ShellFeed.Phase = "slug";
                         var slugSim = SimRules.As(SimRole.Fragment, pi => structure.Penetrate(ref pi, PenetrationSimulationOptions.Default))(slug);
                         bool slugHit = slugSim != null && slugSim.Hit;
-                        if (slugHit) slugSim.ApplyFragmentHits();
+                        if (slugHit) SimInterop.ApplyHits(slugSim);
                         slugText = $"; slug {slug.Mass:0.##} kg at {plan.Speed:0} m/s {(slugHit ? "hit" : "hit nothing")}";
                     }
                     else if (hasSlug) slugText = "; no slug (shell had stopped)";
@@ -1192,7 +1192,7 @@ namespace AmmoOverhaul
                 string cut = plan.CutSegment >= 0 ? $"{cutHits} kinetic hit(s) past the blast removed" : "no kinetic path past the blast";
                 if (record != null)
                 {
-                    record.Result = w == Warhead.Aphe ? "Detonated" : $"{w.Label} detonated";
+                    record.Result = w.Is(Warhead.Aphe) ? "Detonated" : $"{w.Label} detonated";
                     record.BurstWhere = plan.Where;
                     record.Aphe = $"{w.Label} {plan.Note}; filler {fillerKg * 1000f:0} g, power {power:0}, " +
                                   $"{fragmentHits}/{fragments.Count} fragments hit{slugText}; overpressure {overpressure:0.0} mm: blast reached {blastHit} module(s), {blastShielded} shielded by armour; {cut}; shell {(released ? "destroyed" : "NOT destroyed")}";
