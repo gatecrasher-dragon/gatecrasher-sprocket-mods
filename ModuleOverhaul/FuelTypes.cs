@@ -123,7 +123,9 @@ namespace ModuleOverhaul
         // ---- tank panel ---------------------------------------------------------------------------------
 
         private static readonly Dictionary<IntPtr, FuelTankEditor> editorOf = new();   // properties -> editor
-        private static Il2CppGeneric.IReadOnlyList<string> typeOptions;
+        private static readonly string[] TypeLabels = { "Gasoline", "High octane", "Diesel" };
+        private static readonly string[] TypeKeys = { "fuel.gasoline", "fuel.highOctane", "fuel.diesel" };
+        private static readonly Dictionary<IntPtr, EraOptions.Options> shownOptions = new();   // properties -> last drawn options
         private static readonly Dictionary<IntPtr, (FuelTankProperties keep, UnityAction<int> pick)> actions = new();
 
         // Registered on the editor's OnGUI: the game builds the editor natively, which a constructor patch never sees.
@@ -152,22 +154,18 @@ namespace ModuleOverhaul
                 {
                     var bp = __instance.Target;
                     if (bp == null || layout == null) return;
-                    if (typeOptions == null)
-                    {
-                        var list = new Il2CppGeneric.List<string>();
-                        list.Add("Gasoline");
-                        list.Add("High octane");
-                        list.Add("Diesel");
-                        typeOptions = new Il2CppGeneric.IReadOnlyList<string>(list.Pointer);
-                    }
+                    var shown = EraOptions.Get("fuel", TypeLabels, TypeKeys, (int)Get(bp.Pointer));
+                    shownOptions[__instance.Pointer] = shown;
                     if (!actions.TryGetValue(__instance.Pointer, out var a))
                     {
                         var owner = __instance;
                         a.keep = owner;
-                        a.pick = DelegateSupport.ConvertDelegate<UnityAction<int>>(new Action<int>(i =>
+                        a.pick = DelegateSupport.ConvertDelegate<UnityAction<int>>(new Action<int>(pos =>
                         {
                             var target = owner.Target;
+                            int i = shownOptions.TryGetValue(owner.Pointer, out var opts) ? opts.Value(pos) : -1;
                             if (target == null || i < 0 || i > 2 || (int)Get(target.Pointer) == i) return;
+                            if (!global::Gatecrasher.Shared.TechDates.Available(TypeKeys[i])) return;
                             Il2CppSystem.IDisposable frame = null;
                             try
                             {
@@ -190,7 +188,7 @@ namespace ModuleOverhaul
                     var type = Get(bp.Pointer);
                     var drawer = new IGUIElementDrawer(layout.Pointer);
                     layout.BeginDropdown("Fuel", true, null);
-                    drawer.Dropdown("Fuel type", typeOptions, (int)type, a.pick, null);
+                    drawer.Dropdown("Fuel type", shown.List, shown.Position((int)type), a.pick, null);
 
                     if (editorOf.TryGetValue(__instance.Pointer, out var ed) && ed != null && !ed.WasCollected)
                     {

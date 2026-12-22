@@ -77,6 +77,31 @@ namespace ModuleOverhaul
                     Plugin.Verb("Required-space boxes added to Stereoscopic Rangefinder (heads and pipe).");
                     return;
                 }
+                if (def.Kind == ModuleKind.BustleAutoloader)
+                {
+                    // The box and the three pieces behind it (rammer housing, drive, controller); BustleLook sizes them.
+                    while (boxes.Count < 4)
+                    {
+                        var nb = VehicleColliders.NewBoxCollider(__instance, VehicleColliderLayer.Fuel, SpaceType, VehicleColliderOptions.None);
+                        if (nb == null) return;
+                        boxes.Add(nb);
+                    }
+                    BustleLook.Track(radio, def, boxes);
+                    return;
+                }
+                if (def.Kind == ModuleKind.Autoloader)
+                {
+                    // The carousel: three crossing boxes for its cylinder (the MZ's low tier), and a ring of small boxes for the MZ's
+                    // upright charges, which leave the centre open; AutoloaderLook sizes them from the radius and the round.
+                    while (boxes.Count < 3 + AutoloaderLook.RingBoxes)
+                    {
+                        var nb = VehicleColliders.NewBoxCollider(__instance, VehicleColliderLayer.Fuel, SpaceType, VehicleColliderOptions.None);
+                        if (nb == null) return;
+                        boxes.Add(nb);
+                    }
+                    AutoloaderLook.Track(radio, def, boxes);
+                    return;
+                }
                 if (def.Rf == RangefinderType.Laser) RangefinderLook.Track(radio, null, laser: true);
                 ModelLook.Track(radio, def);
                 EraTileLook.Track(radio, def);

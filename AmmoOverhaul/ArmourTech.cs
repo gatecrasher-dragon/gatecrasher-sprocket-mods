@@ -50,6 +50,18 @@ namespace AmmoOverhaul
     {
         internal const string RhaId = "rha", StructuralId = "sheetMetal";
 
+        /// <summary>The material's key in tech-dates.txt (vanilla materials have none: always available).</summary>
+        internal static string EraKey(string id) => id switch
+        {
+            "ammoOverhaul.castSteel" => "armour.castSteel", "ammoOverhaul.hha" => "armour.hha",
+            "ammoOverhaul.aluminium" => "armour.al5083", "ammoOverhaul.aluminium7039" => "armour.al7039",
+            "ammoOverhaul.titanium" => "armour.titanium", "ammoOverhaul.textolite" => "armour.textolite",
+            "ammoOverhaul.ultraPorcelain" => "armour.porcelain", "ammoOverhaul.rubber" => "armour.rubber",
+            "ammoOverhaul.quartz" => "armour.quartz", "ammoOverhaul.du" => "armour.du",
+            "ammoOverhaul.aramid" => "armour.aramid", "ammoOverhaul.leadPlastic" => "armour.antirad",
+            _ => null,
+        };
+
         internal static readonly ArmourDef[] All =
         {
             new ArmourDef { Id = RhaId, Label = "RHA", Ke = 1.0f, Heat = 1.0f, Blast = 1.0f, Density = 7850f, Cost = 2.0f, Spall = 0.0005f, Vanilla = true },
@@ -68,6 +80,11 @@ namespace AmmoOverhaul
             new ArmourDef { Id = "ammoOverhaul.quartz", Label = "Quartz core", Ke = 0.35f, Heat = 0.80f, Blast = 1.0f, Density = 2200f, Cost = 3.0f, Spall = 0f,
                             NoRicochet = true, NoSpall = true },
             new ArmourDef { Id = "ammoOverhaul.du", Label = "Depleted uranium", Ke = 2.3f, Heat = 2.4f, Blast = 2.3f, Density = 18600f, Cost = 6.0f, Spall = 0.0005f },
+            // Liners: soft, light, made to stop spall and fragments (Blast) rather than shells.
+            new ArmourDef { Id = "ammoOverhaul.aramid", Label = "Aramid spall liner", Ke = 0.08f, Heat = 0.12f, Blast = 0.45f, Density = 1440f, Cost = 3.0f, Spall = 0f,
+                            NoRicochet = true, NoSpall = true },
+            new ArmourDef { Id = "ammoOverhaul.leadPlastic", Label = "Anti-radiation lining", Ke = 0.08f, Heat = 0.2f, Blast = 0.3f, Density = 2400f, Cost = 1.2f, Spall = 0f,
+                            NoRicochet = true, NoSpall = true },
             // Retired: Combination K plates load as Textolite (its filler). Same values, so the damage model matches it as Textolite.
             new ArmourDef { Id = "ammoOverhaul.combinationK", Label = "Textolite", Ke = 0.16f, Heat = 0.65f, Blast = 1.0f, Density = 1850f, Cost = 1.5f, Spall = 0f,
                             NoRicochet = true, NoSpall = true, Hidden = true, AliasOf = "ammoOverhaul.textolite" },
@@ -125,6 +142,8 @@ namespace AmmoOverhaul
             var add = new List<Tech>();
             foreach (var d in All)
                 if (!d.Vanilla && !have.Contains(d.Id)) add.Add(Make(d));
+            foreach (var t in ColdWarEras.CannonTech())
+                if (!have.Contains(t.Identifier)) add.Add(t);
             Installed = true;
             if (add.Count == 0) return techs;
             var grown = new Il2CppReferenceArray<Tech>(techs.Length + add.Count);
@@ -197,15 +216,18 @@ namespace AmmoOverhaul
                     if (drawer == null || __instance.properties == null) return false;
                     var target = __instance.properties.Target;
                     string current = target?.armourTechID;
+                    string shownId = ArmourCatalog.Shown(ArmourCatalog.ById(current))?.Id ?? current;
                     var list = new List<ArmourDef>();
                     foreach (var d in ArmourCatalog.All)
                     {
                         if (d.Hidden) continue;
+                        // Not yet invented in the design's era (tech-dates.txt), unless it is the plate's own material.
+                        string key = ArmourCatalog.EraKey(d.Id);
+                        if (key != null && !string.Equals(shownId, d.Id, StringComparison.OrdinalIgnoreCase) && !Gatecrasher.Shared.TechDates.Available(key)) continue;
                         if (d.Id == ArmourCatalog.RhaId && !__instance.rhaInvented && !string.Equals(current, d.Id, StringComparison.OrdinalIgnoreCase)) continue;
                         if (!d.Vanilla && !ArmourCatalog.Installed) continue;
                         list.Add(d);
                     }
-                    string shownId = ArmourCatalog.Shown(ArmourCatalog.ById(current))?.Id ?? current;
                     int selected = list.FindIndex(d => string.Equals(d.Id, shownId, StringComparison.OrdinalIgnoreCase));
                     if (selected < 0) selected = list.FindIndex(d => d.Id == ArmourCatalog.StructuralId);
                     shown[__instance.Pointer] = list;

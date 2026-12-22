@@ -62,6 +62,8 @@ namespace Prerender
         public readonly List<double> Seams = new();
         public readonly List<(double X, int Count)> Rivets = new();
         public readonly List<(double X, double AngleDeg, string[] Lines, double H, V Col)> Stencils = new();
+        /// <summary>Labels: lines of text running round the body (level when it stands nose up), stacked down from x.</summary>
+        public readonly List<(double X, double AngleDeg, string[] Lines, double H, V Col)> Labels = new();
         public bool FinRivets = true, EdgeWear = true;
         /// <summary>Take the surface from the shared ammunition sheet (AmmoAtlas) instead of painting a region of the model's own.</summary>
         public bool Shared;
@@ -75,6 +77,7 @@ namespace Prerender
 
         /// <summary>Stencilled lines of text along the axis from x, centred at angleDeg; H = letter height in calibres.</summary>
         public Skin Stencil(double x, double angleDeg, double h, V col, params string[] lines) { Stencils.Add((x, angleDeg, lines, h, col)); return this; }
+        public Skin Label(double x, double angleDeg, double h, V col, params string[] lines) { Labels.Add((x, angleDeg, lines, h, col)); return this; }
         public Skin Glossy(double s) { Spec = s; Grime = 0.05; Wear = 0; return this; }
         public Skin Plain() { FinRivets = false; EdgeWear = false; return this; }
         public Skin Clean() { Grime = 0.08; Wear = 0.2; return this; }
@@ -755,6 +758,7 @@ namespace Prerender
             "cap" => (0.3, 0.46),    // thin enamel over steel
             "gold" => (0.55, 0.42),
             "cloth" => (0.0, 0.08),
+            "board" => (0.0, 0.24),  // combustible case: felted board
             "igniter" => (0.0, 0.12),
             "tracer" => (0.0, 0.25),
             "black" => (0.0, 0.48),  // rubber, enamel
@@ -879,9 +883,38 @@ namespace Prerender
                             }
                 }
             }
+            // Labels: each line runs round the body; the first line's top at st.X, the rest stacked towards the base.
+            foreach (var st in s.Labels)
+            {
+                double g = st.H / 7, pxPerCal = r.W / len, aroundPerCal = r.H / circ;
+                double centre = st.AngleDeg / 360.0 * r.H;
+                for (int li = 0; li < st.Lines.Length; li++)
+                {
+                    string text = st.Lines[li];
+                    double xTop = st.X - li * g * 10;
+                    double width = (text.Length * 6 - 1) * g;
+                    for (int ci = 0; ci < text.Length; ci++)
+                        for (int gr = 0; gr < 7; gr++)
+                            for (int gc = 0; gc < 5; gc++)
+                            {
+                                if (!Font.On(text[ci], gr, gc)) continue;
+                                double ax = (xTop - (gr + 1) * g - x0) * pxPerCal;
+                                double ay = centre + ((ci * 6 + gc) * g - width * 0.5) * aroundPerCal;
+                                for (int yy = (int)Math.Floor(ay); yy < (int)Math.Ceiling(ay + g * aroundPerCal); yy++)
+                                    for (int xx = (int)Math.Floor(ax); xx < (int)Math.Ceiling(ax + g * pxPerCal); xx++)
+                                    {
+                                        int wy = ((yy % r.H) + r.H) % r.H;
+                                        if (xx < 0 || xx >= r.W) continue;
+                                        if (Tex.Hash(xx, wy, 77) < 0.08) continue;
+                                        PutStencil((r.Y + wy) * Atlas.W + r.X + xx, st.Col, 0.85);
+                                    }
+                            }
+                }
+            }
         }
 
-        private void PaintFlat((int X, int Y, int W, int H) r, Skin s, (double X, double Y)[] shape, double minX, double w, double h, bool rootRivets)
+        private void PaintFlat(
+(int X, int Y, int W, int H) r, Skin s, (double X, double Y)[] shape, double minX, double w, double h, bool rootRivets)
         {
             if (Sh(s)) return;
             if (Clay) { PaintSolid(r, ClayCol); return; }

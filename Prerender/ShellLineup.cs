@@ -64,6 +64,7 @@ namespace Prerender
         }
 
         /// <summary>The model standing nose up (its axis x becomes y), as a mesh for the lit renderer.</summary>
+        internal static LitMesh StandingOf(Mesh m) => Standing(m);
         static LitMesh Standing(Mesh m)
         {
             var o = new LitMesh(); int mat = 0;
@@ -133,7 +134,9 @@ namespace Prerender
             return mat;
         }
 
-        public static void Run(string outDir, bool clay)
+        public static void Run(string outDir, bool clay) => Run(outDir, clay, Models, "AMMUNITION MODELS, ONE SCALE", clay ? "shell-lineup-clay.png" : "shell-lineup.png");
+
+        public static void Run(string outDir, bool clay, (string Label, string Key)[] Models, string title, string file)
         {
             Mesh.Clay = clay;
             Mesh.Layered = false;
@@ -142,7 +145,7 @@ namespace Prerender
             const float tallest = 7.2f;   // calibres: every model is drawn at one scale
             var sheet = new Image(Models.Length * cellW, top + cellH + label);
             sheet.Fill(V.Hex("1b1c1e"), V.Hex("1b1c1e"));
-            Font.Draw(sheet, $"AMMUNITION MODELS, ONE SCALE ({(clay ? "SHAPE REVIEW" : "TEXTURED")})", 20, 18, 4, Text);
+            Font.Draw(sheet, $"{title} ({(clay ? "SHAPE REVIEW" : "TEXTURED")})", 20, 18, 4, Text);
             var clayMat = new[] { LitMaterial.Flat("clay", 0.40f, 0.39f, 0.36f, 0f, 0.35f) };
             var sheetMat = clay ? null : SharedSheet();
             if (!clay)
@@ -164,7 +167,7 @@ namespace Prerender
                 Font.Draw(sheet, name, i * cellW + 8, top + cellH + 12, 2, i % 2 == 0 ? Text : Sub);
                 Console.WriteLine($"rendered {key}");
             }
-            string path = Path.Combine(outDir, clay ? "shell-lineup-clay.png" : "shell-lineup.png");
+            string path = Path.Combine(outDir, file);
             sheet.Save(path);
             Console.WriteLine("written to " + path);
         }

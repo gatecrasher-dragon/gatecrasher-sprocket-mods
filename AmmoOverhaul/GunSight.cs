@@ -115,12 +115,12 @@ namespace AmmoOverhaul
 
             ShellSlotBlueprint slot = null;
             try { slot = cannon.ShellBlueprint; } catch { }
-            try { velocity *= NeckedCase.VelocityFactor(slot, cannon.Blueprint); } catch { }
 
             foreach (var (type, label, entry) in AmmoTypes(cannon, slot))
             {
                 // Each ammo type leaves the barrel at its own speed (mass multiplier, see AmmoKinds.VelocityMultiplier).
                 float v = velocity * AmmoKinds.VelocityMultiplier(type, slot);
+                try { v *= NeckedCase.VelocityFactorFor(slot, cannon.Blueprint, type); } catch { }
                 var def = Definition(entry);
                 var table = Simulate(label, v, def);
                 table.Type = type;

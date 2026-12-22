@@ -22,6 +22,8 @@ namespace Prerender
         private static void Main(string[] args)
         {
             string outDir = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "out");
+            if (args.Length > 1 && args[1] == "two-piece") { ShellLineup.Run(outDir, false, new[] { ("COMB. CASE", "bag:3.4"), ("CASE CHG", "charge:4"), ("APFSDS", "rack-apfsds-twopiece-bag:0.22:4.5"), ("3BM42", "rack-apfsds-twopiece-bag:0.25:4.25"), ("3BM60", "rack-apfsds-twopiece-bag:0.2:5.9"), ("HEAT-FS", "rack-heatfs-twopiece"), ("AP", "shell-ap") }, "TWO-PIECE PIECES", "two-piece.png"); return; }
+            if (args.Length > 1 && args[1] == "fixed-rounds") { FixedRounds.Run(outDir); return; }
             if (args.Length > 1 && args[1] == "shell-dims") { ShellLineup.PrintDims(outDir); return; }
             if (args.Length > 1 && args[1].StartsWith("shell-lineup")) { ShellLineup.Run(outDir, args[1].EndsWith("clay")); return; }
             if (args.Length > 1 && args[1].StartsWith("shells")) { Shells(outDir, args[1] == "shells-clay"); return; }
@@ -44,6 +46,7 @@ namespace Prerender
             if (args.Length > 1 && args[1] == "pistons") { StereoPreview.RunPistons(outDir); return; }
             if (args.Length > 1 && args[1] == "pistoncheck") { PistonCheck.Run(); return; }
             if (args.Length > 1 && args[1] == "stab") { StereoPreview.RunStabilisers(outDir, args.Length > 2 ? args[2] : "all"); return; }
+            if (args.Length > 1 && args[1] == "parts") { PartIcons.Run(outDir, args.Length > 2 ? args[2] : "all"); return; }
             if (args.Length > 1 && args[1] == "baked") { BakePreview.Run(outDir, args.Length > 2 ? args[2] : "all"); return; }
             if (args.Length > 1 && args[1] == "battery") { StereoPreview.RunBattery(outDir); return; }
             if (args.Length > 1 && args[1] == "laser") { StereoPreview.RunLaser(outDir); return; }

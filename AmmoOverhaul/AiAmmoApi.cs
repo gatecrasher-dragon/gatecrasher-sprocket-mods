@@ -164,7 +164,7 @@ namespace AmmoOverhaul
                     if (v0 <= 1f) return -1f;
                     RodShells.ById.TryGetValue(def.ID.Value, out var rodType);
                     v0 *= rodType != null ? rodType.Spec.VelocityMultiplier(rodType.ApMassKg) : AmmoKinds.VelocityMultiplier(kind);
-                    try { v0 *= NeckedCase.VelocityFactor(slot, cannon.Blueprint); } catch { }
+                    try { v0 *= NeckedCase.VelocityFactorFor(slot, cannon.Blueprint, kind); } catch { }
 
                     ushort vanilla = 1800;
                     var ap = AmmoKinds.Entry(slot, AmmoKinds.AP);

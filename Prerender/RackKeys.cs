@@ -28,9 +28,11 @@ namespace Prerender
             switch (ammo)
             {
                 case "apds": return "rack-apds";
+                case "shell-heatfs" when rack == Rack.Projectile: return "rack-heatfs-twopiece"; // boom and fins in its case section
                 case "apfsds":
-                    // A projectile rack without a necked case: the rod's tail sits in its own charge casing.
-                    string k = rack == Rack.Projectile && !neckedSlot ? bag ? "rack-apfsds-twopiece-bag:" : "rack-apfsds-twopiece:" : "rack-apfsds:";
+                    // A projectile rack: the rod's tail sits in its own combustible stub (cloth with bag charges), necked gun
+                    // or not; the necked case itself is in the charge rack. A complete round (vanilla rack) is the fixed one.
+                    string k = rack == Rack.Projectile ? bag ? "rack-apfsds-twopiece-bag:" : "rack-apfsds-twopiece:" : "rack-apfsds:";
                     return k + F(rodDia) + ":" + F(rodLen);
                 default: return ammo;
             }
@@ -40,7 +42,8 @@ namespace Prerender
         public static string Casing(Rack rack, bool neckedSlot, bool bag, double caseCalibres)
         {
             if (rack == Rack.Projectile) return null;
-            string k = neckedSlot ? "case-necked:" : rack == Rack.Charge ? bag ? "bag:" : "charge:" : "case:";
+            // A bag charge has no case: it is drawn as a bag whether the chamber is necked or straight.
+            string k = rack == Rack.Charge && bag ? "bag:" : neckedSlot ? "case-necked:" : rack == Rack.Charge ? "charge:" : "case:";
             return k + F(caseCalibres);
         }
 
@@ -81,6 +84,7 @@ namespace Prerender
             ["rack-apfsds"] = m => ShellShapes.Apfsds(m),
             ["rack-apfsds-twopiece"] = m => ShellShapes.ApfsdsTwoPiece(m, false),
             ["rack-apfsds-twopiece-bag"] = m => ShellShapes.ApfsdsTwoPiece(m, true),
+            ["rack-heatfs-twopiece"] = ShellShapes.HeatFsTwoPiece,
         };
 
         /// <summary>Builds a shell, case, charge or replay piece by key; false if the key is not one of these.</summary>

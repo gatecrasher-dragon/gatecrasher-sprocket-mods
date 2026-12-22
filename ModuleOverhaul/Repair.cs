@@ -185,6 +185,9 @@ namespace ModuleOverhaul
             try { RangefinderLook.Tick(); } catch { }
             t2 = clock.Elapsed.TotalMilliseconds;
             try { ModelLook.Tick(); } catch { }
+            try { AutoloaderLook.Tick(); } catch { }
+            try { AutoloaderPlace.Tick(); } catch { }
+            try { BustleLook.Tick(); } catch { }
             try { Cooling.RadiatorPanelPatch.Tick(); } catch { }
             try { TurbineModel.Tick(); } catch (Exception e) { Plugin.Logger.LogError($"Turbine look failed: {e.Message}"); }
             try { PistonModel.Tick(); } catch (Exception e) { Plugin.Logger.LogError($"Piston engine look failed: {e.Message}"); }
@@ -213,6 +216,7 @@ namespace ModuleOverhaul
                 nextIconTry = Time.unscaledTime + 2f;
                 iconsDone = Parts.RegisterIcons();
             }
+            try { SmokeLaunchers.Tick(); } catch (Exception e) { Plugin.Logger.LogError($"Smoke launchers: {e.Message}"); }
             try { Repair.PollInput(); }
             catch (Exception e) { failed = true; Plugin.Logger.LogError($"Module HUD stopped: {e}"); }
         }

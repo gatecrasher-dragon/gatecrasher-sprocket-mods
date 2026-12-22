@@ -1,0 +1,85 @@
+# Ammunition presets: the Presets button in the cannon's ammunition data lists the rows whose calibre matches the gun.
+# Picking one sets the propellant length (case_mm; 0 keeps the gun's), the combustible case, and the round's own settings,
+# solved so its mass, filler and core match: mass_kg (APDS / APFSDS: the flight mass, rod and all), filler_kg, core_mm
+# (APCR core, APDS / APFSDS rod diameter), material (rods). rod_mm: the rod (APFSDS) or core (APDS) length, where
+# known (0: solved from the mass with the material; the datamine's masses fit a plain rod loosely, so a known length is better).
+# velocity_ms is shown for comparison only: the barrel sets it.
+# loading: unitary or two-piece (sets the gun's Two-piece setting; a two-piece APFSDS case section adds its charge).
+# Round figures from the War Thunder datamine (gszabi99/War-Thunder-Datamine); case lengths from the cartridge designations.
+# Types: AP APHE HE HEAT APC APCHE APCR APDS APFSDS HEATFS APCBC APCBCHE. Lines starting with # are ignored; add your own.
+# calibre_mm | gun | round | type | case_mm | case | mass_kg | velocity_ms | filler_kg | core_mm | material | rod_mm | loading
+
+75 | 7.5 cm KwK 40 L/48 | Gr 38 Hl/B | HEAT | 495 | brass | 4.4 | 450 | 0.513 | 0 |  | 0 | unitary
+75 | 7.5 cm KwK 40 L/48 | PzGr 39 | APCBCHE | 495 | brass | 6.8 | 770 | 0.017 | 0 |  | 0 | unitary
+75 | 7.5 cm KwK 40 L/48 | PzGr 40 | APCR | 495 | brass | 4.1 | 990 | 0 | 28 |  | 0 | unitary
+75 | 7.5 cm KwK 40 L/48 | PzGr 40 (W) | APCR | 495 | brass | 4.15 | 930 | 0 | 0 |  | 0 | unitary
+75 | 7.5 cm KwK 40 L/48 | SprGr 34 | HE | 495 | brass | 5.74 | 550 | 0.686 | 0 |  | 0 | unitary
+
+76 | 76 mm F-34 | BP-350A | HEAT | 385 | brass | 3.94 | 355 | 0.48 | 0 |  | 0 | unitary
+76 | 76 mm F-34 | BR-350A | APHE | 385 | brass | 6.3 | 662 | 0.15 | 0 |  | 0 | unitary
+76 | 76 mm F-34 | BR-350B | APHE | 385 | brass | 6.5 | 655 | 0.065 | 0 |  | 0 | unitary
+76 | 76 mm F-34 | BR-350SP | AP | 385 | brass | 6.5 | 655 | 0 | 0 |  | 0 | unitary
+76 | 76 mm F-34 | BR-354P | APCR | 385 | brass | 3.02 | 950 | 0 | 28 |  | 0 | unitary
+76 | 76 mm F-34 | OF-350M | HE | 385 | brass | 6.2 | 680 | 0.621 | 0 |  | 0 | unitary
+
+76 | 76 mm M1 | M42A1 | HE | 539 | brass | 5.84 | 823 | 0.39 | 0 |  | 0 | unitary
+76 | 76 mm M1 | M62 | APCBCHE | 539 | brass | 7 | 792 | 0.065 | 0 |  | 0 | unitary
+76 | 76 mm M1 | M79 | AP | 539 | brass | 6.8 | 792 | 0 | 0 |  | 0 | unitary
+76 | 76 mm M1 | M93 | APCR | 539 | brass | 4.24 | 1036 | 0 | 38.1 |  | 0 | unitary
+
+85 | 85 mm ZiS-S-53 | 3BK2 | HEATFS | 629 | brass | 7.35 | 842 | 0.935 | 0 |  | 0 | unitary
+85 | 85 mm ZiS-S-53 | BR-365A | APHE | 629 | brass | 9.2 | 792 | 0.164 | 0 |  | 0 | unitary
+85 | 85 mm ZiS-S-53 | BR-365K | APHE | 629 | brass | 9.2 | 792 | 0.05 | 0 |  | 0 | unitary
+85 | 85 mm ZiS-S-53 | BR-365P | APCR | 629 | brass | 4.99 | 1050 | 0 | 28 |  | 0 | unitary
+85 | 85 mm ZiS-S-53 | BR-367 | APCBCHE | 629 | brass | 9.2 | 792 | 0.05 | 0 |  | 0 | unitary
+85 | 85 mm ZiS-S-53 | BR-367P | APCR | 629 | brass | 5.3 | 1020 | 0 | 30 |  | 0 | unitary
+85 | 85 mm ZiS-S-53 | O-365K | HE | 629 | brass | 9.54 | 785 | 0.741 | 0 |  | 0 | unitary
+
+88 | 8.8 cm KwK 36 | Gr 39 Hl | HEAT | 571 | brass | 7.64 | 600 | 0.646 | 0 |  | 0 | unitary
+88 | 8.8 cm KwK 36 | PzGr | APCBCHE | 571 | brass | 9.5 | 810 | 0.168 | 0 |  | 0 | unitary
+88 | 8.8 cm KwK 36 | PzGr 39 | APCBCHE | 571 | brass | 10.2 | 773 | 0.064 | 0 |  | 0 | unitary
+88 | 8.8 cm KwK 36 | PzGr 40 | APCR | 571 | brass | 7.3 | 930 | 0 | 35 |  | 0 | unitary
+88 | 8.8 cm KwK 36 | SprGr | HE | 571 | brass | 9 | 820 | 0.9 | 0 |  | 0 | unitary
+
+88 | 8.8 cm KwK 43 | Gr 39 Hl | HEAT | 822 | brass | 7.64 | 600 | 0.646 | 0 |  | 0 | unitary
+88 | 8.8 cm KwK 43 | PzGr 39/43 | APCBCHE | 822 | brass | 10.16 | 1000 | 0.064 | 0 |  | 0 | unitary
+88 | 8.8 cm KwK 43 | PzGr 40/43 | APCR | 822 | brass | 7.3 | 1130 | 0 | 35 |  | 0 | unitary
+88 | 8.8 cm KwK 43 | SprGr 43 | HE | 822 | brass | 9.4 | 820 | 1 | 0 |  | 0 | unitary
+
+90 | 90 mm M3 | M304 | APCR | 600 | brass | 7.62 | 1021 | 0 | 38.1 |  | 0 | unitary
+90 | 90 mm M3 | M71 | HE | 600 | brass | 10.55 | 823 | 0.925 | 0 |  | 0 | unitary
+90 | 90 mm M3 | M82 | APCBCHE | 600 | brass | 10.91 | 853.44 | 0.14 | 0 |  | 0 | unitary
+90 | 90 mm M3 | T33 | AP | 600 | brass | 10.91 | 853 | 0 | 0 |  | 0 | unitary
+
+100 | 100 mm D-10T | BR-412 | APHE | 695 | brass | 15.88 | 895 | 0.065 | 0 |  | 0 | unitary
+100 | 100 mm D-10T | BR-412B | APHE | 695 | brass | 15.88 | 895 | 0.065 | 0 |  | 0 | unitary
+100 | 100 mm D-10T | BR-412D | APCBCHE | 695 | brass | 15.88 | 887 | 0.065 | 0 |  | 0 | unitary
+100 | 100 mm D-10T | BR-412P | APCR | 695 | brass | 8.53 | 1050 | 0 | 42 |  | 0 | unitary
+100 | 100 mm D-10T | OF-412 | HE | 695 | brass | 15.6 | 900 | 1.462 | 0 |  | 0 | unitary
+100 | 100 mm D-10T | ZBK-5 | HEATFS | 695 | brass | 12.38 | 900 | 0.995 | 0 |  | 0 | unitary
+100 | 100 mm D-10T | ZBM-8 | APDS | 695 | brass | 4.13 | 1415 | 0 | 55 | tungsten | 0 | unitary
+
+105 | 105 mm L7A3 | DM12 | HEATFS | 617 | brass | 10.5 | 1173.5 | 0.97 | 0 |  | 0 | unitary
+105 | 105 mm L7A3 | DM13 | APDS | 617 | brass | 4 | 1478.3 | 0 | 60 | tungsten | 0 | unitary
+105 | 105 mm L7A3 | DM23 | APFSDS | 617 | brass | 4.2 | 1455 | 0 | 33 | tungsten | 327 | unitary
+105 | 105 mm L7A3 | DM502 | HE | 617 | brass | 11.2 | 731.5 | 2.99371 | 0 |  | 0 | unitary
+
+105 | 105 mm M68 | M392A2 | APDS | 617 | brass | 4 | 1478.3 | 0 | 60 | tungsten | 0 | unitary
+105 | 105 mm M68 | M393A2 | HE | 617 | brass | 11.2 | 731.5 | 2.99371 | 0 |  | 0 | unitary
+105 | 105 mm M68 | M456 | HEATFS | 617 | brass | 10.5 | 1173.5 | 0.97 | 0 |  | 0 | unitary
+
+115 | 115 mm U-5TS | 3BK-4 | HEATFS | 728 | brass | 12.97 | 950 | 1.478 | 0 |  | 0 | unitary
+115 | 115 mm U-5TS | 3BM3 | APFSDS | 728 | brass | 4 | 1615 | 0 | 42 | tungsten | 0 | unitary
+115 | 115 mm U-5TS | 3BM4 | APFSDS | 728 | brass | 4 | 1615 | 0 | 42 | steel | 456 | unitary
+115 | 115 mm U-5TS | 3OF-11 | HE | 728 | brass | 14.86 | 905 | 2.64 | 0 |  | 0 | unitary
+
+120 | 120 mm Rh-120 L/44 | DM12 | HEATFS | 570 | combustible | 13.5 | 1140 | 1.64 | 0 |  | 0 | unitary
+120 | 120 mm Rh-120 L/44 | DM13 | APFSDS | 570 | combustible | 4.436 | 1650 | 0 | 32 | tungsten | 0 | unitary
+120 | 120 mm Rh-120 L/44 | DM23 | APFSDS | 570 | combustible | 4.3 | 1640 | 0 | 32 | tungsten | 360 | unitary
+
+125 | 125 mm 2A46M | 3BK-12M | HEATFS | 550 | combustible | 19 | 905 | 1.65 | 0 |  | 0 | two-piece
+125 | 125 mm 2A46M | 3BM15 | APFSDS | 550 | combustible | 3.88 | 1780 | 0 | 44 | tungsten | 0 | two-piece
+125 | 125 mm 2A46M | 3BM22 | APFSDS | 550 | combustible | 4.83 | 1760 | 0 | 44 | tungsten | 0 | two-piece
+125 | 125 mm 2A46M | 3BM42 | APFSDS | 550 | combustible | 4.85 | 1700 | 0 | 32 | tungsten | 532 | two-piece
+125 | 125 mm 2A46M | 3BM9 | APFSDS | 550 | combustible | 3.6 | 1800 | 0 | 44 | steel | 410 | two-piece
+125 | 125 mm 2A46M | 3OF-26 | HE | 550 | combustible | 23 | 850 | 3.402 | 0 |  | 0 | two-piece

@@ -74,19 +74,17 @@ namespace AmmoOverhaul
             if (Matches(localizationID, RackKinds.ProjectileRackName))
             {
                 name = "Projectile Rack";
-                description = "Stows projectiles for the selected cannon. Each load needs one projectile " +
-                              "and one charge; the loader fetches both, so load time adds the trip to each rack.";
+                description = "Stows projectiles for separate-loading rounds. Each load also needs a charge from a Charge Rack.";
             }
             else if (Matches(localizationID, RackKinds.ChargeRackName))
             {
                 name = "Charge Rack";
-                description = "Stows propellant charges for the selected cannon. Each load needs one " +
-                              "projectile and one charge; the loader fetches both, so load time adds the trip to each rack.";
+                description = "Stows propellant charges for separate-loading rounds. Each load also needs a projectile from a Projectile Rack.";
             }
             else if (Matches(localizationID, Launchers.PartName))
             {
                 name = "Launcher";
-                description = "Fires rockets and missiles.";
+                description = "Fires rockets and missiles. Guidance: Rocket, MCLOS, SACLOS, Beam-riding, TV. Warheads: HE, HEAT, Tandem (guided only).";
             }
             else if (Matches(localizationID, Autocannons.PartName))
             {

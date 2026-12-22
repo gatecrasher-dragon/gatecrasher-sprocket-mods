@@ -2,6 +2,8 @@
 
 BepInEx (IL2CPP) plugins for the game Sprocket.
 
+> **Work in progress.** These mods are still being built. Back up your saves (`%USERPROFILE%\Documents\My Games\Sprocket`) before installing, and expect bugs.
+
 - **AmmoOverhaul**: Ammunition Overhaul. New shell types, warheads, autocannons, launchers and missiles, a penetration simulator and replay, a live shell feed and new hit sounds.
 - **AIOverhaul**: AI Overhaul.
 - **PlateFixes**: Plate Fixes. Optional fixes for plate structures: correct camouflage on plates left of centre, and a Split mirror button that turns a mirrored add-on plate structure into two plates (one undo).

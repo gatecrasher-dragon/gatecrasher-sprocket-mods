@@ -10,7 +10,7 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
-    <Version>0.7.3</Version>
+    <Version>1.0.0</Version>
     <!-- Path to the Sprocket install. Override with: dotnet build -p:SprocketDir="..." -->
     <SprocketDir Condition="'$(SprocketDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Sprocket</SprocketDir>
     <!-- Set to true to copy the built DLL into BepInEx\plugins after building. -->
@@ -19,6 +19,7 @@
 
   <!-- Part definitions are embedded so the mod ships as a single DLL. -->
   <ItemGroup>
+    <Compile Include="..\Shared\TechDates.cs" Link="Shared\TechDates.cs" />
     <EmbeddedResource Include="Resources\*.json" LogicalName="AmmoOverhaul.Resources.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Resources\*.png" LogicalName="AmmoOverhaul.Resources.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Resources\*.wav" LogicalName="AmmoOverhaul.Resources.%(Filename)%(Extension)" />
@@ -99,6 +100,7 @@
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.AudioSystems.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.PlateMeshGeneration.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.PlateStructureDesign.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.PlateStructureDesign.Freeform.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.TechTrees.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.TechnologyFramework.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.MeshEditing.dll" Private="false" />
@@ -108,6 +110,8 @@
 
   <Target Name="DeployPlugin" AfterTargets="Build" Condition="'$(DeployToGame)' == 'true'">
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(SprocketDir)\BepInEx\plugins" />
+    <Copy SourceFiles="Presets\presets.txt" DestinationFolder="$(SprocketDir)\BepInEx\plugins\AmmoOverhaul" />
+    <Copy SourceFiles="..\Shared\tech-dates.txt" DestinationFolder="$(SprocketDir)\BepInEx\plugins" />
     <Message Importance="high" Text="Deployed $(TargetFileName) to $(SprocketDir)\BepInEx\plugins" />
   </Target>
 

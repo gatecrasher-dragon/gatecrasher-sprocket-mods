@@ -155,7 +155,9 @@ namespace AIOverhaul
         private int commanderState; // 0 unchecked, 1 checked
         private bool commanderSeenAlive;
         private Commander commanderRole;
-        public bool CanShare => HasCommander && !CommanderLost;
+        public bool RadioUp = true;   // a working, powered radio (Module Overhaul), checked once a second
+        private float nextRadioCheck;
+        public bool CanShare => HasCommander && !CommanderLost && RadioUp;
 
         private bool gunLayersScaled;
 
@@ -305,6 +307,7 @@ namespace AIOverhaul
             CheckPendingAmmo();
             if (!IsPlayer) ScaleGunLayers();
             CheckCommander();
+            CheckRadio();
             CheckKnockedOut();
             ReadSpeeds();
             Think();
@@ -346,6 +349,18 @@ namespace AIOverhaul
                 AiLog.Write($"{Name}: commander check failed: {e.Message}");
                 commanderRole = null;
             }
+        }
+
+        /// <summary>Team data travels only through a working radio (§2c): a destroyed or unpowered radio cuts the tank off
+        /// while it is down; a repaired one reconnects it.</summary>
+        private void CheckRadio()
+        {
+            if (Time.time < nextRadioCheck) return;
+            nextRadioCheck = Time.time + 1f;
+            bool up = ModuleBridge.RadioWorking(Root);
+            if (up == RadioUp) return;
+            RadioUp = up;
+            if (AiLog.On) AiLog.Change($"{Name}: radio {(up ? "working again: reconnected to the team" : "out (destroyed, missing or unpowered): cut off from team data")}.");
         }
 
         private float CrewHealth()

@@ -255,3 +255,43 @@ Impact speeds at 2 km come from the drag rule. Targets are commonly quoted figur
 - 3BM60's muzzle velocity (1660 m/s) is assumed.
 - Velocity and drag can only be confirmed in game, because the cannon's propellant sets the base velocity.
 - **Constants to check against the original paper:** b0 = 0.283 and b1 = 0.0656, and the DU and tungsten coefficients.
+
+## Muzzle velocity check (2026-12-21)
+
+A playtester matching real rounds came up about 600 m/s and 350 mm short. Findings:
+
+- **The game's interior ballistics** (`ShellProperties.CalculateFireInfo`, read from the disassembly) are Powley's
+  equation in imperial units: charge = case volume at 1 kg/L, shot = a 3-calibre cylinder at 7000 kg/m³, travel = bore
+  minus case length, expansion ratio capped at 50, pressure in psi
+  (`v² ∝ (P + 17902)/1.516 / (0.53/(C/W) + 0.26) / ((R + 1.071 − 0.009736 R²)(9.3 − C/W) × 0.024075) × (R − 1)`).
+- **The mod's rod velocity** is that velocity × (launch mass ÷ the game's AP shot mass)^−0.5. Same-charge real pairs
+  (Rh120 DM13 against DM12) fit the 0.5 exponent within about 5%.
+- **Lanz-Odermatt is not the cause.** At real velocities it gives real figures: a 3BM42-like tungsten 22 × 570 mm rod
+  539 mm at 1700 m/s, an M829A1-like DU 24 × 780 mm rod 686 mm at 1575 m/s. 600 m/s less (1100 m/s) costs 270-300 mm.
+- **The cause is the pressure ceiling.** The game's newest cannon tech (Latewar, 1944) runs 45,000 psi (310 MPa).
+  Modern smoothbores run about 75,000-100,000 psi. A 125 mm L/48 with 550 mm of propellant and a 7.1 kg launch mass gets
+  1480 m/s at 45,000 psi and 1800 m/s at 75,000 psi.
+
+### Post-war eras (built 2026-12-21, ColdWarEras.cs)
+
+Three playable eras replace the game's unplayable Coldwar end cap. Each era's cannon tech starts on the era's first day.
+
+| Era | Start | Cannon pressure | Medium / heavy (t) |
+|---|---|---|---|
+| Postwar | 1945-09-03 | 55,000 psi | 20 / 40 |
+| Cold War | 1960-01-01 | 65,000 psi | 25 / 45 |
+| Late Cold War | 1975-01-01 | 80,000 psi | 35 / 55 |
+
+Check with the game's formula and the mod's mass rule (propellant length as the real case; launch masses published):
+
+| Gun and round | Tier | Model | Real |
+|---|---|---|---|
+| 20-pounder APDS | Postwar | 1501 | 1465 |
+| L7 + L28 APDS | Postwar | 1483 | 1478 |
+| 2A46 + 3BM15 | Cold War | 1901 | 1785 |
+| Rh120 L/44 + DM33 | Late Cold War | 1730 | 1650 |
+| M256 + M829A1 | Late Cold War | 1558 | 1575 |
+| 2A46M + 3BM42 | Late Cold War | 1853 | 1700 |
+| Rh120 L/55 + DM53 | Late Cold War | 1675 | 1750 |
+
+All within about 9%; the 125 mm rows depend most on the propellant length guessed for the Soviet charge.

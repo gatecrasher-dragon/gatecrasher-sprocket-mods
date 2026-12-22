@@ -215,8 +215,12 @@ namespace ModuleOverhaul
         {
             try
             {
+                // Offered once the era has turbines; a design that already has one keeps showing it.
                 var names = ed.availableLayoutOptionNames;
-                if (names != null && names.Count == OptionCount(ed) && HasInline(ed)) names.Add("Turbine");
+                bool offer = Get(ed.blueprint) != null || global::Gatecrasher.Shared.TechDates.Available("engine.turbine");
+                int count = OptionCount(ed);
+                if (names != null && offer && names.Count == count && HasInline(ed)) names.Add("Turbine");
+                else if (names != null && !offer && names.Count == count + 1 && names[count] == "Turbine") names.RemoveAt(count);
                 var drawer = ed.propertyDrawer;
                 if (drawer != null && !(editorOfDrawer.TryGetValue(drawer.Pointer, out var known) && known != null && known.Pointer == ed.Pointer))
                 {
@@ -266,6 +270,7 @@ namespace ModuleOverhaul
                     if (layout == count)
                     {
                         if (Get(bp) != null) return false;
+                        if (!global::Gatecrasher.Shared.TechDates.Available("engine.turbine")) return false;
                         Undoable(__instance, "Engine type", bp, () => Apply(bp, new TurbineSettings()));
                         RefreshPreview(__instance.propertyDrawer, bp);
                         Plugin.Verb("Engine type: turbine.");

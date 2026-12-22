@@ -8,7 +8,7 @@ using UnityEngine.Events;
 namespace AmmoOverhaul
 {
     /// <summary>
-    /// Cannon panel, APDS / APFSDS selected: penetrator diameter and length (calibres) and material,
+    /// Cannon panel, APDS / APFSDS selected: penetrator diameter and length (shown in mm, stored in calibres) and material,
     /// stored on the cannon's shell slot (every gun and rack of that shell size uses the same round).
     /// </summary>
     internal static class RodUi
@@ -190,15 +190,27 @@ namespace AmmoOverhaul
         }
 
         private static BoolProperty bagProp;
+        private static BoolProperty twoPieceProp;
+
+        private static void SetTwoPiece(bool on)
+        {
+            var slot = Slot();
+            if (slot == null || RodData.TwoPiece(slot) == on) return;
+            RodData.SetTwoPiece(slot, on);
+            try { slot.MarkModified(); } catch { }
+            try { (CannonUi.Current ?? CannonUi.LastDrawn)?.Component?.Blueprint?.MarkModified(); } catch { }
+            Redraw("Two-piece change");
+        }
 
         private static void SetBag(bool on)
         {
             var slot = Slot();
             if (slot == null || RodData.Bag(slot) == on) return;
+            if (on && !Gatecrasher.Shared.TechDates.Available("case.combustible")) return; // not yet invented in the design's era
             RodData.SetBag(slot, on);
             try { slot.MarkModified(); } catch { }
             try { (CannonUi.Current ?? CannonUi.LastDrawn)?.Component?.Blueprint?.MarkModified(); } catch { }
-            RebuildRacks("Bag charge change");
+            RebuildRacks("Combustible case change");
         }
         private static StringProperty caseBody, caseVelocity;
 
@@ -244,7 +256,7 @@ namespace AmmoOverhaul
             }
             caseBody ??= new StringProperty("Case body", "", "");
             caseVelocity ??= new StringProperty("Velocity", "", "");
-            bagProp ??= new BoolProperty("Bag charge",
+            bagProp ??= new BoolProperty("Combustible case",
                 DelegateSupport.ConvertDelegate<Il2CppSystem.Func<bool>>(new Func<bool>(() => RodData.Bag(Slot()))),
                 DelegateSupport.ConvertDelegate<Il2CppSystem.Action<bool>>(new Action<bool>(SetBag)), "");
             bool necked = NeckedCase.IsNecked(slot);
@@ -254,38 +266,49 @@ namespace AmmoOverhaul
                 caseVelocity.Value = $"x{CannonUi.NeckedVelocity():0.000}";
                 gui.Readonly(caseVelocity);
             }
-            if (!necked)
+            // Bag charge, straight or necked case. No bag charges on an autocannon: its rounds are fixed, cased ammunition.
+            bool auto = false;
+            try { auto = Autocannons.Is((CannonUi.Current ?? CannonUi.LastDrawn)?.Component); } catch { }
+            twoPieceProp ??= new BoolProperty("Two-piece",
+                DelegateSupport.ConvertDelegate<Il2CppSystem.Func<bool>>(new Func<bool>(() => RodData.TwoPiece(Slot()))),
+                DelegateSupport.ConvertDelegate<Il2CppSystem.Action<bool>>(new Action<bool>(SetTwoPiece)), "");
+            if (auto) { if (RodData.Bag(slot)) SetBag(false); if (RodData.TwoPiece(slot)) SetTwoPiece(false); }
+            else
             {
-                // No bag charges on an autocannon: its rounds are fixed, cased ammunition.
-                bool auto = false;
-                try { auto = Autocannons.Is((CannonUi.Current ?? CannonUi.LastDrawn)?.Component); } catch { }
-                if (auto) { if (RodData.Bag(slot)) SetBag(false); }
-                else gui.Bool(bagProp);
-                return;
+                gui.Bool(twoPieceProp);
+                if (RodData.Bag(slot) || Gatecrasher.Shared.TechDates.Available("case.combustible")) gui.Bool(bagProp);
             }
+            if (!necked) return;
             caseBody.Value = $"{NeckedCase.RackWidthMm(slot)} mm";
             gui.Readonly(caseBody);
         }
-        private static FloatProperty Number(string name, Func<float> get, Action<float> set, float min, float max)
+        private static FloatProperty Number(string name, Func<float> get, Action<float> set, float min, float max, float step, string format)
         {
             var getter = DelegateSupport.ConvertDelegate<Il2CppSystem.Func<float>>(new Func<float>(get));
             var setter = DelegateSupport.ConvertDelegate<Il2CppSystem.Action<float>>(new Action<float>(set));
-            return new FloatProperty(name, getter, setter, min, max, 0.01f, "0.00", null, "");
+            return new FloatProperty(name, getter, setter, min, max, step, format, null, "");
+        }
+
+        /// <summary>The shell's calibre, mm.</summary>
+        private static float CalibreMm()
+        {
+            try { return Math.Max(1f, Slot()?.Diameter ?? 100f); } catch { return 100f; }
         }
 
         private static void Ensure()
         {
             if (diameter != null) return;
-            diameter = Number("Rod dia. (cal)", () => Current().DiameterCal,
-                v => Change(s => s.DiameterCal = (float)Math.Round(v, 2)), 0.12f, 0.70f);
-            length = Number("Rod length (cal)", () => Current().LengthCal,
-                v => Change(s => s.LengthCal = (float)Math.Round(v, 2)), 1.0f, 7.0f);
+            // Shown and set in mm; stored in calibres, so a rod keeps its proportions when the gun's calibre changes.
+            diameter = Number("Rod diameter (mm)", () => Current().DiameterCal * CalibreMm(),
+                v => Change(s => s.DiameterCal = (float)Math.Round(v, 1) / CalibreMm()), 10f, 100f, 0.5f, "0.0");
+            length = Number("Rod length (mm)", () => Current().LengthCal * CalibreMm(),
+                v => Change(s => s.LengthCal = (float)Math.Round(v) / CalibreMm()), 100f, 1000f, 1f, "0");
             rod = new StringProperty("Rod", "", "");
             ld = new StringProperty("L/D", "", "");
             rodMass = new StringProperty("Rod mass", "", "");
             launch = new StringProperty("Launch mass", "", "");
             flight = new StringProperty("Flight mass", "", "");
-            onMaterial = DelegateSupport.ConvertDelegate<UnityAction<int>>(new Action<int>(i => Change(s => s.Material = i)));
+            onMaterial = DelegateSupport.ConvertDelegate<UnityAction<int>>(new Action<int>(i => Change(s => s.Material = RodMaterial.FromEntry(CannonUi.Mode, i, true, s.Material))));
         }
 
         internal static void Draw(DynamicGUILayout gui)
@@ -297,18 +320,15 @@ namespace AmmoOverhaul
             if (!AmmoKinds.IsRod(kind)) return;
             Ensure();
             var limits = RodSettings.Limits(kind);
-            diameter.min = limits.dMin; diameter.max = limits.dMax;
-            length.min = limits.lMin; length.max = limits.lMax;
+            float cal = CalibreMm();
+            diameter.min = limits.dMin * cal; diameter.max = limits.dMax * cal;
+            length.min = limits.lMin * cal; length.max = limits.lMax * cal;
             gui.Float(diameter);
             gui.Float(length);
             var s = RodData.For(slot, kind);
-            gui.Dropdown("Rod material", GuiUtil.Options(RodMaterial.Labels), s.Material, onMaterial, null);
+            gui.Dropdown("Rod material", GuiUtil.Options(RodMaterial.LabelsFor(kind, true, s.Material)), RodMaterial.Entry(kind, s.Material, true), onMaterial, null);
             SetReadouts();
-            gui.Readonly(rod);
-            gui.Readonly(ld);
             gui.Readonly(rodMass);
-            gui.Readonly(launch);
-            gui.Readonly(flight);
         }
     }
 }

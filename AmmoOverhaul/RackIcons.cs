@@ -8,7 +8,7 @@ using UnityEngine;
 namespace AmmoOverhaul
 {
     /// <summary>
-    /// Part icons for the two racks. The game looks part icons up by part name in GameIcons.lookup,
+    /// Part icons for the racks, the magazine, the autocannon and the Launcher. The game looks part icons up by part name in GameIcons.lookup,
     /// so the embedded 128x128 PNGs are added there under 'projectileRack' and 'chargeRack'.
     /// </summary>
     internal static class RackIcons
@@ -17,6 +17,9 @@ namespace AmmoOverhaul
         {
             ("projectileRack", "projectileRackIcon.png"),
             ("chargeRack", "chargeRackIcon.png"),
+            (Launchers.PartName, "launcherIcon.png"),
+            (Autocannons.PartName, "autocannonIcon.png"),
+            (RackKinds.MagazineName, "magazineIcon.png"),
         };
 
         private static Sprite[] sprites;
@@ -39,7 +42,7 @@ namespace AmmoOverhaul
                     lookup[Icons[i].Key] = icon;
                     added++;
                 }
-                // Launcher: until its own icon is approved, it borrows the vanilla cannon's icon.
+                // Launcher: the vanilla cannon's icon if its own could not be loaded.
                 if (!lookup.ContainsKey(Launchers.PartName) && lookup.ContainsKey("cannon"))
                 {
                     var cannonIcon = lookup["cannon"];

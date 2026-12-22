@@ -34,12 +34,40 @@ namespace ModuleOverhaul
             internal Models.BatteryModel.Variant Bat; // Battery parts: which arrangement
             internal Models.DriverModel.Variant Drv; // Driver controls: which model
             internal Models.DigitalModel.Variant Dig; // Digital FCS: which model
+            internal Models.RadioModel.Variant Rdo; // Radios: which model
             internal Models.RadiatorModel.Variant Rad; // Radiators: which model
+            internal int Salvo; // Smoke launchers: salvo 1 to 10, 0 for none
+            internal Models.AutoloaderModel.Variant Al; // Autoloaders: which carousel
             internal Vector3 MinSize, MaxSize; // resizable parts only (zero = fixed size)
             internal Vector3 Size; // metres
         }
 
         private static readonly Vector3 RadioSize = new(0.317f, 0.178f, 0.206f);
+
+        /// <summary>
+        /// The model a Battery of this size shows: two stacked in a frame once it is tall enough, two side by side once
+        /// it is wide enough, else one. Larger still, that model is stretched (no further batteries are drawn). The old
+        /// fixed Pair and Stack parts (hidden, kept for saved designs) keep their own.
+        /// </summary>
+        internal static Models.BatteryModel.Variant BatteryFor(Def d, Vector3 size)
+        {
+            if (d.MaxSize == Vector3.zero) return d.Bat;
+            var st = Models.BatteryModel.Size(Models.BatteryModel.Variant.Stacked);
+            var pr = Models.BatteryModel.Size(Models.BatteryModel.Variant.Pair);
+            if (size.y >= st.Y * 0.97f) return Models.BatteryModel.Variant.Stacked;
+            if (size.z >= pr.Z * 0.97f) return Models.BatteryModel.Variant.Pair;
+            return Models.BatteryModel.Variant.Single;
+        }
+
+        /// <summary>Batteries a Battery part holds: its model's count, scaled by the part's volume against that model.</summary>
+        internal static float BatteriesIn(Def d, Vector3 size)
+        {
+            var v = BatteryFor(d, size);
+            int n = Models.BatteryModel.Batteries(v);
+            if (d.MaxSize == Vector3.zero) return n;
+            var m = BatSize(v);
+            return n * Mathf.Max(0.25f, size.x * size.y * size.z / (m.x * m.y * m.z));
+        }
 
         private static Vector3 BatSize(Models.BatteryModel.Variant v)
         {
@@ -51,27 +79,27 @@ namespace ModuleOverhaul
         {
             new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c01", Name = "moBattery", Title = "Battery",
                 Description = "Electrical storage.", Kind = ModuleKind.Battery,
-                Size = BatSize(Models.BatteryModel.Variant.Single) },
+                Size = BatSize(Models.BatteryModel.Variant.Single), MinSize = BatSize(Models.BatteryModel.Variant.Single), MaxSize = new Vector3(0.9f, 1.0f, 1.0f) },
             new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c03", Name = "moBatteryPair", Title = "Battery Pair",
                 Description = "Electrical storage.", Kind = ModuleKind.Battery, Bat = Models.BatteryModel.Variant.Pair,
-                Size = BatSize(Models.BatteryModel.Variant.Pair) },
+                Size = BatSize(Models.BatteryModel.Variant.Pair), Hidden = true },
             new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c04", Name = "moBatteryStacked", Title = "Battery Stack",
                 Description = "Electrical storage.", Kind = ModuleKind.Battery, Bat = Models.BatteryModel.Variant.Stacked,
-                Size = BatSize(Models.BatteryModel.Variant.Stacked) },
-            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c05", Name = "moFcsMechanical", Title = "Mechanical FCS",
+                Size = BatSize(Models.BatteryModel.Variant.Stacked), Hidden = true },
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c05", Name = "moFcsMechanical", Title = "Mechanical Fire Control System",
                 Description = "Mechanical fire control computer.", Kind = ModuleKind.Fcs, Fcs = FcsType.Mechanical,
                 Size = FcsSize() },
-            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c02", Name = "moFcs", Title = "Electronic FCS",
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c02", Name = "moFcs", Title = "Electronic Fire Control System",
                 Description = "Electronic fire control computer.", Kind = ModuleKind.Fcs, Fcs = FcsType.Electronic,
                 Size = ElecSize() },
-            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c06", Name = "moFcsDigital", Title = "Digital FCS",
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c06", Name = "moFcsDigital", Title = "Digital Fire Control System",
                 Description = "Digital fire control computer.", Kind = ModuleKind.Fcs, Fcs = FcsType.Digital, Dig = Models.DigitalModel.Variant.A,
                 Variant = "Display", Size = DigSize(Models.DigitalModel.Variant.A) },
-            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c07", Name = "moFcsDigitalB", Title = "Digital FCS",
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c07", Name = "moFcsDigitalB", Title = "Digital Fire Control System",
                 Description = "Digital fire control computer.", Kind = ModuleKind.Fcs, Fcs = FcsType.Digital, Dig = Models.DigitalModel.Variant.B,
                 Variant = "Cabinet", Hidden = true, Size = DigSize(Models.DigitalModel.Variant.B) },
             new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c20", Name = "moPoweredElevation", Title = "Powered Elevation Drive",
-                Description = "Powered elevation drive.", Kind = ModuleKind.ElevationBooster, Size = new Vector3(0.35f, 0.25f, 0.25f) },
+                Description = "Powered elevation drive.", Kind = ModuleKind.ElevationBooster, Size = new Vector3(0.35f, 0.25f, 0.25f), Hidden = true /* off the spawn list until it has a model; saved designs keep it */ },
             new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c40", Name = "moDriverControls", Title = "Driver Controls",
                 Description = "Power-assisted driver controls.", Kind = ModuleKind.DriverControls, Drv = Models.DriverModel.Variant.A,
                 Variant = "Console", Size = DrvSize(Models.DriverModel.Variant.A) },
@@ -106,6 +134,17 @@ namespace ModuleOverhaul
             Stab("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c14", "moHydHorzStabilizer", "Hydraulic Horizontal Stabilizer", StabType.HydraulicHorizontal, StabSize(StabType.HydraulicHorizontal)),
             Radiator("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c60", "moRadiator", Models.RadiatorModel.Variant.Square, "Square", new Vector3(0.15f, 0.15f, 0.04f), new Vector3(1.6f, 1.6f, 0.30f), false),
             Radiator("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c61", "moRadiatorRect", Models.RadiatorModel.Variant.Rectangle, "Rectangle", new Vector3(0.20f, 0.12f, 0.04f), new Vector3(2.4f, 1.4f, 0.30f), true),
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c70", Name = "moRadio", Title = "Radio", Description = "Vehicle radio.",
+                Kind = ModuleKind.Radio, Rdo = Models.RadioModel.Variant.Single, Variant = "Single", Size = RdoSize(Models.RadioModel.Variant.Single) },
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c71", Name = "moRadioPair", Title = "Radio", Description = "Vehicle radio.",
+                Kind = ModuleKind.Radio, Rdo = Models.RadioModel.Variant.Pair, Variant = "Pair", Hidden = true, Size = RdoSize(Models.RadioModel.Variant.Pair) },
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c90", Name = "moExtinguisher", Title = "Fire Extinguisher", Description = "Automatic fire extinguisher.",
+                Kind = ModuleKind.Extinguisher, Size = ExtSize() },
+            Smoke(0), Smoke(1), Smoke(2), Smoke(3), Smoke(4), Smoke(5), Smoke(6), Smoke(7), Smoke(8), Smoke(9), Smoke(10),
+            Autoloader("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1ca0", "moAutoloaderT72", Models.AutoloaderModel.Variant.T72, "AZ carousel", false),
+            Autoloader("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1ca1", "moAutoloaderT64", Models.AutoloaderModel.Variant.T64, "MZ carousel", true),
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1ca2", Name = "moAutoloaderBustle", Title = "Bustle Autoloader", Description = "Bustle autoloader.",
+                Kind = ModuleKind.BustleAutoloader, Size = new Vector3(1.6f, 0.45f, 1.05f), MinSize = new Vector3(0.4f, 0.2f, 0.4f), MaxSize = new Vector3(3.2f, 1.2f, 2.6f) },
         };
 
         private static Def Era(string guid, string name, string title, EraType t, float x, float y, float z, int plates = 2, bool bolted = true,
@@ -115,6 +154,15 @@ namespace ModuleOverhaul
                               EraPlates = plates, EraBolted = bolted, EraHex = hex, Variant = variant, Hidden = hidden };
             if (Lmax > 0f) { d.MinSize = new Vector3(Lmin, y, Wmin); d.MaxSize = new Vector3(Lmax, y, Wmax); }   // height fixed
             return d;
+        }
+
+        /// <summary>A smoke launcher; its salvo is the part (GUID), so the blueprint keeps it. Salvo 0 is the one in the list.</summary>
+        private static Def Smoke(int salvo)
+        {
+            var s = Models.SmokeModel.Size();
+            return new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c" + (0x80 + salvo).ToString("x2"), Name = salvo == 0 ? "moSmokeLauncher" : "moSmokeLauncher" + salvo,
+                             Title = "Smoke Launcher", Description = "Smoke grenade launcher.", Kind = ModuleKind.SmokeLauncher, Salvo = salvo, Hidden = salvo != 0,
+                             Size = new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f) };
         }
 
         private static Def Stab(string guid, string name, string title, StabType t, float x, float y, float z) =>
@@ -132,11 +180,46 @@ namespace ModuleOverhaul
         internal static Models.StabModel.Variant StabVariant(StabType t) => (Models.StabModel.Variant)((int)t - 1);
         private static Vector3 StabSize(StabType t) { var s = Models.StabModel.ModelSize(StabVariant(t)); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
 
+        /// <summary>The designer tooltip of each part: what it does, and the variants reached from its own dropdown.</summary>
+        private static readonly Dictionary<string, string> Descriptions = new(StringComparer.Ordinal)
+        {
+            ["moBattery"] = "Stores electrical power for powered modules. Capacity grows with size; resize wider for a pair, taller for a stack.",
+            ["moBatteryPair"] = "Stores electrical power for powered modules. Two batteries side by side.",
+            ["moBatteryStacked"] = "Stores electrical power for powered modules. Two batteries stacked in a frame.",
+            ["moFcsMechanical"] = "Fire control computer, earliest type. Required by powered stabilisers, autoloaders, laser rangefinders and guided missiles.",
+            ["moFcs"] = "Fire control computer. Required by powered stabilisers, autoloaders, laser rangefinders and guided missiles.",
+            ["moFcsDigital"] = "Fire control computer, latest type. Required by powered stabilisers, autoloaders, laser rangefinders and guided missiles. Variants: Display, Cabinet.",
+            ["moPoweredElevation"] = "Speeds up gun elevation. Uses power while moving.",
+            ["moDriverControls"] = "Power-assisted steering and brakes: quicker driver response. Variants: Console, Panel.",
+            ["moRecuperator"] = "Turbine exhaust heat exchanger: more power and efficiency, less heat. Resizable.",
+            ["moGyroStabilizer"] = "Early vertical gun stabiliser, for slow movement. Works without an FCS.",
+            ["moElecVertStabilizer"] = "Electrical stabiliser for gun elevation. Needs an FCS and power.",
+            ["moHydVertStabilizer"] = "Hydraulic stabiliser for gun elevation. Needs an FCS and power.",
+            ["moElecHorzStabilizer"] = "Electrical stabiliser for turret traverse. Needs an FCS and power.",
+            ["moHydHorzStabilizer"] = "Hydraulic stabiliser for turret traverse. Needs an FCS and power.",
+            ["moEraKontakt1"] = "Explosive reactive armour against HEAT. Variants: Box, Wedge.",
+            ["moEraKontakt5"] = "Heavy explosive reactive armour against HEAT and kinetic rounds. Resizable. Variants: Bolted, Unbolted, Six-sided.",
+            ["moEraBlazer"] = "Explosive reactive armour against HEAT. Resizable. Variants: Bolted, Unbolted.",
+            ["moEraCustom"] = "Explosive reactive armour of any size.",
+            ["moStereoRangefinder"] = "Optical rangefinder. Works alone, faster and more accurate with an FCS. Width sets the baseline.",
+            ["moLaserRangefinder"] = "Fast, precise rangefinder. Needs an FCS and power.",
+            ["moRadiator"] = "Engine coolant radiator. Size it to the engine. Variants: Square, Rectangle.",
+            ["moRadio"] = "Vehicle radio. Variants: Single set, Receiver and transmitter.",
+            ["moExtinguisher"] = "Automatic fire extinguishing for the whole vehicle. Needs power. One shot per fire.",
+            ["moSmokeLauncher"] = "Smoke grenade launcher. Salvo size 1 to 10, set in its panel.",
+            ["moAutoloaderT72"] = "Carousel on the turret floor: loads the gun without a loader. Needs an FCS. Variants: AZ carousel, MZ carousel.",
+            ["moAutoloaderBustle"] = "Belt magazine in the turret bustle: loads the gun without a loader. Resizable. Needs an FCS.",
+        };
+
         private static readonly Dictionary<string, Def> byGuid = new(StringComparer.OrdinalIgnoreCase);
 
         static Parts()
         {
             foreach (var d in All) byGuid[d.Guid] = d;
+            // Hidden variants share the tooltip of the part in the list (same title).
+            var shown = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var d in All) if (Descriptions.TryGetValue(d.Name, out var t)) { d.Description = t; shown[d.Title + "|" + d.Kind] = t; }
+            foreach (var d in All) if (!Descriptions.ContainsKey(d.Name) && shown.TryGetValue(d.Title + "|" + d.Kind, out var t)) d.Description = t;
         }
 
         private static Vector3 RecSize() { var s = Models.RecuperatorModel.ModelSize(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
@@ -144,6 +227,17 @@ namespace ModuleOverhaul
         private static Vector3 ElecSize() { var s = Models.FcsModel.ElectronicSize(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
         private static Vector3 DrvSize(Models.DriverModel.Variant v) { var s = Models.DriverModel.Size(v); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
         private static Vector3 DigSize(Models.DigitalModel.Variant v) { var s = Models.DigitalModel.Size(v); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
+        /// <summary>Autoloader carousels: the radius is set by the part's width and depth (the smaller of the two); the
+        /// height follows the gun's round and breech, so it is not scalable.</summary>
+        private static Def Autoloader(string guid, string name, Models.AutoloaderModel.Variant v, string variant, bool hidden) => new Def
+        {
+            Guid = guid, Name = name, Title = "Carousel Autoloader", Description = "Carousel autoloader.", Kind = ModuleKind.Autoloader,
+            Al = v, Variant = variant, Hidden = hidden,
+            Size = new Vector3(2.0f, AutoloaderSizeY, 2.0f), MinSize = new Vector3(0.8f, AutoloaderSizeY, 0.8f), MaxSize = new Vector3(3.6f, AutoloaderSizeY, 3.6f),
+        };
+        internal const float AutoloaderSizeY = 0.3f;
+        private static Vector3 ExtSize() { var s = Models.ExtinguisherModel.Size(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
+        private static Vector3 RdoSize(Models.RadioModel.Variant v) { var s = Models.RadioModel.Size(v); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
 
         internal static Def OfGuid(string guid) => guid != null && byGuid.TryGetValue(guid, out var d) ? d : null;
 
@@ -180,7 +274,7 @@ namespace ModuleOverhaul
                    "]," +
                    "\"transform\":{\"mirroring\":true,\"duplication\":true,\"pickup\":true,\"snapToCentre\":true,\"autoRotate\":false," +
                    "\"airPlacement\":true,\"translation\":true,\"rotation\":" + (d.Rf != RangefinderType.None ? "false" : "true") + ",\"scaling\":" + scaling + ",\"dynamic\":false," +
-                   $"\"placementMode\":\"{(d.Kind == ModuleKind.Era ? "upFaceNormal" : "upright")}\",\"scale\":{scale},\"maxScale\":{maxScale},\"minScale\":{minScale},\"objects\":[]}}}}";
+                   $"\"placementMode\":\"{(d.Kind is ModuleKind.Era or ModuleKind.SmokeLauncher ? "upFaceNormal" : "upright")}\",\"scale\":{scale},\"maxScale\":{maxScale},\"minScale\":{minScale},\"objects\":[]}}}}";
         }
 
         /// <summary>The designer tab whose spawn list a part goes in, by the tags of the vanilla parts in that list:
@@ -189,13 +283,50 @@ namespace ModuleOverhaul
         private static string Tags(Def d) => d.Hidden ? "[]" : d.Kind switch
         {
             ModuleKind.Battery or ModuleKind.Recuperator or ModuleKind.Radiator => "[\"" + DesignerFolders.EngineModulesTag + "\",\"internal\"]",
-            ModuleKind.DriverControls => "[\"crewEquipment\",\"driver\",\"internal\"]",
+            ModuleKind.DriverControls or ModuleKind.Radio or ModuleKind.Extinguisher => "[\"" + DesignerFolders.CrewEquipmentTag + "\",\"internal\"]",
             ModuleKind.Era => "[\"structure\",\"external\"]",
+            ModuleKind.SmokeLauncher => "[\"" + DesignerFolders.SmokeTag + "\",\"external\"]",
+            ModuleKind.Autoloader => "[\"" + DesignerFolders.AmmunitionTag + "\",\"internal\"]",
+            ModuleKind.BustleAutoloader => "[\"" + DesignerFolders.AmmunitionTag + "\",\"internal\"]",
             ModuleKind.Rangefinder => "[\"" + DesignerFolders.FireControlTag + "\"]",
             _ => "[\"" + DesignerFolders.FireControlTag + "\",\"internal\"]", // FCS, stabilisers, powered elevation
         };
 
-        /// <summary>Borrows the vanilla radio icon for every mod part until each has its own.</summary>
+        /// <summary>Each part's rendered icon (Resources/Icons/{Name}.png); the vanilla radio icon for a part without one.</summary>
+        private static readonly Dictionary<string, Sprite> icons = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>A part's rendered icon, loaded once (null for a part without one).</summary>
+        internal static Sprite IconSprite(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            if (icons.TryGetValue(name, out var have) && (have == null || !have.WasCollected)) return have;
+            return icons[name] = LoadIcon(name);
+        }
+
+        private static Sprite LoadIcon(string name)
+        {
+            try
+            {
+                using var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("ModuleOverhaul.Icons." + name + ".png");
+                if (stream == null) return null;
+                using var ms = new System.IO.MemoryStream();
+                stream.CopyTo(ms);
+                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false) { name = "ModuleOverhaul icon " + name };
+                if (!ImageConversion.LoadImage(tex, new Il2CppStructArray<byte>(ms.ToArray()), false)) return null;
+                tex.wrapMode = TextureWrapMode.Clamp;
+                tex.hideFlags = HideFlags.HideAndDontSave;
+                var s = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+                s.name = name;
+                s.hideFlags = HideFlags.HideAndDontSave;
+                return s;
+            }
+            catch (Exception e)
+            {
+                Plugin.Logger.LogWarning($"Icon for {name} could not be loaded: {e.Message}");
+                return null;
+            }
+        }
+
         internal static bool RegisterIcons()
         {
             try
@@ -205,7 +336,7 @@ namespace ModuleOverhaul
                 var radio = lookup["radio"];
                 foreach (var d in All)
                     if (!lookup.ContainsKey(d.Name))
-                        lookup[d.Name] = new Sprocket.GameIcons.Icon { identifier = d.Name, sprite = radio?.sprite };
+                        lookup[d.Name] = new Sprocket.GameIcons.Icon { identifier = d.Name, sprite = IconSprite(d.Name) ?? radio?.sprite };
                 return true;
             }
             catch (Exception e)
@@ -272,6 +403,24 @@ namespace ModuleOverhaul
                 return false;
             }
             return true;
+        }
+    }
+
+    /// <summary>The part menu shows PartDisplayCard.Icon, set when the card is made: put the part's own icon on it.</summary>
+    [HarmonyPatch(typeof(PartDefinitionCardFactory), nameof(PartDefinitionCardFactory.CreateCard))]
+    internal static class PartCardIconPatch
+    {
+        private static void Postfix(PartDefinition definition, PartDisplayCard __result)
+        {
+            try
+            {
+                if (__result == null || definition == null) return;
+                var sprite = Parts.IconSprite(definition.name);
+                if (sprite == null) return;
+                __result.Icon = sprite;
+                Plugin.Verb($"Part icon set on the '{definition.name}' card.");
+            }
+            catch (Exception e) { Plugin.Logger.LogWarning($"Part icon for card failed: {e.Message}"); }
         }
     }
 

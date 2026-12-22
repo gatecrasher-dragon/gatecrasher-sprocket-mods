@@ -49,6 +49,16 @@ static class BakePreview
         if (which is "all" or "digital") { Panel(o, "Digital FCS A", ModuleOverhaul.Models.DigitalModel.Build(ModuleOverhaul.Models.DigitalModel.Variant.A), Bake.FcsDigital, "fcs_digital_a_baked.png", -0.135f, 0.215f); Panel(o, "Digital FCS B", ModuleOverhaul.Models.DigitalModel.Build(ModuleOverhaul.Models.DigitalModel.Variant.B), Bake.FcsDigital, "fcs_digital_b_baked.png", 0.075f, 0.255f); }
         if (which is "all" or "era") EraKits(o, false);
         if (which is "k1") EraKits(o, true);
+        if (which is "autoloaderanim") AutoloaderAnim.Run(o);
+        if (which is "bustleanim") BustleAnim.Run(o);
+        if (which is "bustlecheck") BustleCheck.Run();
+        if (which is "swingcache") SwingCacheCheck.Run();
+        if (which is "relief") ReliefPreview.Run(o);
+        if (which is "bustle") { var br = new ModuleOverhaul.Models.AutoloaderModel.Round { Cal = 0.12f, Proj = 0.36f, Charge = 0.57f }; var bi = ModuleOverhaul.Models.BustleModel.Measure(br, new System.Numerics.Vector3(1.6f, 0.45f, 1.03f), 0.42f); Panel(o, $"Bustle autoloader, 120 x 570, {bi.Count} rounds", ModuleOverhaul.Models.BustleModel.Build(br, bi), Bake.Autoloader, "bustle_baked.png", 0f, 0.1f); }
+        if (which is "all" or "autoloader") { foreach (var nk in new[] { false, true }) { var rd = nk ? ModuleOverhaul.Models.AutoloaderModel.Sample125Necked : ModuleOverhaul.Models.AutoloaderModel.Sample125; foreach (var av in new[] { ModuleOverhaul.Models.AutoloaderModel.Variant.T72, ModuleOverhaul.Models.AutoloaderModel.Variant.T64 }) Panel(o, $"Carousel {av}, 125 mm, {(nk ? "necked" : "straight")} charges, {ModuleOverhaul.Models.AutoloaderModel.Capacity(av, rd, 1.0f)} rounds", ModuleOverhaul.Models.AutoloaderModel.Build(av, rd, 1.0f, 0.75f), Bake.Autoloader, $"autoloader_{av.ToString().ToLowerInvariant()}_{(nk ? "necked" : "straight")}_baked.png", -0.12f, 0.16f); } }
+        if (which is "all" or "extinguisher") Panel(o, "Fire extinguisher", ModuleOverhaul.Models.ExtinguisherModel.Build(), Bake.Extinguisher, "extinguisher_baked.png", -0.12f, 0.16f);
+        if (which is "all" or "smoke") Panel(o, "Smoke launcher", ModuleOverhaul.Models.SmokeModel.Build(), Bake.Smoke, "smoke_launcher_baked.png", -0.08f, 0.14f);
+        if (which is "all" or "radio") { Panel(o, "Radio, single set", ModuleOverhaul.Models.RadioModel.Build(ModuleOverhaul.Models.RadioModel.Variant.Single), Bake.Radio, "radio_single_baked.png", -0.08f, 0.14f); Panel(o, "Radio, receiver and transmitter", ModuleOverhaul.Models.RadioModel.Build(ModuleOverhaul.Models.RadioModel.Variant.Pair), Bake.Radio, "radio_pair_baked.png", -0.17f, 0.13f); }
         if (which is "all" or "driver") { Panel(o, "Driver console A", ModuleOverhaul.Models.DriverModel.Build(ModuleOverhaul.Models.DriverModel.Variant.A), Bake.DriverConsole, "driver_a_baked.png", -0.25f, 0.15f); Panel(o, "Driver panel B", ModuleOverhaul.Models.DriverModel.Build(ModuleOverhaul.Models.DriverModel.Variant.B), Bake.DriverPanel, "driver_b_baked.png", -0.12f, 0.25f); }
     }
 

@@ -29,6 +29,7 @@ namespace ModuleOverhaul
         private static bool mixerCopyWorks = true;
         private static ConfigEntry<bool> enabled;
         private static ConfigEntry<float> volume, pitch, idleVolume;
+        private static ConfigEntry<int> heardAtOnce, realVoices;
         private static ConfigEntry<string> stageRpm;
 
         /// <summary>Mid, high, top stage rpm from the config (user: the 2500 recording belongs at 3000).</summary>
@@ -53,6 +54,10 @@ namespace ModuleOverhaul
             volume = cfg.Bind("Engine sound", "Recorded engine volume", 1f, "Volume of the recorded engine sounds.");
             pitch = cfg.Bind("Engine sound", "Recorded engine pitch", 1.25f, "Pitch multiplier above idle for the recorded engine sounds.");
             idleVolume = cfg.Bind("Engine sound", "Recorded idle volume", 0.6f, "Volume of the idle loop relative to the other stages.");
+            heardAtOnce = cfg.Bind("Engine sound", "Engines heard at once", 8, "Only this many engines nearest the camera play their recorded loops (each uses up to two of the game's real voices).");
+            realVoices = cfg.Bind("Engine sound", "Real voices", 64, "Sounds Unity plays at once, for the whole game (Unity default 32, most 255). Set at startup.");
+            if (heardAtOnce.Value == 4) heardAtOnce.Value = 8;   // the 32-voice default this replaced (user: bump to 64 voices)
+            RaiseVoices();
             stageRpm = cfg.Bind("Engine sound", "Stage rpm (mid, high, top)", "3000, 4250, 5000", "Engine rpm at which the mid, high and top recordings play at their own pitch.");
             EngineSoundChoice.Changed += engine =>
             {
@@ -68,6 +73,7 @@ namespace ModuleOverhaul
         private const float OffBelow = 0.08f;      // throttle under this = off-throttle
         private const int IdlingState = 8;          // EngineAudioController.State value seen while idling
         private const int RunningState = 4;
+        private const int StartingState = 2;        // StartingUp; Shutdown is 1 (State flags: Shutdown 1, StartingUp 2, Running 4, Idling 8)
         private const float RpmGlide = 0.1f;       // seconds: smoothing of the rpm that drives the loops
         private const float StageRamp = 1.1f;      // each stage above low a little louder than the last
         private const float OffLevel = 0.85f;      // off-throttle loops vs their on-throttle stage
@@ -284,13 +290,40 @@ namespace ModuleOverhaul
                 s.maxDistance = t.maxDistance;
                 s.dopplerLevel = t.dopplerLevel;
                 s.spread = t.spread;
-                s.priority = t.priority;
+                s.priority = t.priority; BasePriority = t.priority;
                 s.bypassReverbZones = t.bypassReverbZones;
                 return s;
             }
 
+            /// <summary>
+            /// Voice priority by distance to the camera (user: engine sound cut out in a 10-tank match). Every engine
+            /// plays several loops at once, and past Unity's real-voice limit the lowest-priority voices drop; with the
+            /// vanilla priority for all, the player's own engine could lose its voices to far tanks. Near engines now
+            /// rank above the vanilla priority, far ones below. Twice a second.
+            /// </summary>
+            public void Prioritise()
+            {
+                if (Time.time < NextPriority || Host == null) return;
+                NextPriority = Time.time + 0.5f;
+                var cam = Camera.main;
+                if (cam == null) return;
+                float d = Vector3.Distance(cam.transform.position, Host.transform.position);
+                int pr = Mathf.Clamp(BasePriority - 64 + (int)(d * 0.5f), 0, 255);   // 64 better at the camera, vanilla at 128 m
+                foreach (var v in On) if (v.Src != null) v.Src.priority = pr;
+                foreach (var v in Off) if (v.Src != null) v.Src.priority = pr;
+                foreach (var v in new[] { RevShort, RevLong, Whistle, Blow, Shift }) if (v?.Src != null) v.Src.priority = pr;
+                if (!voicesLogged)
+                {
+                    voicesLogged = true;
+                    try { var c = AudioSettings.GetConfiguration(); Plugin.Verb($"Audio voices: {c.numRealVoices} real, {c.numVirtualVoices} virtual."); } catch { }
+                }
+            }
+            private static bool voicesLogged;
+
             /// <summary>Stage position the engine is at (rpm, or the turbine's pitch units).</summary>
-            public float SRpm, LastAudio;
+            public float SRpm, LastAudio, NextPriority;
+            public int LastAudioFrame, BasePriority = 128;
+            public bool WasRunning, Heard = true, EverRan;
             public bool Silenced;
             public void Silence()
             {
@@ -381,7 +414,8 @@ namespace ModuleOverhaul
             {
                 if (Choice == null || dt <= 0f) return;
 
-                Fade = Mathf.MoveTowards(Fade, running ? 1f : 0f, dt / (running ? 0.3f : 0.15f));
+                bool on_ = running && Heard;   // the nearest engines only (voice budget)
+                Fade = Mathf.MoveTowards(Fade, on_ ? 1f : 0f, dt / (on_ ? 0.3f : 0.15f));
                 float master = volMul * volume.Value * Fade;
                 Master = master;
                 if (master <= 0.0001f)
@@ -451,8 +485,20 @@ namespace ModuleOverhaul
                 // pitched against its own position, so two blending stages played different engine speeds)
                 if (!Turbine) On[0].Grid = On[0].Pos;
                 float content = Content(x);
-                for (int i = 0; i < On.Length; i++) On[i].Set(loops * on * wOn[i], lift * content / On[i].Grid);
-                for (int i = 0; i < Off.Length; i++) Off[i].Set(loops * off * wOff[i], lift * content / Off[i].Grid);
+                // two loudest loops only (voice budget: user heard engines cut out in a 10-tank match, 32 voices in all)
+                int n1 = -1, n2 = -1; float v1 = 0f, v2 = 0f;
+                for (int i = 0; i < On.Length + Off.Length; i++)
+                {
+                    float v = i < On.Length ? on * wOn[i] * On[i].Gain : off * wOff[i - On.Length] * Off[i - On.Length].Gain;
+                    if (v > v1) { n2 = n1; v2 = v1; n1 = i; v1 = v; } else if (v > v2) { n2 = i; v2 = v; }
+                }
+                // the two kept share the full loudness (equal power), so dropping a quiet third never dips the level
+                float keep = Mathf.Sqrt(v1 * v1 + v2 * v2), all = 0f;
+                for (int i = 0; i < On.Length; i++) all += Sq(on * wOn[i] * On[i].Gain);
+                for (int i = 0; i < Off.Length; i++) all += Sq(off * wOff[i] * Off[i].Gain);
+                float norm = keep > 1e-4f ? Mathf.Sqrt(all) / keep : 1f;
+                for (int i = 0; i < On.Length; i++) On[i].Set(i == n1 || i == n2 ? loops * on * wOn[i] * norm : 0f, lift * content / On[i].Grid);
+                for (int i = 0; i < Off.Length; i++) { int k = On.Length + i; Off[i].Set(k == n1 || k == n2 ? loops * off * wOff[i] * norm : 0f, lift * content / Off[i].Grid); }
 
                 // turbo: spools from rpm and load, lags the engine both ways (its own speed, not engine rpm)
                 if (Whistle != null)
@@ -516,13 +562,57 @@ namespace ModuleOverhaul
 
         // Watchdog: a controller the game stops updating (engine gone, tank destroyed) would leave our loops playing at
         // their last volume (user: "engine sounds keep playing"). Swept from any other controller's update.
+        private static float Sq(float v) => v * v;
+
+        /// <summary>
+        /// Raises Unity's real voice count (user: engines cut out in a 10-tank match; Sprocket runs Unity's default 32,
+        /// shared by every sound). Reset restarts the audio output, so it runs once at plugin load, before battle audio.
+        /// </summary>
+        private static void RaiseVoices()
+        {
+            try
+            {
+                var c = AudioSettings.GetConfiguration();
+                int want = Mathf.Clamp(realVoices.Value, 1, 255);
+                if (c.numRealVoices == want) return;
+                int was = c.numRealVoices;
+                c.numRealVoices = want;
+                if (c.numVirtualVoices < want) c.numVirtualVoices = want;
+                bool ok = AudioSettings.Reset(c);
+                Plugin.Logger.LogInfo($"Audio real voices: {was} -> {AudioSettings.GetConfiguration().numRealVoices} ({(ok ? "ok" : "refused")}).");
+            }
+            catch (Exception e) { Plugin.Logger.LogWarning($"Raising audio voices failed: {e.Message}"); }
+        }
+
+        private static readonly List<(float d, Player p)> ranking = new();
+
+        /// <summary>Marks the engines nearest the camera as heard (voice budget; the rest fade out until they come close).</summary>
+        private static void Rank()
+        {
+            var cam = Camera.main;
+            if (cam == null) return;
+            Vector3 c = cam.transform.position;
+            ranking.Clear();
+            foreach (var p in players.Values)
+                if (p.Host != null && !p.Host.WasCollected) ranking.Add(((p.Host.transform.position - c).sqrMagnitude, p));
+            ranking.Sort((a, b) => a.d.CompareTo(b.d));
+            int n = Math.Max(1, heardAtOnce?.Value ?? 4);
+            for (int i = 0; i < ranking.Count; i++) ranking[i].p.Heard = i < n;
+        }
+
         private static float nextSweep;
         internal static void Sweep()
         {
             if (Time.time < nextSweep) return;
             nextSweep = Time.time + 0.25f;
+            try { Rank(); } catch (Exception e) { Plugin.Logger.LogWarning($"Engine sound ranking: {e.Message}"); }
             foreach (var p in players.Values)
-                if (p.LastAudio > 0f && Time.time - p.LastAudio > 0.3f && !p.Silenced) { try { p.Silence(); } catch { } }
+                // missed several frames AND a second: a single long frame (a hitch in a busy match) is not a stopped controller
+                if (p.LastAudio > 0f && Time.frameCount - p.LastAudioFrame > 10 && Time.time - p.LastAudio > 1f && !p.Silenced)
+                {
+                    if (p.Master > 0.01f) Plugin.Verb($"Engine sound {p.Choice?.Set?.Name}: watchdog silenced (no audio update for {Time.time - p.LastAudio:0.0}s).");
+                    try { p.Silence(); } catch { }
+                }
         }
 
         [HarmonyPatch(typeof(EngineAudioController), nameof(EngineAudioController.UpdateAudio))]
@@ -532,7 +622,7 @@ namespace ModuleOverhaul
             {
                 Sweep();
                 if (players.Count == 0 || !players.TryGetValue(__instance.Pointer, out var p)) return;
-                p.LastAudio = Time.time; p.Silenced = false;
+                p.LastAudio = Time.time; p.LastAudioFrame = Time.frameCount; p.Silenced = false;
                 try
                 {
                     if (p.Host == null || p.Host.WasCollected) { players.Remove(__instance.Pointer); return; }
@@ -543,22 +633,31 @@ namespace ModuleOverhaul
                     if (idling) { p.Rpm = p.IdleRpm; p.Throttle = 0f; p.LastInfo = Time.time - 0.25f; }
                     // also running while the controller says running or idling: rpm updates pause during shifts
                     // (user heard a silent gap at every shift when only fresh updates counted)
-                    bool running = Time.time - p.LastInfo < 0.3f || p.CtrlState == IdlingState || (p.CtrlState == RunningState && Time.time - p.LastInfo < ShiftHold);
+                    if (p.CtrlState == RunningState || p.CtrlState == IdlingState) p.EverRan = true;
+                    // a restart from standby (user: sound cut in and out in matches; the log showed StartingUp 43 times): an
+                    // engine that has run before keeps playing through StartingUp at idle rpm, and the vanilla starter is muted.
+                    // The first start at spawn still plays the vanilla start-up; Shutdown still fades out.
+                    bool restart = p.CtrlState == StartingState && p.EverRan;
+                    if (restart && Time.time - p.LastInfo >= 0.25f) { p.Rpm = p.IdleRpm; p.Throttle = 0f; }
+                    bool running = restart || Time.time - p.LastInfo < 0.3f || p.CtrlState == IdlingState || (p.CtrlState == RunningState && Time.time - p.LastInfo < ShiftHold);
 
+                    if (p.WasRunning && !running) Plugin.Verb($"Engine sound {p.Choice?.Set?.Name}: fading out (state={p.CtrlState}, rpm info {Time.time - p.LastInfo:0.0}s old).");
+                    p.WasRunning = running;
+                    p.Prioritise();
                     p.Update(volumeMultiplier, running, Time.deltaTime);
-                    if (running) { Mute(__instance, __instance.aChannel); Mute(__instance, __instance.bChannel); Mute(__instance, __instance.cChannel); }
+                    if (running) { Mute(__instance, __instance.aChannel, restart); Mute(__instance, __instance.bChannel, restart); Mute(__instance, __instance.cChannel, restart); }
                 }
                 catch (Exception e) { Plugin.Logger.LogError($"Engine sound player: {e.Message}"); players.Remove(__instance.Pointer); }
             }
 
             /// <summary>Silences a vanilla channel playing a running voice (start-up / shut-down stay).</summary>
-            private static void Mute(EngineAudioController c, EngineAudioController.Channel ch)
+            private static void Mute(EngineAudioController c, EngineAudioController.Channel ch, bool all = false)
             {
                 var src = ch?.source;
                 if (src == null) return;
                 IntPtr e = ch.currentEffect?.Pointer ?? IntPtr.Zero;
                 // everything but start-up / shut-down (user still heard a second engine under ours)
-                if (e == IntPtr.Zero || (e != c.startup?.Pointer && e != c.shutdown?.Pointer))
+                if (all || e == IntPtr.Zero || (e != c.startup?.Pointer && e != c.shutdown?.Pointer))
                     src.volume = 0f;
             }
         }

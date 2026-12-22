@@ -15,7 +15,7 @@ namespace AmmoOverhaul
     /// </summary>
     internal static class ShellLength
     {
-        internal const float DefaultCal = 3f, MinRatio = 0.5f, MaxRatio = 1.5f;
+        internal const float DefaultCal = 3f, MinRatio = 0.25f, MaxRatio = 3f; // wide enough for the presets (real rounds)
 
         internal static bool Applies(int kind) => !AmmoKinds.IsRod(kind);
 
@@ -25,7 +25,27 @@ namespace AmmoOverhaul
         internal static float Factor(ShellSlotBlueprint slot, int kind) => Applies(kind) ? RodData.Length(slot, kind) : 1f;
 
         /// <summary>Projectile length (calibres) of this round type on the slot.</summary>
-        internal static float Cal(ShellSlotBlueprint slot, int kind) => DefaultCal * Factor(slot, kind);
+        internal static float Cal(ShellSlotBlueprint slot, int kind) => BaseCal(kind) * Factor(slot, kind);
+
+        /// <summary>
+        /// The usual projectile length (calibres) of a type, as real rounds and its art run: HEAT-FS 6 for its tail boom and
+        /// fins (M456A2 6.3, 3BK12 5.4), HE 4.5, a capped round longer than a plain shot. Mass, filler and velocity follow the ratio, not this length.
+        /// </summary>
+        internal static float BaseCal(int kind) => kind switch
+        {
+            AmmoKinds.AP => 3.1f,        // solid shot
+            AmmoKinds.APHE => 3.8f,      // BR-350B: 4.0 with its fuze
+            AmmoKinds.HE => 4.5f,        // M393: 4.6
+            AmmoKinds.HEAT => 3.0f,      // M67: 2.8 without its fuze
+            AmmoKinds.APC => 2.8f,
+            AmmoKinds.APCHE => 3.3f,
+            AmmoKinds.APCR => 3.2f,
+            AmmoKinds.APCBC => 4.1f,     // M62: 4.7, PzGr 39: about 3.9
+            AmmoKinds.APCBCHE => 4.3f,
+            AmmoKinds.HEATFS => HeatFsCal,
+            _ => DefaultCal,
+        };
+        internal const float HeatFsCal = 6f;
 
         /// <summary>Charge mass (kg) of the slot's case, as the loading model takes it (necked cases hold more).</summary>
         private static float ChargeKg(ShellSlotBlueprint slot)
@@ -74,6 +94,10 @@ namespace AmmoOverhaul
 
         private sealed class TypeInfo { public float Mass = 1f, Velocity = 1f, Filler = 1f; }
         private static readonly Dictionary<int, TypeInfo> byType = new();
+        private static readonly Dictionary<int, float> calByType = new();
+
+        /// <summary>The projectile length (calibres) of a registered type; 3 if unknown.</summary>
+        internal static float CalOfType(int typeId) => calByType.TryGetValue(typeId, out float c) ? c : DefaultCal;
 
         /// <summary>Mass factor for a type the game is registering (1 if the slot is unknown or the length default).</summary>
         internal static float FactorOfGuid(Il2CppSystem.Guid guid)
@@ -92,9 +116,11 @@ namespace AmmoOverhaul
         {
             try
             {
+                calByType.Remove(typeId);
                 byType.Remove(typeId);
                 var slot = NeckedCase.SlotOfGuid(guid);
                 int kind = AmmoKinds.OfGuid(guid);
+                if (slot != null && !AmmoKinds.IsRod(kind)) calByType[typeId] = Cal(slot, kind);
                 if (slot == null || !Applies(kind)) return;
                 // The slot's own figures over the config's (length; APCR also its core).
                 float f = Factor(slot, kind);

@@ -20,17 +20,51 @@ namespace AmmoOverhaul
         public float A, S;          // Lanz-Odermatt coefficient and strength term (GPa)
         public float Brittleness, Bending;
         public float DemarreK = 1f;  // APDS: de Marre K on the core (War Thunder's APDS rule)
+        /// <summary>Not offered for APFSDS (too brittle for a long dart); a saved APFSDS rod of it loads as tungsten alloy.</summary>
+        public bool NoApfsds;
 
         internal static readonly RodMaterial[] All =
         {
             new RodMaterial { Key = "steel", Label = "Steel", Density = 7.85f, A = 1.104f, S = 17.03f, Brittleness = 0f, Bending = 0.8f, DemarreK = 0.8f },
-            new RodMaterial { Key = "steelCarbide", Label = "Carbide core", Density = 9.0f, A = 1.0f, S = 10.3f, Brittleness = 0.30f, Bending = 0.8f, DemarreK = 1.0f },
-            new RodMaterial { Key = "tungstenCarbide", Label = "WC", Density = 15.0f, A = 0.90f, S = 20f, Brittleness = 0.10f, Bending = 0f, DemarreK = 1.32f },
+            new RodMaterial { Key = "steelCarbide", Label = "Steel/Tungsten", Density = 9.0f, A = 1.0f, S = 10.3f, Brittleness = 0.30f, Bending = 0.8f, DemarreK = 1.0f },
+            new RodMaterial { Key = "tungstenCarbide", Label = "Tungsten carbide", Density = 15.0f, A = 0.90f, S = 20f, Brittleness = 0.10f, Bending = 0f, DemarreK = 1.32f, NoApfsds = true },
             new RodMaterial { Key = "tungsten", Label = "Tungsten", Density = 17.6f, A = 0.994f, S = 25.0f, Brittleness = 0f, Bending = 0f, DemarreK = 1.1f },
             new RodMaterial { Key = "du", Label = "DU", Density = 18.6f, A = 0.825f, S = 17.66f, Brittleness = 0f, Bending = 0f, DemarreK = 1.15f },
         };
 
         internal static readonly string[] Labels = Array.ConvertAll(All, m => m.Label);
+
+        /// <summary>The material's key in tech-dates.txt.</summary>
+        internal static string EraKey(int i) => i switch { 0 => "rod.steel", 1 => "rod.steelw", 2 => "rod.wc", 3 => "rod.tungsten", _ => "rod.du" };
+
+        /// <summary>
+        /// The materials offered for this round type, as indices into All. era: only those invented by the design's era,
+        /// plus keep (the rod's own, so a loaded design shows it); the penetration simulator lists them all.
+        /// </summary>
+        internal static int[] Offered(int kind, bool era = false, int keep = -1)
+        {
+            var list = new List<int>();
+            for (int i = 0; i < All.Length; i++)
+            {
+                if (kind == AmmoKinds.APFSDS && All[i].NoApfsds) continue;
+                if (era && i != keep && !Gatecrasher.Shared.TechDates.Available(EraKey(i))) continue;
+                list.Add(i);
+            }
+            if (list.Count == 0) list.Add(kind == AmmoKinds.APFSDS ? 3 : 0);
+            return list.ToArray();
+        }
+
+        internal static string[] LabelsFor(int kind, bool era = false, int keep = -1) => Array.ConvertAll(Offered(kind, era, keep), i => All[i].Label);
+
+        /// <summary>The dropdown entry of a material (0 if it is not offered).</summary>
+        internal static int Entry(int kind, int material, bool era = false) => Math.Max(0, Array.IndexOf(Offered(kind, era, material), material));
+
+        /// <summary>The material of a dropdown entry.</summary>
+        internal static int FromEntry(int kind, int entry, bool era = false, int keep = -1)
+        {
+            var o = Offered(kind, era, keep);
+            return o[Math.Clamp(entry, 0, o.Length - 1)];
+        }
 
         internal static int IndexOf(string key)
         {
@@ -58,7 +92,8 @@ namespace AmmoOverhaul
             ApheConfig.RemoveOrphan(config, s, "APDS penetration factor");
             ApdsFactor = config.Bind(s, "APDS penetration multiplier", 1.0f,
                 "APDS penetration = de Marre on the core (K by material, effective mass core + 0.75 x sheath) x this.");
-            ApdsTipCalibres = config.Bind(s, "APDS round length over the core (calibres)", 1.0f, "Projectile length in the rack = core length + this.");
+            ApdsTipCalibres = config.Bind(s, "APDS round length over the core (calibres)", 1.65f, "Projectile length in the rack = core length + this (sabot base and windshield; M392 is 2.6 calibres).");
+            if (Math.Abs(ApdsTipCalibres.Value - 1.0f) < 1e-4f) ApdsTipCalibres.Value = 1.65f;   // the old default: real APDS is longer
             ApfsdsTipCalibres = config.Bind(s, "APFSDS round length over the rod (calibres)", 0.5f, "Projectile length in the rack = rod length + this.");
             ApheConfig.RemoveOrphan(config, s, "Ricochet plate strength (GPa)"); // ricochet: War Thunder's tables (ShellRicochet)
             ApheConfig.RemoveOrphan(config, s, "Ricochet band (deg)");
@@ -99,7 +134,7 @@ namespace AmmoOverhaul
 
         internal static (float dMin, float dMax, float lMin, float lMax, float rMin, float rMax) Limits(int kind) => kind == AmmoKinds.APDS
             ? (0.30f, 0.70f, 0.4f, 5.0f, 0.8f, 12f)
-            : (0.12f, 0.40f, 2.5f, 7.0f, 8f, 35f);
+            : (0.12f, 0.40f, 1.5f, 7.0f, 8f, 35f);
 
         internal void Clamp(int kind)
         {
@@ -109,6 +144,7 @@ namespace AmmoOverhaul
             DiameterCal = Math.Clamp(DiameterCal, l.dMin, l.dMax);
             LengthCal = Math.Clamp(LengthCal, l.lMin, l.lMax);
             Material = Math.Clamp(Material, 0, RodMaterial.All.Length - 1);
+            if (kind == AmmoKinds.APFSDS && RodMaterial.All[Material].NoApfsds) Material = Math.Max(0, RodMaterial.IndexOf("tungsten"));
         }
 
         internal RodSettings Copy() => (RodSettings)MemberwiseClone();
@@ -185,7 +221,7 @@ namespace AmmoOverhaul
 
         /// <summary>Length of the projectile (rod + tip, fins or sheath) in the rack, metres.</summary>
         public float ProjectileLengthM => LengthM + CalibreM * Math.Max(0f, Kind == AmmoKinds.APDS
-            ? RodConfig.ApdsTipCalibres?.Value ?? 1f : RodConfig.ApfsdsTipCalibres?.Value ?? 0.5f);
+            ? RodConfig.ApdsTipCalibres?.Value ?? 1.65f : RodConfig.ApfsdsTipCalibres?.Value ?? 0.5f);
 
         /// <summary>Launch mass over the gun's AP mass -> muzzle velocity factor.</summary>
         public float VelocityMultiplier(float apMassKg)
@@ -268,6 +304,7 @@ namespace AmmoOverhaul
             public ShellSlotBlueprint KeepAlive;
             public RodSettings Apds, Apfsds;
             public bool Bag;
+            public bool TwoPiece;
             /// <summary>Propellant as a ratio of the straight case's (see NeckedCase.Charge): 0 = unset (1), infinity = the most the necked case holds.</summary>
             public float Propellant;
             /// <summary>Autocannon magazine style (Magazines.Style): 0 box, 1 shell tray, 2 drum.</summary>
@@ -335,6 +372,19 @@ namespace AmmoOverhaul
             e.Bag = bag;
         }
 
+        /// <summary>The gun fires two-piece rounds (projectile and charge loaded apart): its APFSDS case section holds charge too.</summary>
+        internal static bool TwoPiece(ShellSlotBlueprint slot)
+        {
+            try { return slot != null && entries.TryGetValue(slot.Pointer, out var e) && e.TwoPiece; } catch { return false; }
+        }
+
+        internal static void SetTwoPiece(ShellSlotBlueprint slot, bool on)
+        {
+            if (slot == null) return;
+            if (!entries.TryGetValue(slot.Pointer, out var e)) entries[slot.Pointer] = e = new Entry { KeepAlive = slot };
+            e.TwoPiece = on;
+        }
+
         /// <summary>Autocannon magazine style of this shell size (0 box, 1 shell tray, 2 drum).</summary>
         internal static int Magazine(ShellSlotBlueprint slot)
         {
@@ -390,7 +440,7 @@ namespace AmmoOverhaul
 
         internal static string Serialize(ShellSlotBlueprint slot)
         {
-            if (slot == null || !entries.TryGetValue(slot.Pointer, out var e) || (e.Apds == null && e.Apfsds == null && e.Propellant == 0f && !e.Bag && e.Magazine == 0 && (e.Lengths == null || e.Lengths.Count == 0) && e.ApcrCoreDia <= 0f && e.ApcrCoreLen <= 0f && (e.Jets == null || e.Jets.Count == 0))) return null;
+            if (slot == null || !entries.TryGetValue(slot.Pointer, out var e) || (e.Apds == null && e.Apfsds == null && e.Propellant == 0f && !e.Bag && !e.TwoPiece && e.Magazine == 0 && (e.Lengths == null || e.Lengths.Count == 0) && e.ApcrCoreDia <= 0f && e.ApcrCoreLen <= 0f && (e.Jets == null || e.Jets.Count == 0))) return null;
             var root = new JsonObject { ["v"] = 1 };
             if (e.Propellant != 0f)
             {
@@ -398,6 +448,7 @@ namespace AmmoOverhaul
                 if (Math.Abs(charge - 1f) > 1e-4f) root["propellant"] = Math.Round(charge, 3);
             }
             if (e.Bag) root["bag"] = true;
+            if (e.TwoPiece) root["twoPiece"] = true;
             if (e.Magazine != 0) root["magazine"] = e.Magazine;
             if (e.Apds != null) root["apds"] = e.Apds.ToJson();
             if (e.Apfsds != null) root["apfsds"] = e.Apfsds.ToJson();
@@ -431,6 +482,7 @@ namespace AmmoOverhaul
             try { if (root?["necked"] is JsonValue n && n.GetValue<bool>()) e.Propellant = float.PositiveInfinity; } catch { }
             try { if (root?["propellant"] is JsonValue pr) e.Propellant = (float)pr.GetValue<double>(); } catch { }
             try { if (root?["bag"] is JsonValue g) e.Bag = g.GetValue<bool>(); } catch { }
+            try { if (root?["twoPiece"] is JsonValue tp) e.TwoPiece = tp.GetValue<bool>(); } catch { }
             try { if (root?["magazine"] is JsonValue mg) e.Magazine = Math.Clamp((int)Math.Round(mg.GetValue<double>()), 0, 2); } catch { }
             if (root?["apcrCore"] is JsonObject core)
             {

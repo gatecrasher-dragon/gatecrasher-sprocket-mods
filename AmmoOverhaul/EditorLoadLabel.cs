@@ -48,7 +48,24 @@ namespace AmmoOverhaul
                 if (rack == null) { rackIsA = false; rack = AsRack(path, false); }
                 if (rack == null) return true;
                 var kind = RackKinds.Of(rack);
-                if (kind == RackKind.Vanilla) return true;
+                if (kind == RackKind.Vanilla)
+                {
+                    // A whole-round rack cannot feed a gun set to Two-piece: no load path (the loaders ignore it too).
+                    try
+                    {
+                        var gun = (rackIsA ? path.b : path.a)?.TryCast<Sprocket.Vehicles.Cannons.Cannon>();
+                        if (gun != null && !Autocannons.Is(gun) && RodData.TwoPiece(gun.ShellBlueprint)) return false;
+                    }
+                    catch { }
+                    return true;
+                }
+                try
+                {
+                    // Projectile and charge racks feed only a gun set to Two-piece: no load path otherwise (the loaders ignore them too).
+                    var gun = (rackIsA ? path.b : path.a)?.TryCast<Sprocket.Vehicles.Cannons.Cannon>();
+                    if (gun != null && !Autocannons.Is(gun) && !RodData.TwoPiece(gun.ShellBlueprint)) return false;
+                }
+                catch { }
 
                 var target = rackIsA ? path.b : path.a;
                 var targetLocal = rackIsA ? path.bLocalPosition : path.aLocalPosition;
@@ -73,7 +90,7 @@ namespace AmmoOverhaul
                 float dC = isProjectile ? partnerDistance : own;
                 if (partner == null) { if (isProjectile) dC = 0f; else dP = 0f; }
 
-                var t = Loading.ComputeTwoPiece(calibre, shellLength, projectileMass, propellantMass, dP, dC, (int)Math.Round(3 * calibre * ShellLength.Factor(slot, ammoKind)));
+                var t = Loading.ComputeTwoPiece(calibre, shellLength, projectileMass, propellantMass, dP, dC, (int)Math.Round(calibre * ShellLength.Cal(slot, ammoKind)));
                 float manipulation = isProjectile ? t.ProjPickup + t.ProjRam : t.ChgPickup + t.ChgRam;
                 float travel = (isProjectile ? t.ProjTravel : t.ChgTravel) / Math.Max(1e-4f, 0.75f * t.FullSpeed);
 

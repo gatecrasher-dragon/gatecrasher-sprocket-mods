@@ -46,11 +46,13 @@ namespace AmmoOverhaul
 
             if (BuildDepth == 0 || blueprint == null || shellBlueprint == null) return;
             var kind = RackKinds.Of(__instance);
-            int ammo = kind == RackKind.Charge ? AmmoKinds.AP : AmmoCapacity.AmmoTypeOf(blueprint, shellBlueprint);
+            int ammo = kind == RackKind.Charge ? AmmoKinds.AP : RackMix.SizingType(blueprint, shellBlueprint, kind);
             bool rod = AmmoKinds.IsRod(ammo);
             // Necked case: charge racks and vanilla racks hold rounds as wide as the case body.
             bool necked = kind != RackKind.Projectile && NeckedCase.IsNecked(shellBlueprint);
-            bool longer = kind != RackKind.Charge && Math.Abs(ShellLength.Factor(shellBlueprint, ammo) - 1f) >= 1e-4f; // projectile length (ShellLength)
+            // Projectile length (ShellLength, HEAT-FS's own base) and the inset into the case: every whole round differs from
+            // the game's case + 3 calibres.
+            bool longer = kind != RackKind.Charge;
             if (kind == RackKind.Vanilla && !rod && !necked && !longer) return;
 
             int diameter = shellBlueprint.Diameter;
@@ -122,6 +124,7 @@ namespace AmmoOverhaul
                 int ammoKind = kind == RackKind.Charge ? AmmoKinds.AP : AmmoCapacity.AmmoTypeOf(__instance, slot);
                 bool aphe = ammoKind != AmmoKinds.AP;
                 if (kind != RackKind.Projectile && NeckedCase.IsNecked(slot)) NeckedCase.FixRackCost(__instance, slot);
+                AmmoCost.Apply(__instance, slot, kind);
                 if (kind == RackKind.Magazine)
                 {
                     Magazines.AfterBuild(__instance, slot, PerPiece(RackKind.Vanilla, slot, ammoKind));
@@ -129,9 +132,9 @@ namespace AmmoOverhaul
                 }
                 // Ordinary racks of a shell size that has a Magazine carry spare magazines.
                 if (kind == RackKind.Vanilla && MagazineSpares.Apply(__instance, slot, PerPiece(RackKind.Vanilla, slot, ammoKind))) return;
-                if (kind == RackKind.Vanilla && !aphe && NeckedCase.IsStandard(slot)) return; // vanilla mass untouched
-                float each = PerPiece(kind, slot, ammoKind);
+                if (kind == RackKind.Vanilla && !aphe && NeckedCase.IsStandard(slot) && RackMix.MixOf(__instance.Blueprint) == null) return; // vanilla mass untouched
                 int capacity = Math.Max(0, __instance.capacity);
+                float each = RackMix.MeanPiece(kind, slot, __instance.Blueprint, capacity, ammoKind);
                 __instance.SetMass(capacity * each, MassType.Ammunition);
                 Plugin.Verb($"{kind} rack{(aphe ? $" ({AmmoKinds.Label(ammoKind)})" : "")}: {capacity} x {each:0.###} kg = {capacity * each:0.##} kg " +
                             $"(full round {slot.ProjectileMass + slot.PropellantMass:0.###} kg, slot mass {slot.Mass:0.###} kg).");
@@ -161,7 +164,7 @@ namespace AmmoOverhaul
             {
                 var rack = __instance.GetComponent<AmmoRack>() ?? __instance.GetComponentInParent<AmmoRack>();
                 var slot = rack?.shellSlotBlueprintSlot?.Blueprint;
-                int ammo = rack?.Blueprint != null && __state != RackKind.Charge ? AmmoCapacity.AmmoTypeOf(rack, slot) : AmmoKinds.AP;
+                int ammo = rack?.Blueprint != null && __state != RackKind.Charge ? RackMix.SizingType(rack.Blueprint, slot, __state) : AmmoKinds.AP;
                 float total = propellantLength + projectileLength;
                 if ((__state == RackKind.Vanilla || __state == RackKind.Magazine) && slot != null && slot.Diameter > 0 && slot.PropellantLength > 0 && total > 0f)
                 {

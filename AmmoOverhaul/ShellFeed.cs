@@ -760,7 +760,7 @@ namespace AmmoOverhaul
     [HarmonyPatch(typeof(GameplaySettingsMenu), nameof(GameplaySettingsMenu.DisplayGUI))]
     internal static class GameplaySettingsPatch
     {
-        private static Il2CppSystem.Action<bool> onToggle, onLive, onVerbose;
+        private static Il2CppSystem.Action<bool> onToggle, onLive, onVerbose, onIgnoreEra;
         private static GameplaySettingsMenu lastMenu;
 
         private static void Postfix(GameplaySettingsMenu __instance, IGUILayout layout)
@@ -785,8 +785,15 @@ namespace AmmoOverhaul
                     ShellFeed.LiveEnabled.Value = v;
                     try { if (lastMenu != null) lastMenu.GUIRepaint = true; } catch { }
                 }));
+                onIgnoreEra ??= DelegateSupport.ConvertDelegate<Il2CppSystem.Action<bool>>(new Action<bool>(v =>
+                {
+                    Plugin.IgnoreEra.Value = v;
+                    Plugin.Logger.LogInfo($"Ignore era requirements {(v ? "on" : "off")}.");
+                    try { if (lastMenu != null) lastMenu.GUIRepaint = true; } catch { }
+                }));
                 var drawer = new IGUIElementDrawer(layout.Pointer);
                 drawer.Header("Ammo Overhaul");
+                if (Plugin.IgnoreEra != null) drawer.ToggleField("Ignore era requirements", Plugin.IgnoreEra.Value, onIgnoreEra, null);
                 if (ShellFeed.LiveEnabled != null)
                     drawer.ToggleField("Live shell feed", ShellFeed.LiveEnabled.Value, onLive,
                         "What each shell did and what it damaged, in the top right corner for 20 seconds.");

@@ -145,6 +145,18 @@ namespace AmmoOverhaul
                 catch { continue; }
                 if (n < 1) continue;
                 if (r.Kind == RackKind.Charge) { charges += n; continue; }
+                var into0 = r.Kind == RackKind.Projectile ? projectiles : result;
+                if (RackMix.Of(r.Behaviour) is RackMix.Live mix)
+                {
+                    for (int k = 0; k < mix.Counts.Length; k++)
+                    {
+                        if (mix.Counts[k] <= 0 || !mix.Has[k]) continue;
+                        string lk = AmmoKinds.Label(k);
+                        into0.TryGetValue(lk, out int had);
+                        into0[lk] = had + mix.Counts[k];
+                    }
+                    continue;
+                }
                 string label = LabelOf(r.Behaviour);
                 if (label == null) continue;
                 var into = r.Kind == RackKind.Projectile ? projectiles : result;
@@ -158,6 +170,7 @@ namespace AmmoOverhaul
                 result.TryGetValue(kv.Key, out int have);
                 result[kv.Key] = have + usable;
             }
+            AutoloaderFeeds.AddStock(task, result);   // rounds in a working autoloader
             return result;
         }
 
@@ -304,7 +317,7 @@ namespace AmmoOverhaul
                 var state = task.state;
                 bool returnsRound = state == LoadState.Loading ||
                                     (state == LoadState.Loaded && task.currentRequest == LoadRequest.Unused);
-                if (current != null && !returnsRound && LabelOf(current) != want) task.rack = null;
+                if (current != null && !returnsRound && !RackMix.Prefer(current, want) && LabelOf(current) != want) task.rack = null;
             }
             catch { }
 
@@ -318,7 +331,7 @@ namespace AmmoOverhaul
             {
                 var s = sources[i];
                 AmmoRackBehaviour b = null;
-                try { b = s?.TryCast<AmmoRack>()?.behaviour; } catch { }
+                try { var ar = s?.TryCast<AmmoRack>(); b = ar?.behaviour; RackMix.Track(ar); RackMix.Prefer(b, want); } catch { }
                 if (b != null && LabelOf(b) != want) { removed = true; continue; }
                 keepS.Add(s);
                 keepP.Add(paths != null && i < paths.Length ? paths[i] : null);
@@ -337,6 +350,32 @@ namespace AmmoOverhaul
         }
 
         // --- player's active cannon ----------------------------------------------------------
+
+        /// <summary>
+        /// The icon to show for a stocked type: a Launcher shows its rocket or missile (by guidance and warhead),
+        /// anything else its own type.
+        /// </summary>
+        internal static string IconKey(LoadTask task, string label)
+        {
+            try
+            {
+                var weapon = GunSight.ActiveWeapon();
+                var cannon = weapon != null ? GunSight.CannonOf(weapon) : null;
+                if (cannon == null || !Launchers.Is(cannon)) return label;
+                var g = LauncherData.Find(cannon.Blueprint)?.Guidance ?? Guidance.Rocket;
+                if (g == Guidance.Tv) return "MissileTV";
+                if (g == Guidance.Rocket) return label == "HE" ? "RocketHE" : label == "HEAT" ? "HEAT-FS" : label;
+                if (label == "HE") return "RocketHE";
+                if (label != "HEAT") return label;
+                foreach (var r in Restock.RacksOf(task))
+                {
+                    try { if (r.Behaviour.AmountStored > 0 && LauncherWarheads.IsTandemTypeId(r.Behaviour.StoredTypeID.Value)) return "MissileTandem"; }
+                    catch { }
+                }
+                return "MissileHEAT";
+            }
+            catch { return label; }
+        }
 
         /// <summary>The loader of the cannon the player is controlling (its active sight's weapon).</summary>
         internal static LoadTask ActiveTask()
@@ -495,7 +534,7 @@ namespace AmmoOverhaul
                 rt.anchoredPosition = new Vector2(x0 + i * (BoxW + Gap) + BoxW / 2f, Margin + BoxH / 2f);
                 bool sel = shown[i].Key == selected;
                 // A type with its own icon shows the icon; others show their name in large letters.
-                var icon = AmmoIcons.For(shown[i].Key);
+                var icon = AmmoIcons.For(AmmoSelect.IconKey(task, shown[i].Key));
                 if (icon != null)
                 {
                     if (b.Icon.sprite != icon) b.Icon.sprite = icon;

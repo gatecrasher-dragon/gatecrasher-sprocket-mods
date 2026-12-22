@@ -360,6 +360,7 @@ namespace AmmoOverhaul
             try { LauncherModel.KeepTilts(); } catch (Exception e) { LauncherLog.Error($"Launcher tilt failed: {e.Message}"); }
             try { LauncherArt.Tick();
                 LauncherBuilderUi.Tick(); AutocannonUi.Tick(); } catch (Exception e) { LauncherLog.Error($"Launcher art update failed: {e.Message}"); }
+            try { AutoloaderFeeds.Tick(); } catch (Exception e) { LauncherLog.Error($"Autoloader tick failed: {e.Message}"); }
             try { RackArt.Tick(); } catch (Exception e) { LauncherLog.Error($"Rack art update failed: {e.Message}"); }
 
             try { using (Hitch.Time("hole and effect upkeep")) { PenetrationHoles.Tick(); HoleEffects.Tick(); PartDestruction.Tick(); ImpactEffects.Tick(); ParallaxMarks.Tick(); MaterialLook.Tick(); } } catch (Exception e) { LauncherLog.Error($"Hole effects update failed: {e.Message}"); }

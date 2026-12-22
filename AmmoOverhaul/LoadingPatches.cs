@@ -81,6 +81,7 @@ namespace AmmoOverhaul
 
                 if (entry.Kind == RackKind.Projectile)
                 {
+                    RackMix.Prefer(behaviour, want);
                     if (!request.IsMatch(new IAmmoSource(behaviour.Pointer)))
                     {
                         reasons.Append($"[Projectile: no match, rack size {Describe(behaviour.ShellSizeID.Value)} type {behaviour.StoredTypeID.GetHashCode()}, " +
@@ -248,7 +249,7 @@ namespace AmmoOverhaul
             catch { }
 
             int projectileLengthMm = 3 * calibre;
-            try { projectileLengthMm = (int)Math.Round(projectileLengthMm * ShellLength.MassOfType(projectile.StoredTypeID.Value)); } catch { } // projectile length
+            try { projectileLengthMm = (int)Math.Round(calibre * ShellLength.CalOfType(projectile.StoredTypeID.Value)); } catch { } // projectile length
             var t = ComputeTwoPiece(calibre, shellLengthMm, projectileMass, propellantMass, projectileDistance, chargeDistance, projectileLengthMm);
             task.currentLoadInfo = t.Full;
             task.totalDistance = t.ProjTravel + t.ChgTravel;
@@ -365,6 +366,10 @@ namespace AmmoOverhaul
                 try { autocannon = Autocannons.Is(__instance.component); } catch { }
                 var data = new FinderData();
                 if (autocannon) AutocannonFeed.ResetMagazines(__instance);
+                // A gun set to Two-piece loads projectile and charge racks only: whole-round racks linked to it are invalid.
+                bool twoPiece = false;
+                try { twoPiece = !autocannon && RodData.TwoPiece(__instance.component?.TryCast<Sprocket.Vehicles.Cannons.Cannon>()?.ShellBlueprint); } catch { }
+                int invalid = 0;
                 int removed = 0;
                 var vanillaSources = new List<IAmmoSourceComponent>();
                 var vanillaPaths = new List<VehicleComponentPath>();
@@ -384,16 +389,16 @@ namespace AmmoOverhaul
                     }
                     else if (kind == RackKind.Vanilla)
                     {
-                        if (keepVanilla || autocannon) // an autocannon's spare magazines are carried in ordinary racks
+                        if (twoPiece) { invalid++; removed++; }
+                        else if (keepVanilla || autocannon) // an autocannon's spare magazines are carried in ordinary racks
                         {
                             vanillaSources.Add(source);
                             vanillaPaths.Add(path);
                         }
                     }
-                    else if (!autocannon) // autocannons never take two-piece ammunition
-                    {
-                        data.Racks.Add(new CustomRackEntry { Kind = kind, Rack = rack, Path = path });
-                    }
+                    else if (autocannon) { } // autocannons never take two-piece ammunition
+                    else if (!twoPiece) { invalid++; removed++; } // projectile and charge racks feed only a gun set to Two-piece
+                    else data.Racks.Add(new CustomRackEntry { Kind = kind, Rack = rack, Path = path });
                 }
 
                 if (data.Racks.Count == 0 && keepVanilla && removed == 0)
@@ -408,7 +413,7 @@ namespace AmmoOverhaul
 
                 int p = 0, c = 0;
                 foreach (var e in data.Racks) { if (e.Kind == RackKind.Projectile) p++; else c++; }
-                Plugin.Verb($"Rack finder: {p} projectile rack(s), {c} charge rack(s), {vanillaSources.Count} vanilla rack(s) in use.");
+                Plugin.Verb($"Rack finder: {p} projectile rack(s), {c} charge rack(s), {vanillaSources.Count} vanilla rack(s) in use." + (invalid > 0 ? $" {invalid} rack(s) ignored: {(twoPiece ? "whole rounds, the gun is two-piece" : "two-piece racks, the gun is not")}." : ""));
             }
             catch (Exception e)
             {
@@ -430,6 +435,7 @@ namespace AmmoOverhaul
         {
             __state = new State();
             if (AutocannonFeed.Handles(__instance)) return; // fed from its magazine (AutocannonFeed)
+            if (AutoloaderFeeds.Took(__instance)) return; // fed by an autoloader
             string want = null;
             try { want = AmmoSelect.Want(__instance); }
             catch (Exception e) { Plugin.Logger.LogWarning($"Ammo selection failed: {e.Message}"); }

@@ -1,0 +1,99 @@
+# Introduction dates of the mods' technology. A piece is offered once the design's era reaches its date (the designer's
+# era runs to its last day, so anything introduced during an era is offered for all of it). Edit any date; the mods
+# read this file again when it changes. Options > Gameplay > Ammo Overhaul > "Ignore era requirements" offers everything.
+# Dates are the first service (or first working use where service came later), the earlier one where sources disagree.
+# key | yyyy.mm.dd | note
+
+# ---- ammunition types ----
+ammo.AP        | 1900.01.01 | solid shot
+ammo.APHE      | 1900.01.01 | naval and coastal APHE before WWI
+ammo.HE        | 1900.01.01 |
+ammo.APC       | 1900.01.01 | capped naval AP (Makarov cap, 1890s)
+ammo.APCHE     | 1900.01.01 |
+ammo.APCBC     | 1930.01.01 | APCBC introduced in the 1930s (naval and anti-tank)
+ammo.APCBCHE   | 1930.01.01 | as APCBC
+ammo.HEAT      | 1940.06.01 | 7.5 cm Gr 38 Hl, June 1940, first HEAT fired from a gun
+ammo.APCR      | 1940.09.01 | 3.7 cm PzGr 40, September 1940
+ammo.APDS      | 1944.03.01 | 17-pdr APDS (Sherman Firefly), March 1944; 6-pdr mid-1944; issue to units July-August 1944
+ammo.HEATFS    | 1950.01.01 | unverified: first gun-fired fin-stabilised HEAT not found (90 mm M431, 100 mm 3BK5 1961)
+ammo.APFSDS    | 1961.01.01 | 115 mm U-5TS, 1961, steel rods
+
+# ---- rod materials (APDS / APFSDS) ----
+rod.steel      | 1944.01.01 |
+rod.wc         | 1944.01.01 | tungsten carbide core (APDS)
+rod.steelw     | 1963.01.01 | 3BM3, steel rod with tungsten carbide tip, 1963
+rod.tungsten   | 1965.01.01 | 105 mm L52, tungsten alloy core, 1965
+rod.du         | 1980.01.01 | 105 mm M774, first DU tank round, 1980
+
+# ---- cartridges ----
+case.combustible | 1967.01.01 | 152 mm M551 Sheridan rounds, June 1967
+
+# ---- autocannons and launchers ----
+part.autocannon  | 1915.01.01 | QF 1-pounder pom-pom, 20 mm guns in WWI
+mag.box          | 1915.01.01 |
+mag.tray         | 1930.01.01 | clip and tray feeds (Bofors 40 mm, 1934)
+mag.drum         | 1915.01.01 |
+part.launcher    | 1940.01.01 | vehicle rocket launchers (Wurfrahmen 40, Calliope)
+guid.rocket      | 1941.06.21 | BM-13 Katyusha, adopted 21 June 1941
+guid.mclos       | 1955.01.01 | SS.10
+guid.saclos      | 1967.01.01 | MGM-51 Shillelagh and SS.11 Harpon, 1967
+guid.beam        | 1981.01.01 | 9M117 Bastion laser beam rider, 1981
+guid.tv          | 1972.08.30 | AGM-65A Maverick TV seeker, 30 August 1972
+warhead.he       | 1940.01.01 |
+warhead.heat     | 1942.01.01 | Bazooka, Panzerschreck
+warhead.tandem   | 1987.01.01 | TOW-2A, about 1987
+
+# ---- armour materials ----
+armour.castSteel   | 1900.01.01 | available from the start
+armour.hha         | 1931.01.01 | Soviet high-hardness hulls (PI steel) on the T-26; 8C on the T-34, 1940
+armour.al5083      | 1960.01.01 | M113, the first aluminium-armoured vehicle in quantity, 1960
+armour.al7039      | 1966.01.01 | 7039 developed early 1960s; M551 Sheridan, 1966
+armour.titanium    | 1981.01.01 | earliest documented here: Bradley commander's hatch
+armour.textolite   | 1964.01.01 | T-64 glacis, Combination K (steel, glass-textolite, steel)
+armour.porcelain   | 1968.01.01 | T-64A turret, corundum inserts
+armour.rubber      | 1900.01.01 | available from the start
+armour.quartz      | 1978.01.01 | T-72A turret, quartz filler (production 1978)
+armour.du          | 1988.01.01 | M1A1 Heavy Armor
+armour.aramid      | 1987.01.01 | earliest documented here: M113A3 spall liner
+armour.antirad     | 1958.01.01 | T-55 anti-radiation lining (podboi)
+
+# ---- modules (Module Overhaul) ----
+part.battery       | 1900.01.01 |
+part.fcsMechanical | 1952.01.01 | M48: M13 mechanical ballistic computer, production 1952
+part.fcsElectronic | 1962.01.01 | M60A1: analogue electronic ballistic computer, production 1962
+part.fcsDigital    | 1978.01.01 | M60A3: M21 digital ballistic computer, 1978
+part.driverControls| 1900.01.01 |
+part.recuperator   | 1967.01.01 | matches engine.turbine
+part.stabGyro      | 1939.09.02 | early war gyrostabiliser (Earlywar era start)
+part.stabElecVert  | 1955.01.01 | single-plane stabiliser, T-54A (STP-1 Gorizont)
+part.stabHydVert   | 1955.01.01 | single-plane stabiliser, T-54A (STP-1 Gorizont)
+part.stabElecHorz  | 1957.01.01 | two-plane stabiliser, T-54B (STP-2 Tsiklon)
+part.stabHydHorz   | 1957.01.01 | two-plane stabiliser, T-54B (STP-2 Tsiklon)
+part.eraKontakt1   | 1982.01.01 | created and tested 1982 (T-64BV service, 1985)
+part.eraKontakt5   | 1985.01.01 | seen on the T-80U, 1985 (some sources: service 1988)
+part.eraBlazer     | 1982.01.01 | Blazer, Lebanon 1982
+part.eraCustom     | 1982.01.01 | first ERA in service (Blazer)
+part.rfStereo      | 1944.08.01 | Panther Ausf F Schmalturm trials (Zeiss stereoscopic), 1944; in service with the M47, about 1952
+part.rfLaser       | 1970.01.01 | Chieftain Mk 3/3, Barr & Stroud LF2, 1970
+part.radiator      | 1900.01.01 |
+part.radio         | 1917.01.01 | first tank radio trials, 1917
+part.extinguisher  | 1918.01.01 |
+part.smoke         | 1938.01.01 | smoke dischargers (Nebelkerzenabwurfvorrichtung, 4 in smoke bomb thrower)
+part.carouselAZ    | 1972.01.01 | T-72
+part.carouselMZ    | 1964.01.01 | T-64
+part.bustle        | 1989.01.01 | conveyor bustle autoloader (Leclerc, Type 90)
+engine.turbine     | 1967.01.01 | Strv 103, Boeing 502 turbine, 1967 (first production tank turbine); T-80 sole turbine 1976
+engine.diesel      | 1932.01.01 | Type 89 diesel, 1934; earlier trials
+engine.twoStroke   | 1938.01.01 | GM 6-71 two-stroke diesel
+fuel.gasoline      | 1900.01.01 |
+fuel.highOctane    | 1935.01.01 |
+fuel.diesel        | 1932.01.01 |
+trans.clutchBrake  | 1900.01.01 |
+trans.doubleDiff   | 1935.01.01 | Merritt-Brown (Churchill, 1938)
+trans.cvt          | 1981.01.01 | HMPT-500 hydromechanical CVT, M2 Bradley (selected 1977, fielded early 1980s)
+trans.regen        | 1935.01.01 | regenerative steering (Merritt-Brown)
+
+# ---- running gear (Track Expansion) ----
+part.m26Wheel      | 1944.01.01 | M26 Pershing
+part.m26Sprocket   | 1944.01.01 |
+part.t80e1Track    | 1944.01.01 |

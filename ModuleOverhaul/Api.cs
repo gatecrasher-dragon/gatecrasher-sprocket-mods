@@ -124,7 +124,7 @@ namespace ModuleOverhaul
         public static void RegisterEngineEmission(string typeKey, EmissionProfile profile) =>
             EngineEmission.Register(typeKey, profile);
 
-        private static VehicleRecord Find(GameObject go)
+        internal static VehicleRecord Find(GameObject go)
         {
             if (go == null) return null;
             var root = go.transform.root.gameObject;

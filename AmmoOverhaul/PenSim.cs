@@ -287,6 +287,7 @@ namespace AmmoOverhaul
             {
                 var rod = RodSpec(kind);
                 float rv0 = Math.Max(1f, t.MuzzleVelocity) * rod.VelocityMultiplier(massAp);
+                if (kind == AmmoKinds.APFSDS && (int)Math.Round(t.CalibreMm) == ownCalibreMm) rv0 *= apfsdsCharge; // its case section's charge
                 float rv = rod.SpeedAt(rv0, t.RangeM);
                 t.SlopeExponent = rod.SlopeExponent;
                 t.KineticMm = t.PenetrationMm = rod.PenetrationMm(rv);
@@ -455,6 +456,9 @@ namespace AmmoOverhaul
             catch (Exception e) { Plugin.Logger.LogWarning($"Penetration simulator: loading the round failed: {e.Message}"); }
         }
 
+        /// <summary>The loaded gun's APFSDS velocity over its other rounds' (the case section's charge).</summary>
+        private static float apfsdsCharge = 1f;
+
         private static void Load(Cannon pick)
         {
             {
@@ -472,6 +476,8 @@ namespace AmmoOverhaul
                     try { v0 = pick.muzzleVelocity; } catch { }
                     if (v0 <= 1f) try { v0 = pick.Blueprint.MuzzleVelocity; } catch { }
                     try { v0 *= NeckedCase.VelocityFactor(slot, pick.Blueprint); } catch { }
+                    apfsdsCharge = 1f;
+                    try { float n = NeckedCase.VelocityFactor(slot, pick.Blueprint); if (n > 0f) apfsdsCharge = NeckedCase.VelocityFactorFor(slot, pick.Blueprint, AmmoKinds.APFSDS) / n; } catch { }
                     if (v0 > 1f) T.MuzzleVelocity = v0;
                     if (slot != null)
                     {
@@ -1241,6 +1247,8 @@ namespace AmmoOverhaul
         /// <summary>The rod settings of the threat's type (APDS or APFSDS).</summary>
         private static RodSettings Rod() => PenSim.T.Index == AmmoKinds.APDS ? PenSim.T.Apds : PenSim.T.Apfsds;
 
+        private static float SimCalibreMm() => Math.Max(1f, PenSim.T.CalibreMm);
+
         private static void EditRod(Action<RodSettings> edit)
         {
             int kind = PenSim.T.Index;
@@ -1357,9 +1365,9 @@ namespace AmmoOverhaul
             var (fMin, fMax) = HeatSlot.Limits(AmmoKinds.HEATFS);
             jetFs = Number("Jet (cal)", () => PenSim.JetCal(AmmoKinds.HEATFS),
                 v => PenSim.T.JetCalFs = Math.Clamp((float)Math.Round(v / 0.05f) * 0.05f, fMin, fMax), fMin, fMax, 0.05f, "0.00");
-            rodDia = Number("Rod dia. (cal)", () => Rod().DiameterCal, v => EditRod(s => s.DiameterCal = (float)Math.Round(v, 2)), 0.12f, 0.70f, 0.01f, "0.00");
-            rodLen = Number("Rod length (cal)", () => Rod().LengthCal, v => EditRod(s => s.LengthCal = (float)Math.Round(v, 2)), 0.4f, 7.0f, 0.01f, "0.00");
-            onRodMaterial = DelegateSupport.ConvertDelegate<UnityAction<int>>(new Action<int>(i => { EditRod(s => s.Material = i); PenSim.Changed(); }));
+            rodDia = Number("Rod diameter (mm)", () => Rod().DiameterCal * SimCalibreMm(), v => EditRod(s => s.DiameterCal = (float)Math.Round(v, 1) / SimCalibreMm()), 10f, 100f, 0.5f, "0.0");
+            rodLen = Number("Rod length (mm)", () => Rod().LengthCal * SimCalibreMm(), v => EditRod(s => s.LengthCal = (float)Math.Round(v) / SimCalibreMm()), 100f, 1000f, 1f, "0");
+            onRodMaterial = DelegateSupport.ConvertDelegate<UnityAction<int>>(new Action<int>(i => { EditRod(s => s.Material = RodMaterial.FromEntry(PenSim.T.Index, i)); PenSim.Changed(); }));
             shellMass = new StringProperty("Shell mass", "", "");
             fillerMass = new StringProperty("Filler", "", "");
             rod = new StringProperty("Rod", "", "");
@@ -1426,18 +1434,19 @@ namespace AmmoOverhaul
                 if (isRod)
                 {
                     var limits = RodSettings.Limits(t.Index);
-                    rodDia.min = limits.dMin; rodDia.max = limits.dMax;
-                    rodLen.min = limits.lMin; rodLen.max = limits.lMax;
+                    float cal = SimCalibreMm();
+                    rodDia.min = limits.dMin * cal; rodDia.max = limits.dMax * cal;
+                    rodLen.min = limits.lMin * cal; rodLen.max = limits.lMax * cal;
                     gui.Float(rodDia);
                     gui.Float(rodLen);
-                    gui.Dropdown("Rod material", GuiUtil.Options(RodMaterial.Labels), Rod().Material, onRodMaterial, null);
+                    gui.Dropdown("Rod material", GuiUtil.Options(RodMaterial.LabelsFor(t.Index)), RodMaterial.Entry(t.Index, Rod().Material), onRodMaterial, null);
                 }
                 gui.Float(range);
                 gui.Float(simSpeed);
                 bool chemical = t.IsMissile || AmmoKinds.IsHeat(t.Kind);
                 drawnKey = LayoutKey();
                 SetValues();
-                if (isRod) { gui.Readonly(rod); gui.Readonly(rodLd); gui.Readonly(rodMass); gui.Readonly(rodLaunch); gui.Readonly(rodFlight); }
+                if (isRod) gui.Readonly(rodMass);
                 else if (shell) { gui.Readonly(shellMass); if (t.HasFiller) gui.Readonly(fillerMass); }
                 gui.Readonly(penetration);
                 if (t.OutOfRange) gui.Readonly(maxRange);

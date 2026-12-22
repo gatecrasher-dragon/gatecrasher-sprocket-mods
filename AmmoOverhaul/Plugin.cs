@@ -12,11 +12,13 @@ namespace AmmoOverhaul
     {
         public const string Guid = "sprocket.ammooverhaul";
         public const string Name = "Ammunition Overhaul";
-        public const string Version = "0.7.3";
+        public const string Version = "1.0.0";
 
         internal static ManualLogSource Logger;
         internal static ConfigEntry<bool> VanillaRacksEnabled;
         internal static ConfigEntry<bool> Verbose;
+        internal static ConfigEntry<bool> IgnoreEra;
+        private static void OnIgnoreEra(object sender, EventArgs e) => Gatecrasher.Shared.TechDates.Ignored = IgnoreEra.Value;
 
         public override void Load()
         {
@@ -30,6 +32,8 @@ namespace AmmoOverhaul
                 "Log rack pairing, load-time breakdowns, ammunition taken/returned and every shell hit in detail " +
                 "to BepInEx\\LogOutput.log. Also toggled in Options > Gameplay > Ammo Overhaul.");
             ApheConfig.Bind(Config);
+            AmmoCost.Bind(Config);
+            CaseHealth.Bind(Config);
             HeConfig.Bind(Config);
             HeatConfig.Bind(Config);
             CapConfig.Bind(Config);
@@ -39,6 +43,9 @@ namespace AmmoOverhaul
             RodConfig.Bind(Config);
             NeckedCase.Bind(Config);
             ShellFeed.Bind(Config);
+            IgnoreEra = Config.Bind("Cheats", "Ignore era requirements", false, "Every piece of the mods' technology is available in every era.");
+            Gatecrasher.Shared.TechDates.Ignored = IgnoreEra.Value;
+            IgnoreEra.SettingChanged += OnIgnoreEra;
             Restock.Bind(Config);
             GunSight.Bind(Config);
             RangeFinder.Bind(Config);
@@ -102,6 +109,7 @@ namespace AmmoOverhaul
             try { AddComponent<ShellFeedOverlay>(); }
             catch (Exception e) { Logger.LogError($"Shell feed overlay unavailable: {e.Message}"); }
 
+            Logger.LogWarning($"{Name} {Version} is a work in progress: back up your saves and expect bugs.");
             Logger.LogInfo($"{Name} {Version} loaded ({ok} patches, {failed} failed). " +
                            $"Parts: '{RackKinds.ProjectileRackName}' ({RackKinds.ProjectileRackGuid}), " +
                            $"'{RackKinds.ChargeRackName}' ({RackKinds.ChargeRackGuid}).");

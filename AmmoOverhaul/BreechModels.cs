@@ -627,6 +627,8 @@ namespace AmmoOverhaul
         }
 
         /// <summary>Every frame: recoil, the block, and the game's renderers kept off.</summary>
+        private static string SafeName(CannonBreech b) { try { return b.GetComponentInParent<Sprocket.Vehicles.Cannons.Cannon>()?.name ?? b.name; } catch { return "?"; } }
+
         internal static void Tick()
         {
             if (entries.Count == 0) return;
@@ -648,14 +650,19 @@ namespace AmmoOverhaul
                         foreach (var r in list) if (!r.forceRenderingOff) r.forceRenderingOff = true;
                         e.Vanilla = list.ToArray();
                     }
-                    bool on = false;
-                    foreach (var r in e.Vanilla)
+                    // No game renderers found (the battle copy of the gun may keep its breech model elsewhere) is not the game
+                    // hiding its breech: the model stays.
+                    bool on = e.Vanilla == null || e.Vanilla.Length == 0;
+                    if (!on) foreach (var r in e.Vanilla)
                         if (r != null && r.enabled && r.gameObject.activeInHierarchy) { on = true; break; }
                     if (on) e.SeenOn = true;
                     bool shown = on || !e.SeenOn;   // hidden only once the game is seen to turn its own off
                     if (shown != e.Shown)
                     {
                         e.Shown = shown;
+                        string why = "";
+                        try { foreach (var r in e.Vanilla) if (r != null) why += $" [{r.name}: enabled {r.enabled}, active {r.gameObject.activeInHierarchy}]"; } catch { }
+                        Plugin.Logger.LogInfo($"Breech model on '{SafeName(e.Breech)}' {(shown ? "shown" : "hidden: the game turned its own breech off")};{why}");
                         foreach (var r in e.Own) if (r != null) r.forceRenderingOff = !shown;
                     }
 
@@ -693,7 +700,10 @@ namespace AmmoOverhaul
                 catch (Exception ex)
                 {
                     dead.Add(kv.Key);
-                    Plugin.Verb($"Breech model update failed, model dropped: {ex.Message}");
+                    Plugin.Logger.LogWarning($"Breech model update failed, model dropped: {ex}");
+                    // Never leave the gun without a breech: the game's own comes back.
+                    try { foreach (var r in e.Vanilla) if (r != null) r.forceRenderingOff = false; } catch { }
+                    try { foreach (var r in e.Own) if (r != null) r.forceRenderingOff = true; } catch { }
                 }
             }
             foreach (var k in dead) entries.Remove(k);

@@ -70,7 +70,7 @@ namespace AmmoOverhaul
             Sprocket.Vehicles.AmmunitionStorage.ShellSlotBlueprint leadSlot = null;
             try { leadSlot = s.Cannon.ShellBlueprint; } catch { }
             float factor = AmmoKinds.VelocityMultiplier(kind, leadSlot);
-            try { factor *= NeckedCase.VelocityFactor(leadSlot, s.Cannon.Blueprint); } catch { }
+            try { factor *= NeckedCase.VelocityFactorFor(leadSlot, s.Cannon.Blueprint, kind); } catch { }
 
             float lead = ai.LeadSpeed;
             if (Math.Abs(lead - s.WrittenLead) > 0.01f) s.BaseLead = lead; // the game set it: new vanilla value

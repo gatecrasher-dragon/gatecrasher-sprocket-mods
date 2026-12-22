@@ -39,7 +39,7 @@ namespace BattleOverhaul
         internal static int Hits, Probes, Collapsed;
         private const float FallTime = 1.6f;
 
-        public static void Reset() { logged.Clear(); byCollider.Clear(); all.Clear(); falling.Clear(); Hits = Probes = Collapsed = 0; HouseDebris.Reset(); HouseFx.Reset(); }
+        public static void Reset() { logged.Clear(); byCollider.Clear(); all.Clear(); falling.Clear(); Hits = Probes = Collapsed = 0; HouseDebris.Reset(); HouseFx.Reset(); SmokeFx.Reset(); }
 
         /// <summary>A placed house: its section children (section0..3) and rubble children (rubble0..3).</summary>
         public static void Register(GameObject house)
@@ -152,6 +152,7 @@ namespace BattleOverhaul
         {
             HouseDebris.Tick();
             HouseFx.Tick();
+            try { SmokeFx.Tick(); } catch (Exception e) { Plugin.Logger.LogWarning("Smoke: " + e.Message); }
             try { Ways.Tick(); } catch { }
             try { Surfaces.Tick(); } catch { }
             try { PoleLines.Tick(); } catch (Exception e) { if (!poleWarned) { poleWarned = true; Plugin.Logger.LogWarning("Pole lines: " + e); } }

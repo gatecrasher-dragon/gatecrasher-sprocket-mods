@@ -126,7 +126,7 @@ namespace AmmoOverhaul
                 foreach (var e in data.Racks)
                 {
                     AmmoRackBehaviour b = null;
-                    try { b = e.Rack?.behaviour; } catch { }
+                    try { b = e.Rack?.behaviour; RackMix.Track(e.Rack); } catch { }
                     if (b != null) list.Add(Make(b, e.Kind, e.Path));
                 }
             }
@@ -135,7 +135,7 @@ namespace AmmoOverhaul
             if (magazine != null)
             {
                 AmmoRackBehaviour b = null;
-                try { b = magazine.Rack?.behaviour; } catch { }
+                try { b = magazine.Rack?.behaviour; RackMix.Track(magazine.Rack); } catch { }
                 if (b != null) list.Add(Make(b, RackKind.Magazine, magazine.Path));
             }
 
@@ -146,7 +146,7 @@ namespace AmmoOverhaul
                 for (int i = 0; i < sources.Length; i++)
                 {
                     AmmoRackBehaviour b = null;
-                    try { b = sources[i]?.TryCast<AmmoRack>()?.behaviour; } catch { }
+                    try { var ar = sources[i]?.TryCast<AmmoRack>(); b = ar?.behaviour; RackMix.Track(ar); } catch { }
                     if (b == null) continue;
                     var path = paths != null && i < paths.Length ? paths[i] : null;
                     list.Add(Make(b, RackKind.Vanilla, path));
@@ -194,11 +194,13 @@ namespace AmmoOverhaul
             racks.Sort((a, b) => a.Distance.CompareTo(b.Distance));
             foreach (var target in racks)
             {
+                if (RackMix.IsMixed(target.Behaviour)) continue;
                 if (target.Behaviour.AmountStored >= Initial(target.Behaviour)) continue;
                 Rack source = null;
                 foreach (var r in racks)
                 {
                     if (r.Group != target.Group || r.Behaviour.Pointer == target.Behaviour.Pointer) continue;
+                    if (RackMix.IsMixed(r.Behaviour)) continue;
                     if (r.Distance <= target.Distance + 0.01f || r.Behaviour.AmountStored < 1) continue;
                     if (source == null || r.Distance > source.Distance) source = r;
                 }
@@ -321,6 +323,8 @@ namespace AmmoOverhaul
                     st.StockRecorded = true;
                     Restock.RacksOf(__instance); // remembers every rack's stock at spawn
                 }
+                var feed = AutoloaderFeeds.Of(__instance);
+                if (feed != null && AutoloaderFeeds.Refill(__instance, feed, deltaTime, Restock.Idle(__instance) && st.Idle >= Restock.IdleSeconds.Value)) return;
                 if (now - st.PlayerCheckTime > 1f)
                 {
                     st.PlayerCheckTime = now;

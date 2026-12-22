@@ -48,18 +48,20 @@ namespace AmmoOverhaul
             {
                 var kind = RackKinds.Of(component);
                 Kinds[__instance.Pointer] = kind;
+                RackMixPanel.Capacity[__instance.Pointer] = capacity;
 
                 var rack = __instance.Target;
                 // Magazines and spare-magazine racks: SpareRackPanelRebuildPatch sets the mass.
                 var rackComponent = component?.TryCast<AmmoRack>();
+                if (rackComponent != null && MagazineSpares.Of(rackComponent) != null) RackMixPanel.Spare.Add(__instance.Pointer); else RackMixPanel.Spare.Remove(__instance.Pointer);
                 if (kind == RackKind.Magazine || (rackComponent != null && MagazineSpares.Of(rackComponent) != null)) return;
 
                 ShellSlotBlueprint slot = null;
                 if (rack == null || !__instance.blueprintSource.TryGetBlueprint(rack.ShellSlotBlueprintID, out slot) || slot == null) return;
                 int ammoKind = kind != RackKind.Charge ? AmmoCapacity.AmmoTypeOf(rack, slot) : AmmoKinds.AP;
-                if (kind == RackKind.Vanilla && ammoKind == AmmoKinds.AP && NeckedCase.IsStandard(slot)) return; // vanilla rack, vanilla round: vanilla mass
+                if (kind == RackKind.Vanilla && ammoKind == AmmoKinds.AP && NeckedCase.IsStandard(slot) && RackMix.MixOf(rack) == null) return; // vanilla rack, vanilla round: vanilla mass
                 if (__instance.Mass != null)
-                    __instance.Mass.Value = Math.Max(0, capacity) * RackMassPatch.PerPiece(kind, slot, ammoKind);
+                    __instance.Mass.Value = Math.Max(0, capacity) * RackMix.MeanPiece(kind, slot, rack, capacity, ammoKind);
             }
             catch (Exception e)
             {
@@ -106,11 +108,16 @@ namespace AmmoOverhaul
                     if (!launcherActions.TryGetValue(__instance.Pointer, out var onLauncher))
                     {
                         var p = __instance;
-                        onLauncher = DelegateSupport.ConvertDelegate<UnityAction<int>>(new Action<int>(i => SelectLauncher(p, i)));
+                        onLauncher = DelegateSupport.ConvertDelegate<UnityAction<int>>(new Action<int>(i =>
+                        {
+                            var offered = LauncherOffered(p);
+                            if (i >= 0 && i < offered.Count) SelectLauncher(p, offered[i]);
+                        }));
                         launcherActions[__instance.Pointer] = onLauncher;
                     }
-                    var options = guided ? GuiUtil.Options("HE", "HEAT", "Tandem") : GuiUtil.Options("HE", "HEAT");
-                    new IGUIElementDrawer(layout.Pointer).Dropdown(GuiUtil.Or(text?.Type, "Ammo type"), options, current, onLauncher, null);
+                    var offeredW = LauncherOffered(__instance);
+                    var options = GuiUtil.Options(offeredW.ConvertAll(w => WarheadNames[w]).ToArray());
+                    new IGUIElementDrawer(layout.Pointer).Dropdown(GuiUtil.Or(text?.Type, "Ammo type"), options, Math.Max(0, offeredW.IndexOf(current)), onLauncher, null);
                     return;
                 }
                 string apName = GuiUtil.Or(text?.AP, "AP");
@@ -120,21 +127,48 @@ namespace AmmoOverhaul
                 if (!actions.TryGetValue(__instance.Pointer, out var onSelect))
                 {
                     var props = __instance;
-                    onSelect = DelegateSupport.ConvertDelegate<UnityAction<int>>(new Action<int>(i => Select(props, i)));
+                    onSelect = DelegateSupport.ConvertDelegate<UnityAction<int>>(new Action<int>(i =>
+                    {
+                        // The dropdown lists the offered types: map its position back to the type.
+                        int cur = -1; try { cur = AmmoKinds.OfGuid(props.Target.ShellTypeGuid); } catch { }
+                        var offered = AmmoKinds.Offered(cur);
+                        if (i >= 0 && i < offered.Count) Select(props, offered[i]);
+                    }));
                     actions[__instance.Pointer] = onSelect;
                 }
 
-                // Every ammo type, in AmmoKinds order (the dropdown index is the type); AP and APHE keep the game's names.
-                var labels = (string[])AmmoKinds.Labels.Clone();
-                labels[AmmoKinds.AP] = apName;
-                labels[AmmoKinds.APHE] = apheName;
+                // The ammo types invented by the design's era (and the rack's own), in AmmoKinds order; AP and APHE keep the game's names.
+                var offeredKinds = AmmoKinds.Offered(selected);
+                var labels = offeredKinds.ConvertAll(k => k == AmmoKinds.AP ? apName : k == AmmoKinds.APHE ? apheName : AmmoKinds.Label(k)).ToArray();
                 var drawer = new IGUIElementDrawer(layout.Pointer);
-                drawer.Dropdown(GuiUtil.Or(text?.Type, "Ammo type"), GuiUtil.Options(labels), selected, onSelect, null);
+                drawer.Dropdown(GuiUtil.Or(text?.Type, "Ammo type"), GuiUtil.Options(labels), Math.Max(0, offeredKinds.IndexOf(selected)), onSelect, null);
             }
             catch (Exception e)
             {
                 Plugin.Logger.LogError($"Ammo type selector failed: {e}");
             }
+        }
+
+        private static readonly string[] WarheadNames = { "HE", "HEAT", "Tandem" };
+        private static readonly string[] WarheadKeys = { "warhead.he", "warhead.heat", "warhead.tandem" };
+
+        /// <summary>The crate's warheads to offer: those invented by the design's era (tandem for guided launchers), plus its own.</summary>
+        private static System.Collections.Generic.List<int> LauncherOffered(AmmoRackProperties props)
+        {
+            int current = -1;
+            bool guided = false;
+            try
+            {
+                var rack = props.Target;
+                ShellSlotBlueprint slot = null;
+                if (rack != null && props.blueprintSource.TryGetBlueprint(rack.ShellSlotBlueprintID, out slot) && slot != null) guided = Launchers.SlotIsGuided(slot.Pointer);
+                if (rack != null) current = LauncherWarheads.IsTandemGuid(rack.ShellTypeGuid) ? 2 : AmmoKinds.OfGuid(rack.ShellTypeGuid) == AmmoKinds.HE ? 0 : 1;
+            }
+            catch { }
+            var list = new System.Collections.Generic.List<int>();
+            for (int w = 0; w < (guided ? 3 : 2); w++) if (w == current || Gatecrasher.Shared.TechDates.Available(WarheadKeys[w])) list.Add(w);
+            if (list.Count == 0) list.Add(Math.Max(0, current));
+            return list;
         }
 
         /// <summary>Launcher crate choice: 0 = HE, 1 = HEAT, 2 = tandem.</summary>

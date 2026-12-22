@@ -11,7 +11,7 @@ namespace ModuleOverhaul
     internal enum ModuleKind
     {
         Other, Crew, Radio, Cannon, LayingDrive, TraverseMotor, AmmoRack, Engine, Transmission, FuelTank, Tracks,
-        Battery, Fcs, Stabiliser, ElevationBooster, Era, DriverControls, Recuperator, Rangefinder, Radiator,
+        Battery, Fcs, Stabiliser, ElevationBooster, Era, DriverControls, Recuperator, Rangefinder, Radiator, SmokeLauncher, Extinguisher, Autoloader, BustleAutoloader,
     }
 
     internal enum ModuleState { Working, Damaged, Destroyed }
@@ -24,9 +24,10 @@ namespace ModuleOverhaul
         internal ModuleKind Kind;
         internal VehicleRecord Vehicle;
         internal float VanillaMax;
+        internal bool Spent;                // Extinguisher: used its one shot
         internal StabType Stab;
         internal float SizeFactor = 1f;
-        internal int Cells;                 // Battery: batteries in the part
+        internal float Cells;               // Battery: batteries in the part (by volume for the resizable Battery)
         internal IntPtr Behaviour;          // the module's battle behaviour, once known
         internal object BehaviourRef;      // keeps the behaviour wrapper alive
         internal float BaseSpeed, BaseSpeed2, BaseTorque;

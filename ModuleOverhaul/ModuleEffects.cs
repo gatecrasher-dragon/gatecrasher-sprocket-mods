@@ -56,6 +56,11 @@ namespace ModuleOverhaul
                     case ModuleKind.DriverControls:
                     case ModuleKind.Recuperator:
                     case ModuleKind.Rangefinder:
+                    case ModuleKind.Radiator:
+                    case ModuleKind.SmokeLauncher:
+                    case ModuleKind.Extinguisher:
+                    case ModuleKind.Autoloader:
+                    case ModuleKind.BustleAutoloader:
                         // Mod parts built on the radio component never act as radios.
                         Raw.B(m.Behaviour, RbFunctional, 0);
                         break;

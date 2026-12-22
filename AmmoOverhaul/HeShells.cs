@@ -19,6 +19,20 @@ namespace AmmoOverhaul
         internal const int Count = 12;
         internal static readonly string[] Labels = { "AP", "APHE", "HE", "HEAT", "APC", "APC-HE", "APCR", "APDS", "APFSDS", "HEAT-FS", "APCBC", "APCBC-HE" };
 
+        /// <summary>The type's key in tech-dates.txt (ammo.AP, ammo.APCHE, ammo.HEATFS ...).</summary>
+        internal static string EraKey(int kind) => "ammo." + Label(kind).Replace("-", "");
+
+        /// <summary>Invented by the design's era (Gatecrasher.Shared.TechDates).</summary>
+        internal static bool Invented(int kind) => Gatecrasher.Shared.TechDates.Available(EraKey(kind));
+
+        /// <summary>The types to offer, in order: those invented by the design's era, plus current (kept so a loaded design shows it).</summary>
+        internal static System.Collections.Generic.List<int> Offered(int current = -1)
+        {
+            var list = new System.Collections.Generic.List<int>();
+            for (int k = 0; k < Count; k++) if (k == current || Invented(k)) list.Add(k);
+            return list;
+        }
+
         /// <summary>APCBC or APCBC-HE: a penetrating cap under a pointed ballistic cap.</summary>
         internal static bool IsBallisticCapped(int kind) => kind == APCBC || kind == APCBCHE;
 

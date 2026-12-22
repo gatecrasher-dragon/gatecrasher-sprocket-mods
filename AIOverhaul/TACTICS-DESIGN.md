@@ -139,7 +139,12 @@ the team coordinator, **only between tanks that have a working commander**.
 
 To confirm at the first test: which of the two signals flips when the commander dies (logged as "commander killed, cut off from allies").
 
-**Planned, disabled for now (no radio module exists yet):**
+**Radio (built 2026-12-21, untested):** with Module Overhaul installed, `CanShare` also needs a working, powered
+radio (`ModuleBridge.RadioWorking` -> `ModuleOverhaul.Api.RadioWorking`, checked once a second; not latched: a repaired
+radio reconnects the tank). No radio part at all counts as no radio. A cut-off scout ignores team sightings. Without
+Module Overhaul every tank counts as having a radio. Group tactics within 150 m (pincer, charge) still include it.
+
+**Earlier plan:**
 
 | Future rule | Code status |
 |---|---|

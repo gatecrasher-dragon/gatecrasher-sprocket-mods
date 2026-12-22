@@ -63,6 +63,32 @@ namespace AmmoOverhaul
 
         internal static bool IsNecked(ShellSlotBlueprint slot) => Charge(slot) > 1.0001f;
 
+        /// <summary>
+        /// APFSDS on a gun set to Two-piece (3BM style): the projectile's own case section (Prerender ApfsdsCaseLen, round the
+        /// rod) holds charge too, so it adds to the charge's propellant length (mm of the same bore, less the rod).
+        /// </summary>
+        internal static float ApfsdsChargeMm(ShellSlotBlueprint slot)
+        {
+            try
+            {
+                if (slot == null || !RodData.TwoPiece(slot)) return 0f;
+                var spec = RodData.Spec(slot, AmmoKinds.APFSDS);
+                float cal = spec.CalibreM;
+                if (cal <= 0f) return 0f;
+                double d = spec.DiameterM / cal, l = spec.LengthM / cal;
+                return (float)(Prerender.ShellShapes.ApfsdsCaseLen(d, l) * slot.Diameter * Math.Max(0.0, 1.0 - d * d));
+            }
+            catch { return 0f; }
+        }
+
+        /// <summary>The APFSDS charge over the gun's alone (1 when the case section does not count).</summary>
+        internal static float ApfsdsChargeRatio(ShellSlotBlueprint slot)
+        {
+            float extra = ApfsdsChargeMm(slot);
+            float p = slot == null ? 0f : slot.PropellantLength * VolumeRatio(slot);
+            return extra > 0f && p > 0f ? (p + extra) / p : 1f;
+        }
+
         /// <summary>The straight case with its usual charge (nothing of this file applies).</summary>
         internal static bool IsStandard(ShellSlotBlueprint slot) => Math.Abs(Charge(slot) - 1f) < 1e-4f;
 
@@ -104,17 +130,24 @@ namespace AmmoOverhaul
         /// CalculateFireInfo, called as CannonBlueprint.RecalculatePhysicalValues calls it, with the case
         /// length scaled by the volume ratio.
         /// </summary>
-        internal static float VelocityFactor(ShellSlotBlueprint slot, CannonBlueprint cannon)
+        internal static float VelocityFactor(ShellSlotBlueprint slot, CannonBlueprint cannon) => VelocityFactor(slot, cannon, 0f);
+
+        /// <summary>As above for this round type: APFSDS adds its case section's charge (Combustible case).</summary>
+        internal static float VelocityFactorFor(ShellSlotBlueprint slot, CannonBlueprint cannon, int kind) =>
+            VelocityFactor(slot, cannon, kind == AmmoKinds.APFSDS ? ApfsdsChargeMm(slot) : 0f);
+
+        /// <summary>As above, with extraMm of charge on top (a two-piece APFSDS projectile's case section).</summary>
+        internal static float VelocityFactor(ShellSlotBlueprint slot, CannonBlueprint cannon, float extraMm)
         {
             float r = VolumeRatio(slot);
-            if (Math.Abs(r - 1f) < 1e-4f || cannon == null) return 1f;
+            if ((Math.Abs(r - 1f) < 1e-4f && extraMm <= 0f) || cannon == null) return 1f;
             try
             {
                 float cal = cannon.Caliber, prop = cannon.PropellantLength;
                 float total = 3f * cal + cannon.BarrelLength + prop;
                 uint p = cannon.OperatingPressure;
                 float straight = ShellProperties.CalculateFireInfo(total, cal, 3f * cal, prop, p).MuzzleVelocity;
-                float necked = ShellProperties.CalculateFireInfo(total, cal, 3f * cal, prop * r, p).MuzzleVelocity;
+                float necked = ShellProperties.CalculateFireInfo(total, cal, 3f * cal, prop * r + Math.Max(0f, extraMm), p).MuzzleVelocity;
                 return straight > 1f && necked > 0f ? Math.Clamp(necked / straight, 0.5f, 3f) : 1f;
             }
             catch (Exception e)
@@ -230,6 +263,7 @@ namespace AmmoOverhaul
                     var slot = SlotOfType(id);
                     if (slot == null) return;
                     float r = VolumeRatio(slot);
+                    if (AmmoKinds.OfTypeId(id) == AmmoKinds.APFSDS) r *= ApfsdsChargeRatio(slot); // its case section's charge
                     if (Math.Abs(r - 1f) > 1e-4f)
                     {
                         __state.Prop = true;

@@ -93,7 +93,7 @@ namespace AmmoOverhaul
         /// Asks for the cannon's loading position on behalf of an owner (any stable pointer). Call every
         /// frame for as long as the position is needed. True once the gun is there.
         /// </summary>
-        internal static bool Hold(IntPtr owner, Cannon cannon, CannonBehaviour behaviour)
+        internal static bool Hold(IntPtr owner, Cannon cannon, CannonBehaviour behaviour, List<Vector2> arcs = null)
         {
             if (Touch(owner, out bool inPosition)) return inPosition;
             var r = new Request { Owner = owner, Since = Time.time, LastSeen = Time.time, Name = "cannon" };
@@ -101,7 +101,7 @@ namespace AmmoOverhaul
             try
             {
                 // An autocannon is fed from its magazine: it has no loading zone and no loading position.
-                r.Arcs = cannon != null && Autocannons.Is(cannon) ? null : LoadingZone.ArcsFor(behaviour);
+                r.Arcs = arcs ?? (cannon != null && Autocannons.Is(cannon) ? null : LoadingZone.ArcsFor(behaviour));
                 if (r.Arcs != null && cannon != null)
                 {
                     var mechanism = cannon.VerticalAimingMechanism;

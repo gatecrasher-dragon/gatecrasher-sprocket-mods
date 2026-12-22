@@ -19,8 +19,10 @@
 
   <!-- Part definitions are embedded so the mod ships as a single DLL. -->
   <ItemGroup>
+    <Compile Include="..\Shared\TechDates.cs" Link="Shared\TechDates.cs" />
     <EmbeddedResource Include="Resources\*.json" LogicalName="ModuleOverhaul.Resources.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Resources\*.png" LogicalName="ModuleOverhaul.Resources.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Resources\Icons\*.png" LogicalName="ModuleOverhaul.Icons.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <!-- Compile-time references only: nothing is copied next to the plugin. -->
@@ -63,6 +65,7 @@
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.VehicleDesigner.Access.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Core.UI.dll" Private="false" />    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Operations.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Vehicles.Cannons.Editor.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.CrewDesigner.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\DynamicGUI.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.SettingsMenu.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.SettingsConfiguration.dll" Private="false" />
@@ -92,6 +95,7 @@
     <Reference Include="$(SprocketDir)\BepInEx\interop\DesignerFramework.dll" Private="false" Condition="Exists('$(SprocketDir)\BepInEx\interop\DesignerFramework.dll')" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.EngineDesigner.dll" Private="false" Condition="Exists('$(SprocketDir)\BepInEx\interop\Sprocket.EngineDesigner.dll')" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Motors.dll" Private="false" Condition="Exists('$(SprocketDir)\BepInEx\interop\Sprocket.Motors.dll')" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.TurretDesign.dll" Private="false" Condition="Exists('$(SprocketDir)\BepInEx\interop\Sprocket.TurretDesign.dll')" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Vehicles.Powertrains.dll" Private="false" Condition="Exists('$(SprocketDir)\BepInEx\interop\Sprocket.Vehicles.Powertrains.dll')" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.TransmissionDesigner.dll" Private="false" Condition="Exists('$(SprocketDir)\BepInEx\interop\Sprocket.TransmissionDesigner.dll')" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Vehicles.ContinuousTracks.dll" Private="false" Condition="Exists('$(SprocketDir)\BepInEx\interop\Sprocket.Vehicles.ContinuousTracks.dll')" />

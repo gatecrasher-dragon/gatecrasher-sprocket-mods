@@ -25,6 +25,7 @@ namespace ModuleOverhaul
         internal static ManualLogSource Logger;
         internal static ConfigEntry<bool> Verbose;
         internal static ConfigEntry<RepairMode> Repair;
+        internal static ConfigEntry<float> CarouselTurnRate, CarouselPause;
 
         public override void Load()
         {
@@ -32,6 +33,8 @@ namespace ModuleOverhaul
 
             Repair = Config.Bind("Gameplay", "Module repair", RepairMode.DamagedOnly,
                 "Which modules crews can repair in battle. Also set in Options > Gameplay > Module Overhaul.");
+            CarouselTurnRate = Config.Bind("Autoloader", "Carousel turn rate (deg/s)", 12f, "How fast a carousel turns the next round to the loading station.");
+            CarouselPause = Config.Bind("Autoloader", "Pause between stages (s)", 0.15f, "Pause after each stage of the carousel's load cycle (lift, push, retract, lower).");
             Verbose = Config.Bind("Debug", "Verbose logging", false,
                 "Log module health pools, damage state changes and repairs to BepInEx\\LogOutput.log.");
             ModuleRules.Bind(Config);
@@ -51,6 +54,7 @@ namespace ModuleOverhaul
             Heat.Bind(Config);
             Cooling.Bind(Config);
             PartMass.Bind(Config);
+            PartCost.Bind(Config);
             EngineSoundChoice.Bind(Config);
             EngineSoundPlayer.Bind(Config);
             EngineCoast.Bind(Config);
@@ -60,6 +64,7 @@ namespace ModuleOverhaul
             DestroyedLooks.Bind(Config);
             DestroyedLooks.RegisterDefaults();
             ModuleOverhaul.Repair.Bind(Config);
+            SmokeLaunchers.Bind(Config);
 
             var harmony = new Harmony(Guid);
             int ok = 0, failed = 0;

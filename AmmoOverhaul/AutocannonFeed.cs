@@ -214,7 +214,7 @@ namespace AmmoOverhaul
             string want = null;
             try { want = AmmoSelect.Want(task); } catch { }
             string have = AmmoSelect.LabelOf(m);
-            bool typeOk = want == null || have == want;
+            bool typeOk = want == null || have == want || RackMix.IsMixed(m);
             // The AI weighs the magazine change before giving up a part-used magazine.
             if (!typeOk && m.AmountStored > 0 && !AmmoSelect.IsPlayer(task) && !AiSwapDue(task, finder, mag, m, want)) typeOk = true;
 

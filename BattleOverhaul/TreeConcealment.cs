@@ -221,25 +221,29 @@ namespace BattleOverhaul
 
         // ---------------------------------------------------------------- dust clouds
 
-        private struct Cloud { public float X, Z, R, Y0, Y1, Added, Start, Hold, Fade; }
+        private struct Cloud { public float X, Z, R, Y0, Y1, Added, Start, Hold, Fade; public bool Thermal; }
         private static readonly List<Cloud> clouds = new();
         /// <summary>Extinction of full dust (1/m): about 15 m of it hides a tank, like dense spruce.</summary>
         private const float DustK = 0.085f;
 
         /// <summary>A temporary concealing volume: a vertical cylinder of radius from centre.y up to top (world y). Thickens
         /// from now to full at Time.time start, stays full for hold seconds, then thins linearly to nothing over fade seconds.</summary>
-        internal static void AddCloud(Vector3 centre, float radius, float top, float start, float hold, float fade)
+        internal static void AddCloud(Vector3 centre, float radius, float top, float start, float hold, float fade, bool blocksThermal = false)
         {
             if (radius <= 0f || top <= centre.y) return;
             float now = Time.time;
             clouds.RemoveAll(c => now >= c.Start + c.Hold + c.Fade);
             if (clouds.Count >= 64) clouds.RemoveAt(0);
             clouds.Add(new Cloud { X = centre.x, Z = centre.z, R = radius, Y0 = centre.y, Y1 = top, Added = now, Start = start,
-                                   Hold = Math.Max(0f, hold), Fade = Math.Max(0.01f, fade) });
+                                   Hold = Math.Max(0f, hold), Fade = Math.Max(0.01f, fade), Thermal = blocksThermal });
         }
 
         /// <summary>Optical depth of the dust clouds along a to b (exact segment-cylinder overlap).</summary>
-        private static float DustTau(Vector3 a, Vector3 b)
+        /// <summary>Transmission through the clouds a thermal sight cannot see through (white phosphorus smoke; dust is no bar to
+        /// thermal). For a thermal sight, when one exists; normal sight uses Transmission.</summary>
+        internal static float ThermalTransmission(Vector3 a, Vector3 b) => (float)Math.Exp(-DustTau(a, b, true));
+
+        private static float DustTau(Vector3 a, Vector3 b, bool thermalOnly = false)
         {
             if (clouds.Count == 0) return 0f;
             float now = Time.time, tau = 0f;
@@ -250,6 +254,7 @@ namespace BattleOverhaul
             {
                 var c = clouds[i];
                 if (now >= c.Start + c.Hold + c.Fade) { clouds.RemoveAt(i); continue; }
+                if (thermalOnly && !c.Thermal) continue;
                 float f;
                 if (now < c.Start) f = c.Start > c.Added ? (now - c.Added) / (c.Start - c.Added) : 1f;
                 else if (now <= c.Start + c.Hold) f = 1f;

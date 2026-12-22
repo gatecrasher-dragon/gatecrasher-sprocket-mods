@@ -28,13 +28,17 @@ namespace ModuleOverhaul
             public Mesh Mesh;
             public MeshRenderer Renderer;
             public bool Built;
+            public Models.BatteryModel.Variant Bat;   // Battery: the model its current size shows
         }
 
         private const int Size = 1024;
         private static readonly Dictionary<IntPtr, Entry> entries = new();
 
         /// <summary>Whether a part has a model here.</summary>
-        internal static bool Has(Parts.Def def) => def != null && (def.Kind == ModuleKind.Battery || def.Kind == ModuleKind.DriverControls || def.Fcs == FcsType.Mechanical || def.Fcs == FcsType.Electronic || def.Fcs == FcsType.Digital || def.Kind == ModuleKind.Stabiliser || def.Kind == ModuleKind.Radiator || def.Kind == ModuleKind.Recuperator);
+        /// <summary>The drawn model of a part, if it has one (battle: the smoke launcher muzzle).</summary>
+        internal static Transform LookOf(Radio radio) => radio != null && entries.TryGetValue(radio.Pointer, out var e) && e.Look != null ? e.Look.transform : null;
+
+        internal static bool Has(Parts.Def def) => def != null && (def.Kind == ModuleKind.Battery || def.Kind == ModuleKind.DriverControls || def.Kind == ModuleKind.Radio || def.Kind == ModuleKind.SmokeLauncher || def.Kind == ModuleKind.Extinguisher || def.Fcs == FcsType.Mechanical || def.Fcs == FcsType.Electronic || def.Fcs == FcsType.Digital || def.Kind == ModuleKind.Stabiliser || def.Kind == ModuleKind.Radiator || def.Kind == ModuleKind.Recuperator);
 
         internal static void Track(Radio radio, Parts.Def def)
         {
@@ -51,6 +55,7 @@ namespace ModuleOverhaul
             e.Def = def;
             e.Built = false;
             (e.Key, e.Build, e.Finishes) = Recipe(def);
+            e.Bat = def.Bat;
         }
 
         private static (string, Func<Models.StereoModel.Mesh>, Bake.Finish[]) Recipe(Parts.Def def)
@@ -62,6 +67,9 @@ namespace ModuleOverhaul
                 return ("driver controls " + v, () => Models.DriverModel.Build(v), v == Models.DriverModel.Variant.A ? Bake.DriverConsole : Bake.DriverPanel);
             }
             if (def.Kind == ModuleKind.Stabiliser) { var v = Parts.StabVariant(def.Stab); return ("stabiliser " + v, () => Models.StabModel.Build(v), Bake.Stabiliser); }
+            if (def.Kind == ModuleKind.Extinguisher) return ("fire extinguisher", Models.ExtinguisherModel.Build, Bake.Extinguisher);
+            if (def.Kind == ModuleKind.SmokeLauncher) return ("smoke launcher", Models.SmokeModel.Build, Bake.Smoke);
+            if (def.Kind == ModuleKind.Radio) { var v = def.Rdo; return ("radio " + v, () => Models.RadioModel.Build(v), Bake.Radio); }
             if (def.Kind == ModuleKind.Radiator) { var v = def.Rad; return ("radiator " + v, () => Models.RadiatorModel.Build(v), Bake.Radiator); }
             if (def.Kind == ModuleKind.Recuperator) return ("recuperator", Models.RecuperatorModel.Build, Bake.Recuperator);
             if (def.Fcs == FcsType.Digital) { var v = def.Dig; return ("digital FCS " + v, () => Models.DigitalModel.Build(v), Bake.FcsDigital); }
@@ -88,7 +96,7 @@ namespace ModuleOverhaul
             var radios = vehicle.GetComponentsInChildren<Radio>(true);
             if (radios == null) return;
             foreach (var r in radios)
-                if (Has(Parts.Of(r)) || EraTileLook.Has(Parts.Of(r)))   // ERA too: kept out of the battle's baked vehicle mesh
+                if (Has(Parts.Of(r)) || EraTileLook.Has(Parts.Of(r)) || AutoloaderLook.Has(Parts.Of(r)) || BustleLook.Has(Parts.Of(r)))   // ERA and autoloaders too: kept out of the battle's baked vehicle mesh
                     try { r.model?.TryCast<VehicleObjectModel>()?.MarkDynamic(); } catch { }
         }
 
@@ -123,6 +131,18 @@ namespace ModuleOverhaul
                 Configure(e, now);
                 Plugin.Verb($"{now.Title}: model {now.Variant}.");
             }
+            if (e.Def.Kind == ModuleKind.Battery)
+            {
+                var v = Parts.BatteryFor(e.Def, Era.WorldSize(e.Radio));   // resized: the model follows
+                if (v != e.Bat)
+                {
+                    e.Bat = v;
+                    e.Key = "battery " + v;
+                    e.Build = () => Bat.Build(v);
+                    e.Built = false;
+                    Plugin.Verb($"Battery: model {v}.");
+                }
+            }
             var baked = BakedLook.Get(e.Key, e.Build, e.Finishes, Size);
             if (baked == null) { if (!BakedLook.Failed(e.Key)) Hide(e); return; }   // still baking: hidden (the radio placeholder is not shown)
             var tr = e.Radio.transform;
@@ -130,7 +150,7 @@ namespace ModuleOverhaul
             if (Mathf.Abs(ls.x) < 1e-5f || Mathf.Abs(ls.y) < 1e-5f || Mathf.Abs(ls.z) < 1e-5f) return;
             if (e.Look == null) Create(e);
             BakedLook.PlaceLook(e.Look.transform, e.Radio); // world scale 1 (the model is in metres), turned and mirrored as the game's own model
-            if (e.Def.Kind is ModuleKind.Radiator or ModuleKind.Recuperator) Stretch(e.Look.transform, e.Radio, e.Def);   // resizable: the model follows the part
+            if (e.Def.Kind is ModuleKind.Radiator or ModuleKind.Recuperator || e.Def.Kind == ModuleKind.Battery && e.Def.MaxSize != Vector3.zero) Stretch(e.Look.transform, e.Radio, e.Def, e.Bat);   // resizable: the model follows the part
             BakedLook.SyncHighlight(e.Renderer, e.Radio);
             if (!e.Built)
             {
@@ -144,15 +164,15 @@ namespace ModuleOverhaul
         }
 
         /// <summary>A resizable part's model (built at its default size) stretched to the part's current size.</summary>
-        private static void Stretch(Transform look, Radio radio, Parts.Def def)
+        private static void Stretch(Transform look, Radio radio, Parts.Def def, Models.BatteryModel.Variant bat)
         {
             var w = Era.WorldSize(radio);
-            var s = def.Kind == ModuleKind.Recuperator ? Models.RecuperatorModel.ModelSize() : Models.RadiatorModel.ModelSize(def.Rad);
+            var s = def.Kind == ModuleKind.Recuperator ? Models.RecuperatorModel.ModelSize() : def.Kind == ModuleKind.Battery ? Bat.Size(bat) : Models.RadiatorModel.ModelSize(def.Rad);
             if (s.X <= 0f || s.Y <= 0f || s.Z <= 0f) return;
             look.localScale = Vector3.Scale(look.localScale, new Vector3(w.x / (s.X + 0.002f), w.y / (s.Y + 0.002f), w.z / (s.Z + 0.002f)));
         }
 
-        private static VehicleRendererGroup Group(Radio r) =>
+        internal static VehicleRendererGroup Group(Radio r) =>
             r.model?.TryCast<VehicleObjectModel>()?.model?.TryCast<VehicleRendererGroup>();
 
         private static void Create(Entry e)
@@ -174,9 +194,12 @@ namespace ModuleOverhaul
             e.Look = go;
         }
 
-        private static void Hide(Entry e)
+        private static void Hide(Entry e) => HidePlaceholder(e.Radio);
+
+        /// <summary>Hides the radio placeholder model of a part (its LODs and shadow).</summary>
+        internal static void HidePlaceholder(Radio radio)
         {
-            var grp = Group(e.Radio);
+            var grp = Group(radio);
             if (grp == null) return;
             if (grp.lods != null) foreach (var lod in grp.lods) lod?.SetVisibleRequest(false);
             grp.shadow?.SetVisibleRequest(false);

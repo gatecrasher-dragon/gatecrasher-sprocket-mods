@@ -47,12 +47,13 @@ namespace ModuleOverhaul
             TraverseIdleKw = cfg.Bind(s, "Traverse motor idle draw (kW)", 0.05f, "");
         }
 
-        private static int CellsOf(ModuleInfo m)
+        private static float CellsOf(ModuleInfo m)
         {
             try
             {
                 var d = Parts.Of(m.Component);
-                return d != null ? Models.BatteryModel.Batteries(d.Bat) : 1;
+                var r = m.Component?.TryCast<Sprocket.Vehicles.Radios.Radio>();
+                return d == null ? 1 : r != null ? Parts.BatteriesIn(d, Era.WorldSize(r)) : Models.BatteryModel.Batteries(d.Bat);
             }
             catch { return 1; }
         }
@@ -65,14 +66,14 @@ namespace ModuleOverhaul
             // Capacity = working batteries; a destroyed one leaves the pool with its share of the charge (the
             // rescale below). A vehicle with no Battery part at all gets the implicit one until "battery required"
             // is enforced in the designer.
-            int fitted = 0, working = 0; // batteries, not parts: a pair or stack holds two
+            float fitted = 0f, working = 0f; // batteries, not parts: a pair or stack holds two
             foreach (var m in v.OfKind(ModuleKind.Battery))
             {
                 if (m.Cells <= 0) m.Cells = CellsOf(m);
                 fitted += m.Cells;
                 if (m.Fraction > 0f) working += m.Cells;
             }
-            float cap = fitted == 0 ? ImplicitBatteryKwh.Value * 3600f : working * BatteryKwh.Value * 3600f;
+            float cap = fitted <= 0f ? ImplicitBatteryKwh.Value * 3600f : working * BatteryKwh.Value * 3600f;
             if (!p.Initialised)
             {
                 p.CapacityKj = cap;
@@ -97,6 +98,8 @@ namespace ModuleOverhaul
                 else if (m.Kind == ModuleKind.TraverseMotor) draw += TraverseIdleKw.Value;
                 else if (m.Kind == ModuleKind.Fcs && Fcs.Powered(Fcs.TypeOf(m))) draw += FcsKw.Value; // mechanical: none
                 else if (m.Kind == ModuleKind.Rangefinder) draw += Rangefinders.DrawKw(m);
+                else if (m.Kind == ModuleKind.Autoloader) draw += AutoloaderLook.DrawKw(m);
+                else if (m.Kind == ModuleKind.BustleAutoloader) draw += BustleLook.DrawKw(m);
             }
             if (p.TraverseMoving) draw += TraverseKw.Value;
             draw += Stabilisers.DrawKw(v);

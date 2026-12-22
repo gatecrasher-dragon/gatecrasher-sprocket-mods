@@ -22,7 +22,7 @@ namespace Prerender
         {
             var l = new List<(string, string)>();
             foreach (var s in AmmoAtlas.Strips) l.Add((s.Slot, s.Hex));
-            l.Add(("cloth", "b9ad84")); l.Add(("igniter", "a8402a"));
+            l.Add(("cloth", "b9ad84")); l.Add(("igniter", "a8402a")); l.Add(("board", "b5622b")); // combustible case board: its own paint, for its stencils
             return l.ToArray();
         }
 
@@ -32,6 +32,9 @@ namespace Prerender
 
         /// <summary>A skin by palette slot. Everything but cloth takes its surface from the shared sheet.</summary>
         private static Skin K(string slot) => new Skin(slot) { Shared = AmmoAtlas.Has(slot) };
+
+        /// <summary>Combustible case board: its own paint (for its labels), kept clean: felted board does not streak like paint.</summary>
+        private static Skin Board() => new Skin("board") { Grime = 0.04, Wear = 0, Noise = 0.03, EdgeWear = false, FinRivets = false };
 
         // ------------------------------------------------------------------ profile helpers
 
@@ -111,9 +114,9 @@ namespace Prerender
         /// </summary>
         public static void Aphe(Mesh m)
         {
-            L(m, K("ap").Band(1.7, 1.85, "filler").Stencil(0.9, 70, 0.1, Paint, "APHE-T", "3-44 208"), S, false, false, P(0.0, 0.0, 0.0, 0.18, 0.02, 0.18, 0.02, 0.44, 0.2, 0.5, 2.0, 0.5,
-                2.08, 0.47, 2.16, 0.5, 2.3, 0.5, 2.38, 0.46, 2.46, 0.5, // two undercut grooves
-                Ogive(2.46, 0.89, 0.5, 0.21), 3.41, 0.15, 3.41, 0.0)); // blunt nose, bevelled edge
+            L(m, K("ap").Band(1.7, 1.85, "filler").Stencil(0.9, 70, 0.1, Paint, "APHE-T", "3-44 208"), S, false, false, P(0.0, 0.0, 0.0, 0.18, 0.02, 0.18, 0.02, 0.44, 0.2, 0.5, 2.4, 0.5,
+                2.48, 0.47, 2.56, 0.5, 2.7, 0.5, 2.78, 0.46, 2.86, 0.5, // two undercut grooves
+                Ogive(2.86, 0.89, 0.5, 0.21), 3.81, 0.15, 3.81, 0.0)); // blunt nose, bevelled edge; 3.8 calibres (BR-350B 4.0 with its fuze)
             Plug(m, 0.15); // base fuze plug
             Band(m, 0.45, 0.22);
         }
@@ -198,6 +201,8 @@ namespace Prerender
         /// </summary>
         /// <summary>HEAT-FS in a fixed round: the charge body's rear sits at the case mouth (tail boom and fins inside).</summary>
         public const double HeatFsSeat = 1.7;
+        /// <summary>The HEAT-FS art's length (calibres), base to nose.</summary>
+        public const double HeatFsLen = 6.31;
 
         public static void HeatFs(Mesh m)
         {
@@ -206,6 +211,26 @@ namespace Prerender
             Tracer(m, 0.0, 0.06, 0.1);
             L(m, K("heat").Band(4.5, 4.65, "heat-stripe").Stencil(2.4, 70, 0.1, Paint, "HEAT-FS", "5-71 0384"), S, true, true, 1.7, 0.14, 1.7, 0.46, 1.74, 0.5, 4.84, 0.5, 4.9, 0.44, 4.9, 0.2); // charge body: flat faces, bevelled edges
             L(m, K("heat"), S, true, false, 4.9, 0.2, 5.96, 0.2, 6.01, 0.15, 6.27, 0.15, 6.31, 0.11, 6.31, 0.0); // fuze pole: bevelled step, bevelled flat tip
+        }
+
+        /// <summary>
+        /// HEAT-FS as the projectile half of a two-piece round, after the Soviet BK-14M (677 mm, 5.42 calibres): a
+        /// short nose probe, a cone out to the full-calibre body with its two obturator bands, a short neck, and a
+        /// nearly full-calibre tail housing with six fins folded along it. No combustible case: it loads bare.
+        /// </summary>
+        public static void HeatFsTwoPiece(Mesh m)
+        {
+            // Calibres from the base: folded fins 1.15 (120 mm across), boom to 1.4, body 2.37, cone 1.03, probe 0.62 (44 mm).
+            const double housing = 1.15, neck = 1.4, body = 3.77, cone = 4.8, tip = 5.42;
+            Tracer(m, 0.0, 0.06, 0.1);
+            // Tail: a boom as thin as the nose probe (44 mm), a hinge hub at its base, and six fins folded forward along it,
+            // reaching 120 mm across when stowed; the boom flares into the body.
+            L(m, K("gold"), S, true, true, 0.0, 0.1, 0.0, 0.22, 0.03, 0.25, 0.12, 0.25, 0.15, 0.175, neck - 0.08, 0.175, neck, 0.4, neck, 0.46);
+            for (int i = 0; i < 6; i++) m.Fin(K("gold").Plain(), i * 60.0 + 30, 0.06, housing - 0.06, housing - 0.2, 0.27, 0.0, 0.175, 0.03);
+            L(m, K("heat").Band(neck + 0.12, neck + 0.24, "black").Band(body - 0.5, body - 0.38, "black").Band(body - 0.25, body - 0.1, "heat-stripe").Stencil(neck + 0.9, 70, 0.1, Paint, "HEAT-FS", "5-71 0384"), S, true, true,
+                neck, 0.46, neck + 0.04, 0.5, body, 0.5); // body: rear and front obturator bands
+            L(m, K("heat"), S, true, false, body, 0.5, cone, 0.175, cone + 0.02, 0.17); // cone
+            L(m, K("heat"), S, true, false, cone + 0.02, 0.17, tip - 0.08, 0.15, tip - 0.03, 0.13, tip, 0.1, tip, 0.0); // nose probe
         }
         // ------------------------------------------------------------------ sub-calibre
 
@@ -225,10 +250,11 @@ namespace Prerender
         public const double CoreR = 0.21;
 
         /// <summary>APDS core: tracer base, body, a seam, then the pointed cap (length 2.95).</summary>
-        private static void ApdsCore(Mesh m, double x0)
+        private static void ApdsCore(Mesh m, double x0, double body = 2.2)
         {
-            L(m, K("rod"), 24, false, false, P(x0, 0.0, x0, CoreR - 0.02, x0 + 0.04, CoreR, x0 + 2.14, CoreR, x0 + 2.17, CoreR - 0.025,
-                x0 + 2.2, CoreR, Ogive(x0 + 2.2, 0.75, CoreR, 0.015, 8), x0 + 2.95, 0.0)); // cap joint: a V groove
+            double b = body;   // the core's body up to its capped nose
+            L(m, K("rod"), 24, false, false, P(x0, 0.0, x0, CoreR - 0.02, x0 + 0.04, CoreR, x0 + b - 0.06, CoreR, x0 + b - 0.03, CoreR - 0.025,
+                x0 + b, CoreR, Ogive(x0 + b, 0.75, CoreR, 0.015, 8), x0 + b + 0.75, 0.0)); // cap joint: a V groove
             Tracer(m, x0, 0.02, 0.08);
         }
 
@@ -236,13 +262,13 @@ namespace Prerender
         public static void Apds(Mesh m)
         {
             // A plain full-calibre sheath with square edges, up to where the core's nose begins: only the nose stands out.
-            const double top = 0.2 + 2.2;
+            const double top = 0.2 + 1.65;   // the sabot's top: with the core's nose, 2.6 calibres in all (M392)
             Split(m);
             L(m, K("blue").Band(top - 0.55, top - 0.4, "white"), S, false, true, 0.0, 0.0, 0.0, 0.5, 0.7, 0.5, 0.7, 0.485, 0.76, 0.485, 0.76, 0.5,
                 top - 0.4, 0.5, top - 0.4, 0.485, top - 0.34, 0.485, top - 0.34, 0.5, // two square grooves
                 top - 0.12, 0.5, top, CoreR); // the top rises a little to the core: a shallow cone, not a flat face
             Band(m, 0.3, 0.2);
-            ApdsCore(m, 0.2);
+            ApdsCore(m, 0.2, top - 0.2);   // the nose begins where the sabot ends
         }
 
         /// <summary>APDS in flight: the bare core after the sabot has fallen away.</summary>
@@ -309,8 +335,11 @@ namespace Prerender
         /// clear of the fins, with about a quarter of the rod free ahead of it before the nose cap. In a fixed
         /// round this point is at the case mouth.
         /// </summary>
-        public static double ApfsdsSeat(double dia, double len) =>
-            Math.Max(0.65, len - CapLen(dia / 2) - 0.25 * len - SabotLen(len));
+        public static double ApfsdsSeat(double dia, double len) => Math.Max(0.65, len - ApfsdsExposed);
+
+        /// <summary>How far an APFSDS dart stands out of the case in a fixed round (calibres): about 3.5 on real rounds
+        /// (M833, M900, DM53, M829A3), the tail and fins going as deep as the dart's length needs.</summary>
+        public const double ApfsdsExposed = 3.5;
 
         /// <summary>
         /// APFSDS in the gun and rack, at the rod's own diameter and length (calibres): the rod with a long
@@ -345,33 +374,32 @@ namespace Prerender
         /// <summary>
         /// Two-piece APFSDS (projectile half of a separate-loading round): the rod's rear half and fins sit
         /// in a combustible charge casing, with a cup sabot near the tip seated on the casing's top. The
-        /// casing takes the look of the gun's charge (straight case or bag); used only without a necked case.
+        /// casing takes the look of the gun's charge (straight case or bag); a necked gun's projectile rack uses it too.
         /// </summary>
+        public const double SabotRingLen = 0.6; // two-piece sabot: seat ring, waist, flared front ring
+
+        /// <summary>The two-piece APFSDS projectile's combustible case section (calibres from its base): the rod shows about 35% of
+        /// its length ahead of the sabot ring, the section takes the rest, at least 1 calibre. It holds part of the charge.</summary>
+        public static double ApfsdsCaseLen(double dia, double len)
+        {
+            double exposed = Math.Max(1.2, 0.35 * len);
+            return Math.Max(1.0, Math.Min(len - exposed - SabotRingLen, len - CapLen(dia / 2) - 0.2 - SabotRingLen));
+        }
+
         public static void ApfsdsTwoPiece(Mesh m, bool bag, double dia = RodDiaDefault, double len = RodLenDefault)
         {
             double r = dia / 2;
-            double c = Math.Max(1.0, Math.Min(0.55 * len, len - CapLen(r) - 1.6)); // casing top
-            Rod(m, r, len, c + 0.1, c + 1.4, tail: false);
-            if (bag)
-            {
-                var pts = new List<double> { 0.0, 0.0, 0.0, 0.4, 0.08, 0.47 };
-                for (int i = 0; i <= 8; i++) { double t = i / 8.0; pts.Add(0.1 + t * (c - 0.2)); pts.Add(0.47 + 0.025 * Math.Sin(t * Math.PI)); }
-                pts.AddRange(new[] { c - 0.08, 0.47, c, 0.4, c, r });
-                m.Lathe(K("cloth").Stencil(2.05, 70, 0.1, Ink, "4-88 116", "CHG 25"), S, pts.ToArray());
-                foreach (double x in new[] { 0.6, c * 0.5, c - 0.6 })
-                    m.Lathe(K("cloth"), S, x - 0.03, 0.49, x - 0.03, 0.505, x + 0.03, 0.505, x + 0.03, 0.49);
-            }
-            else
-            {
-                m.Lathe(K("brass").Glossy(0.45).Stencil(1.2, 70, 0.12, Ink, "4-88 116", "CHG 25"), S, 0.0, 0.0, 0.0, 0.46, 0.04, 0.5, c - 0.3, 0.5);
-                m.Lathe(K("black").Plain(), S, c - 0.3, 0.5, c - 0.3, 0.51, c - 0.2, 0.51, c - 0.2, 0.5); // obturator band
-                m.Lathe(K("brass").Glossy(0.45), S, c - 0.2, 0.5, c, 0.5, c, r);
-            }
-            // Cup sabot: seat ring on the casing, narrow body with three webs, flared front ring, nose boss.
+            // Laid out from the nose back, after 3BM42 (1.55 calibres of rod ahead of its sabot, the case section up to
+            // the sabot): the rod shows about 35% of its length ahead of a short ring sabot, and the case section takes
+            // the rest, so a longer rod (3BM60) carries its extra length in the case. A short rod keeps a 1 calibre case.
+            const double ls = SabotRingLen;
+            double c = ApfsdsCaseLen(dia, len); // casing top
+            Rod(m, r, len, c + 0.05, c + ls, tail: false);
+            Sleeve(m, 0.0, c, 0.5, r); // the combustible case section, whatever the charge
             double body = Math.Max(r + 0.05, 0.3);
             Split(m);
-            L(m, K("blue"), S, true, true, P(c, r, c, 0.5, c + 0.15, 0.5, c + 0.15, body, c + 0.85, body, c + 1.05, 0.5, Cup(c + 1.4, 0.3, r)));
-            if (!bag) for (int i = 0; i < 3; i++) m.Fin(K("blue").Plain(), i * 120.0 + 30, c + 0.15, 0.7, 0.7, Math.Max(0.05, 0.5 - body), 0.0, body, 0.06);
+            L(m, K("blue"), S, true, true, P(c, r, c, 0.5, c + 0.08, 0.5, c + 0.11, body, c + 0.36, body, c + 0.47, 0.5, Cup(c + ls, 0.1, r)));
+            for (int i = 0; i < 3; i++) m.Fin(K("blue").Plain(), i * 120.0 + 30, c + 0.08, 0.3, 0.3, Math.Max(0.05, 0.5 - body), 0.0, body, 0.05);
         }
 
         // ------------------------------------------------------------------ penetration replay pieces
@@ -463,16 +491,37 @@ namespace Prerender
             m.Lathe(K("cloth"), S, length, 0.0, length, 0.5, length + 0.03, 0.5, length + 0.03, 0.0); // closing wad
         }
 
-        /// <summary>Bag charge: a cloth bag, slightly bulged, with tie bands and a red igniter pad at the rear.</summary>
+        /// <summary>
+        /// Combustible case charge, after the T-72's 125 mm charge: a tall plain steel stub (about a third of the
+        /// charge) with a red band near its base, holding the primer; the plain orange board tube rising out of it,
+        /// stencilled in black; and a board lid that caps the top, a little wider than the tube, its edge rounded.
+        /// </summary>
         public static void BagCharge(Mesh m, double length = 3.0)
         {
-            var pts = new List<double> { 0.0, 0.0, 0.0, 0.4, 0.08, 0.47 };
-            for (int i = 0; i <= 8; i++) { double t = i / 8.0; pts.Add(0.1 + t * (length - 0.2)); pts.Add(0.47 + 0.025 * Math.Sin(t * Math.PI)); }
-            pts.AddRange(new[] { length - 0.08, 0.47, length, 0.4, length, 0.0 });
-            m.Lathe(K("cloth").Stencil(1.6, 70, 0.1, Ink, "CHG 7-43", "0214"), S, pts.ToArray());
-            foreach (double x in new[] { 0.6, length * 0.5, length - 0.6 })
-                m.Lathe(K("cloth"), S, x - 0.03, 0.49, x - 0.03, 0.505, x + 0.03, 0.505, x + 0.03, 0.49);
-            m.Lathe(K("igniter"), 24, -0.02, 0.0, -0.02, 0.28, 0.0, 0.28); // igniter pad
+            const double r = 0.53;
+            double top = Math.Max(1.2, length);
+            double stub = Math.Min(1.0, top * 0.33), lid = Math.Min(0.22, top * 0.08);
+            // Stub: bevelled base edge, red band, plain wall, a slight step in at its mouth where the tube enters.
+            m.Lathe(K("stub").Band(0.1, 0.16, "he-stripe"), S, 0.0, 0.2, 0.0, 0.53, 0.025, 0.55, stub - 0.03, 0.55, stub, 0.54, stub, r);
+            m.Lathe(K("stub"), S, 0.0, 0.2, 0.01, 0.19, 0.01, 0.15, 0.0, 0.14, 0.0, 0.13); // recessed face round the primer
+            L(m, K("plug"), 24, false, true, -0.015, 0.0, -0.015, 0.115, 0.0, 0.13); // primer
+            // Board tube, stencilled, up under the lid.
+            m.Lathe(Board().Label(top - lid - 0.15, 70, 0.1, Ink, "4ZH40", "LOT 14-88", "9.6 KG"), S, stub, r, top - lid, r, top - lid, r + 0.015);
+            // Lid: a short cap over the tube's top, rounded edge, flat face.
+            m.Lathe(Board(), S, top - lid, r + 0.015, top - 0.04, r + 0.015, top - 0.012, r, top, r - 0.03, top, 0.0);
+        }
+
+        /// <summary>
+        /// A combustible case section fixed to a modern projectile's tail (no stub: the charge carries the
+        /// primer): a plain orange board tube from x0 to x1, stencilled, with a bevelled shoulder meeting the
+        /// projectile at rTop.
+        /// </summary>
+        private static void Sleeve(Mesh m, double x0, double x1, double r, double rTop, params string[] lines)
+        {
+            if (lines.Length == 0) lines = new[] { "3BM 17", "LOT 30-88", "OK" };
+            double collar = Math.Min(0.3, (x1 - x0) * 0.2); // the cream sealing collar at the top
+            m.Lathe(Board().Band(x1 - collar, x1 + 0.01, "white").Label(x1 - collar - 0.12, 70, 0.1, Ink, lines), S, x0, 0.0, x0, r - 0.03, x0 + 0.03, r,
+                x1 - 0.04, r, x1, r - 0.03, x1, rTop);
         }
 
         /// <summary>A fixed round: the case with the projectile seated in its neck (seat calibres inside the mouth).</summary>

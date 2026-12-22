@@ -61,6 +61,11 @@ namespace ModuleOverhaul
                                 var cur = Parts.OfGuid(obj?.GUID);
                                 var vs = Of(cur);
                                 if (vs == null || i < 0 || i >= vs.Count || vs[i] == cur) return;
+                                // Carousel models have their own dates (T-64's MZ before T-72's AZ): no switching to one the era lacks.
+                                string g = vs[i].Guid ?? "";
+                                string eraKey = g.EndsWith("1ca0", StringComparison.OrdinalIgnoreCase) ? "part.carouselAZ"
+                                              : g.EndsWith("1ca1", StringComparison.OrdinalIgnoreCase) ? "part.carouselMZ" : null;
+                                if (eraKey != null && !global::Gatecrasher.Shared.TechDates.Available(eraKey)) return;
                                 obj.guid = vs[i].Guid;
                                 // The new variant's size range (the six-sided plate is fixed in size; the others resize).
                                 var r = obj.GetComponentInChildren<Sprocket.Vehicles.Radios.Radio>(true);

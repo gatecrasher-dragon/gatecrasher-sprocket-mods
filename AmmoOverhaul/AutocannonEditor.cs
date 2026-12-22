@@ -98,6 +98,7 @@ namespace AmmoOverhaul
         private static BoolProperty fluted, fixedGroup;
         private static StringProperty mechanismRow, maxRow, firesRow, groupsRow, impulseRow, capacityRow, sustainedRow, gapRow;
         private static Il2CppSystem.Collections.Generic.List<string> styleOptions;
+        private static EraChoice styleChoice;
         private static UnityEngine.Events.UnityAction<int> onStyle;
         private static Il2CppSystem.Action<bool> onExpand;
         private static Il2CppSystem.Object header;
@@ -148,8 +149,8 @@ namespace AmmoOverhaul
                 gui.Bool(fluted);
                 try
                 {
-                    gui.Dropdown("Magazine", styleOptions.Cast<Il2CppSystem.Collections.Generic.IReadOnlyList<string>>(),
-                        (int)Magazines.StyleOf(activeSlot), onStyle, "");
+                    int style = (int)Magazines.StyleOf(activeSlot);
+                    gui.Dropdown("Magazine", styleChoice.Options(style), styleChoice.Position(style), onStyle, "");
                 }
                 catch (Exception e) { Plugin.Verb($"Magazine style list failed: {e.Message}"); }
                 capacityRow.Value = MagazineSummary(editor);
@@ -189,9 +190,10 @@ namespace AmmoOverhaul
             impulseRow = new StringProperty("Recoil impulse", "", "");
             capacityRow = new StringProperty("Magazine capacity", "", "");
             gapRow = new StringProperty("Magazine gap", "", "");
+            styleChoice = new EraChoice(Magazines.StyleLabels, new[] { "mag.box", "mag.tray", "mag.drum" });
             styleOptions = new Il2CppSystem.Collections.Generic.List<string>();
             foreach (var label in Magazines.StyleLabels) styleOptions.Add(label);
-            onStyle = DelegateSupport.ConvertDelegate<UnityEngine.Events.UnityAction<int>>(new Action<int>(SetStyle));
+            onStyle = DelegateSupport.ConvertDelegate<UnityEngine.Events.UnityAction<int>>(new Action<int>(i => { int v = styleChoice.Value(i); if (v >= 0) SetStyle(v); }));
             header = new Il2CppSystem.Object(IL2CPP.ManagedStringToIl2Cpp("Autocannon"));
             onExpand = DelegateSupport.ConvertDelegate<Il2CppSystem.Action<bool>>(new Action<bool>(v => expanded = v));
         }

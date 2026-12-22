@@ -87,6 +87,23 @@ namespace AmmoOverhaul
 
         internal static UnityAction<int> OnSelect;
         internal static Il2CppGeneric.IReadOnlyList<string> Options;
+        /// <summary>The types the Ammo type dropdown lists now (invented by the design's era, plus the one shown).</summary>
+        internal static System.Collections.Generic.List<int> Offered = new();
+        private static string offeredSig;
+
+        /// <summary>Rebuilds the dropdown's list when the era (or the type shown) changes.</summary>
+        internal static int OfferedIndex()
+        {
+            var list = AmmoKinds.Offered(Mode);
+            string sig = string.Join(",", list);
+            if (sig != offeredSig || Options == null)
+            {
+                offeredSig = sig;
+                Offered = list;
+                Options = GuiUtil.Options(list.ConvertAll(AmmoKinds.Label).ToArray());
+            }
+            return Math.Max(0, Offered.IndexOf(Mode));
+        }
 
         internal static readonly Dictionary<IntPtr, float> BasePenetration = new Dictionary<IntPtr, float>();
         internal static readonly Dictionary<IntPtr, float> BaseVelocity = new Dictionary<IntPtr, float>();
@@ -132,7 +149,7 @@ namespace AmmoOverhaul
         /// <summary>Necked case on this cannon: muzzle velocity factor from the game's interior ballistics.</summary>
         internal static float NeckedVelocity()
         {
-            try { return NeckedCase.VelocityFactor(Slot(), (Current ?? LastDrawn)?.Component?.Blueprint); } catch { return 1f; }
+            try { return NeckedCase.VelocityFactorFor(Slot(), (Current ?? LastDrawn)?.Component?.Blueprint, Mode); } catch { return 1f; }
         }
 
         /// <summary>Necked case: kinetic penetration at the faster muzzle velocity (game formula).</summary>
@@ -178,10 +195,10 @@ namespace AmmoOverhaul
 
         internal static void EnsureUi()
         {
-            Options ??= GuiUtil.Options(AmmoKinds.Labels);
             OnSelect ??= DelegateSupport.ConvertDelegate<UnityAction<int>>(new Action<int>(i =>
             {
-                int mode = Math.Clamp(i, 0, AmmoKinds.Labels.Length - 1);
+                if (i < 0 || i >= Offered.Count) return;
+                int mode = Offered[i]; // the dropdown lists the offered types
                 if (mode == Mode) return;
                 Mode = mode;
                 // Rebuild the cannon panel so the Explosive Filler row appears/disappears immediately.
@@ -405,11 +422,14 @@ namespace AmmoOverhaul
             try
             {
                 CannonUi.EnsureUi();
-                __instance.Dropdown("Ammo type", CannonUi.Options, CannonUi.Mode, CannonUi.OnSelect,
+                int shownIndex = CannonUi.OfferedIndex();
+                __instance.Dropdown("Ammo type", CannonUi.Options, shownIndex, CannonUi.OnSelect,
                     "Round whose data is shown here. APHE and HE add the explosive filler; HEAT adds its filler and the " +
                     "chemical penetration of its jet (Penetration is then the shell body's own kinetic penetration).");
             }
             catch (Exception e) { Plugin.Logger.LogError($"Cannon ammo type dropdown failed: {e.Message}"); }
+            try { Presets.Draw(__instance); }
+            catch (Exception e) { Plugin.Logger.LogError($"Ammunition presets button failed: {e.Message}"); }
             if (!breechRow) return;
             breechRow = false;
             try { BreechUi.Draw(CannonUi.Current, __instance); }

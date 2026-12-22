@@ -28,6 +28,11 @@ namespace ModuleOverhaul
             ["moDriverControlsB"] = 20f,
             ["moRecuperator"] = 100f,
             ["moRadiator"] = 30f,
+            ["moRadio"] = 25f,
+            ["moRadioPair"] = 30f,
+            ["moExtinguisher"] = 30f,
+            ["moSmokeLauncher"] = 8f, ["moSmokeLauncher1"] = 8f, ["moSmokeLauncher2"] = 8f, ["moSmokeLauncher3"] = 8f, ["moSmokeLauncher4"] = 8f, ["moSmokeLauncher5"] = 8f,
+            ["moSmokeLauncher6"] = 8f, ["moSmokeLauncher7"] = 8f, ["moSmokeLauncher8"] = 8f, ["moSmokeLauncher9"] = 8f, ["moSmokeLauncher10"] = 8f,
             ["moRadiatorRect"] = 45f,
             ["moGyroStabilizer"] = 70f,
             ["moElecVertStabilizer"] = 40f,
@@ -38,6 +43,9 @@ namespace ModuleOverhaul
             ["moEraKontakt5"] = 20f,
             ["moEraBlazer"] = 5f,
             ["moEraCustom"] = 6f,
+            ["moAutoloaderT72"] = 400f,
+            ["moAutoloaderT64"] = 400f,
+            ["moAutoloaderBustle"] = 350f,
         };
 
         internal static void Bind(ConfigFile cfg)
@@ -56,7 +64,7 @@ namespace ModuleOverhaul
         internal static float MassOf(Parts.Def d, Radio r)
         {
             if (d.Kind == ModuleKind.Battery)
-                return masses.TryGetValue("moBattery", out var each) ? each.Value * Models.BatteryModel.Batteries(d.Bat) : 0f;
+                return masses.TryGetValue("moBattery", out var each) ? each.Value * Parts.BatteriesIn(d, Era.WorldSize(r)) : 0f;
             if (!masses.TryGetValue(d.Name, out var e)) return 0f;
             float m = e.Value;
             if (d.MaxSize != UnityEngine.Vector3.zero)
@@ -65,6 +73,8 @@ namespace ModuleOverhaul
                 float baseVol = d.Size.x * d.Size.y * d.Size.z;
                 if (baseVol > 0f) m *= s.x * s.y * s.z / baseVol;
             }
+            if (d.Kind == ModuleKind.Autoloader) m += AutoloaderLook.RoundsMass(r);   // the loaded carousel
+            if (d.Kind == ModuleKind.BustleAutoloader) m += BustleLook.RoundsMass(r);   // the loaded belt
             return m;
         }
 
@@ -80,6 +90,7 @@ namespace ModuleOverhaul
                     var d = Parts.Of(__instance);
                     if (d == null) return;
                     __instance.SetMass(MassOf(d, r), MassType.Mechanisms);
+                    PartCost.Apply(__instance, d, r);
                 }
                 catch (Exception e) { Plugin.Logger.LogError($"Part mass failed: {e.Message}"); }
             }

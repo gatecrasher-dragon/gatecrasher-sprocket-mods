@@ -150,6 +150,17 @@ namespace ModuleOverhaul.Models
         internal static readonly Finish[] FcsDigital = Panel(Ivory);
         internal static readonly Finish[] DriverConsole = Panel(OlivePaint);
         internal static readonly Finish[] DriverPanel = Panel(PanelGrey);
+        internal static readonly Finish[] Radio = Panel(OlivePaint);
+        internal static readonly Finish[] Smoke = Panel(OlivePaint);
+        internal static readonly Finish[] Extinguisher = Panel(OlivePaint);
+        // Autoloader: interior green-grey paint, red-oxide gear, dark shell green, grey plastic, copper bands, cream charge cases.
+        internal static readonly Finish AutoloaderPaint = new() { Name = "interior green-grey", Colour = new(0.42f, 0.47f, 0.42f), Smooth = 0.45f, Wear = Wear.PaintChip };
+        internal static readonly Finish RedOxide = new() { Name = "red oxide primer", Colour = new(0.38f, 0.12f, 0.07f), Smooth = 0.35f, Wear = Wear.PaintChip };
+        internal static readonly Finish ShellGreen = new() { Name = "shell green", Colour = new(0.16f, 0.19f, 0.13f), Smooth = 0.5f, Wear = Wear.PaintChip };
+        internal static readonly Finish Copper = new() { Name = "copper", Colour = new(0.72f, 0.40f, 0.24f), Metal = 1f, Smooth = 0.6f, Wear = Wear.Metal };
+        internal static readonly Finish ChargeCase = new() { Name = "combustible case", Colour = new(0.70f, 0.66f, 0.52f), Smooth = 0.25f, Wear = Wear.Plastic };
+        internal static readonly Finish SovietBlueGreen = new() { Name = "Soviet interior blue-green", Colour = new(0.43f, 0.64f, 0.61f), Smooth = 0.5f, Wear = Wear.PaintChip };
+        internal static readonly Finish[] Autoloader = { AutoloaderPaint, Bakelite, Steel, DarkGrey, RedOxide, ShellGreen, GreyPlastic, WhitePaint, Copper, ScreenGlass, ScreenSymbol, OlivePaint, YellowPaint, Glass, Rubber, ChargeCase, RedPaint, SovietBlueGreen };
 
         /// <summary>The PanelKit layout (sub 0 the body).</summary>
         private static Finish[] Panel(Finish body) => new[] { body, Bakelite, Steel, DarkGrey, LampRed, LampGreen, LampAmber, WhitePaint, Brass, ScreenGlass, ScreenSymbol, OlivePaint, YellowPaint, Glass, Rubber, LightGrey, RedPaint };

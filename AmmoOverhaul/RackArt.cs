@@ -24,6 +24,8 @@ namespace AmmoOverhaul
             /// <summary>The vanilla piece this replaces (shown while it would be); null = either piece.</summary>
             public MeshFilter Filter;
             public MeshRenderer Renderer;
+            /// <summary>The round's type in a mixed rack (-1: the rack's one type).</summary>
+            public int Type = -1;
         }
 
         private sealed class Entry
@@ -33,6 +35,8 @@ namespace AmmoOverhaul
             public float NotedAt;
             public readonly List<Round> Rounds = new();
             public string Signature;
+            public bool Mixed;
+            public AmmoRackBehaviour Behaviour;
         }
 
         private static readonly Dictionary<IntPtr, Entry> racks = new();
@@ -82,7 +86,7 @@ namespace AmmoOverhaul
             try
             {
                 var b = rack.behaviour;
-                if (b != null) { int t = AmmoKinds.OfTypeId(b.StoredTypeID.Value); if (t != AmmoKinds.AP) return t; }
+                if (b != null && !RackMix.IsMixed(b)) { int t = AmmoKinds.OfTypeId(b.StoredTypeID.Value); if (t != AmmoKinds.AP) return t; }
             }
             catch { }
             return AmmoCapacity.AmmoTypeOf(rack, slot);
@@ -96,7 +100,7 @@ namespace AmmoOverhaul
             var slot = rack?.shellSlotBlueprintSlot?.Blueprint;
             if (slot == null) return null;
             int kind = KindOf(rack, slot);
-            return Launchers.CannonOfSlot(slot.Pointer) != null ? $"L{(kind == AmmoKinds.HEAT ? 1 : 0)}" : $"S{kind}";
+            return Launchers.CannonOfSlot(slot.Pointer) != null ? $"L{(kind == AmmoKinds.HEAT ? 1 : 0)}" : $"S{kind}" + RackMix.ArtSignature(rack);
         }
 
         private static void Apply(Entry e)
@@ -166,7 +170,7 @@ namespace AmmoOverhaul
             k == RackKind.Projectile ? Prerender.RackKeys.Rack.Projectile : k == RackKind.Charge ? Prerender.RackKeys.Rack.Charge : Prerender.RackKeys.Rack.Vanilla;
 
         /// <summary>Projectile model of an ammo type in a rack (sub-calibre rounds with their sabots); null in a charge rack.</summary>
-        private static string ProjectileKey(int ammo, RackKind rackKind, ShellSlotBlueprint slot)
+        internal static string ProjectileKey(int ammo, RackKind rackKind, ShellSlotBlueprint slot)
         {
             var spec = RodData.Spec(slot, AmmoKinds.APFSDS);
             float cal = Math.Max(1e-4f, spec.CalibreM);
@@ -192,7 +196,28 @@ namespace AmmoOverhaul
                 if (kind == RackKind.Projectile) return (float)(l * cal);
                 return (float)((l - Prerender.ShellShapes.ApfsdsSeat(d, l)) * cal);
             }
-            return AmmoKinds.IsRod(ammo) ? RodData.Spec(slot, ammo).ProjectileLengthM : ShellLength.Cal(slot, ammo) * cal;
+            float full = AmmoKinds.IsRod(ammo) ? RodData.Spec(slot, ammo).ProjectileLengthM : ShellLength.Cal(slot, ammo) * cal;
+            return kind == RackKind.Projectile ? full : full - InsetCal(ammo, slot) * cal;
+        }
+
+        /// <summary>
+        /// How deep the projectile sits in its case in a fixed round (calibres), from real rounds (case + projectile -
+        /// overall length): full-calibre shells and APDS about half a calibre (M62A1, M392); HEAT-FS stands about 3.7
+        /// calibres out (M456A2), its boom and fins inside; APFSDS (ShellShapes.ApfsdsSeat) about 3.5 out.
+        /// </summary>
+        internal static float InsetCal(int ammo, ShellSlotBlueprint slot)
+        {
+            float cal = Math.Max(1e-4f, slot.Diameter / 1000f);
+            if (ammo == AmmoKinds.APFSDS)
+            {
+                var spec = RodData.Spec(slot, ammo);
+                double d = Math.Round(spec.DiameterM / cal * 100f) / 100.0, l = Math.Round(spec.LengthM / cal * 20f) / 20.0;
+                return (float)Prerender.ShellShapes.ApfsdsSeat(d, l);
+            }
+            float full = (AmmoKinds.IsRod(ammo) ? RodData.Spec(slot, ammo).ProjectileLengthM : ShellLength.Cal(slot, ammo) * cal) / cal;
+            if (ammo == AmmoKinds.HEATFS)
+                return Math.Max((float)(Prerender.ShellShapes.HeatFsSeat / Prerender.ShellShapes.HeatFsLen) * full, full - 3.7f);
+            return Math.Min(0.5f, full * 0.25f);
         }
 
         /// <summary>Across-width (in the art's calibres) of a model's widest part.</summary>
@@ -243,13 +268,17 @@ namespace AmmoOverhaul
             Clear(e);
             var rackKind = RackKinds.Of(rack);
             bool necked = rackKind != RackKind.Projectile && NeckedCase.IsNecked(slot);
-            int ammo = KindOf(rack, slot);
-            e.Signature = $"S{ammo}";
+            int ammo0 = KindOf(rack, slot);
+            e.Signature = $"S{ammo0}" + RackMix.ArtSignature(rack);
+            var types = RackMix.Layout(rack, slot, e.Model.models);
+            e.Mixed = types != null;
+            e.Behaviour = null;
+            int ammo = ammo0;
             float cal = Math.Max(0.005f, slot.Diameter / 1000f);
-            string projKey = ProjectileKey(ammo, rackKind, slot);
-            var projArt = projKey == null ? null : MissileArt.Get(projKey);
+            string projKey = null; MissileArt.Art projArt = null; float projM = 0f, seat = 0f;
+            void ArtFor(int a) { projKey = ProjectileKey(a, rackKind, slot); projArt = projKey == null ? null : MissileArt.Get(projKey); projM = ProjectileLengthM(a, slot, rackKind); seat = SeatOf(a, projKey, slot); }
+            ArtFor(ammo);
             float propM = Math.Max(0.01f, slot.PropellantLength / 1000f);
-            float projM = ProjectileLengthM(ammo, slot, rackKind);
             string caseKey = Prerender.RackKeys.Casing(RackOfKind(rackKind), NeckedCase.IsNecked(slot), RodData.Bag(slot),
                 Prerender.RackKeys.CaseCalibres(slot.PropellantLength, slot.Diameter));
             var caseArt = caseKey == null ? null : MissileArt.Get(caseKey);
@@ -257,12 +286,12 @@ namespace AmmoOverhaul
             if (models == null) { e.Applied = true; return; }
             float pitch = float.PositiveInfinity;
             bool pitchDone = false;
-            float seat = SeatOf(ammo, projKey);
             bool inMagazine = rackKind == RackKind.Magazine || MagazineSpares.Of(rack) != null;
             for (int i = 0; i < models.Count; i++)
             {
                 var shell = models[i];
                 if (shell == null) continue;
+                if (types != null && i < types.Length && types[i] != ammo) { ammo = types[i]; ArtFor(ammo); }
                 var pf = shell.ProjectileMeshFilter;
                 var cf = shell.PropellantMeshFilter;
                 var pb = Drawn(shell.ProjectileRenderer) ? Bounds(shell, pf) : default;
@@ -309,19 +338,27 @@ namespace AmmoOverhaul
                     if (whole && seat > 0f)
                     {
                         // Seated at the case mouth: the part behind the seat (rod tail and fins, tail boom) sits in the case.
-                        // APFSDS is built at the rod's own size: drawn at true scale; HEAT-FS fills the projectile length.
-                        float axial = Prerender.RackKeys.IsSeatedRod(projKey) ? cal : projM / Math.Max(0.1f, projArt.MaxZ - seat);
-                        var go = MissileArt.Spawn(projArt, shell.transform, ArtName, shell.gameObject.layer);
-                        go.transform.localRotation = rot;
-                        go.transform.localScale = S(cross, axial);
-                        go.transform.localPosition = mouth - fwd * (seat * axial / kAx);
-                        last = go;
+                        // APFSDS is built at the rod's own size: drawn at true scale, its base 'seat' art units into the case.
+                        if (Prerender.RackKeys.IsSeatedRod(projKey))
+                        {
+                            var go = MissileArt.Spawn(projArt, shell.transform, ArtName, shell.gameObject.layer);
+                            go.transform.localRotation = rot;
+                            go.transform.localScale = S(cross, cal);
+                            go.transform.localPosition = mouth - fwd * (seat * cal / kAx);
+                            last = go;
+                        }
+                        else
+                        {
+                            // The rest at their full length, 'seat' calibres of it inside the case.
+                            float fullM = projM + seat * cal;
+                            Place(shell, projArt, rot, S(cross, fullM / artLen), mouth + fwd * ((fullM * 0.5f - seat * cal) / kAx));
+                        }
                     }
                     else if (whole)
                         Place(shell, projArt, rot, S(cross, projM / artLen), mouth + fwd * (projM * 0.5f / kAx)); // base at the mouth
                     else
-                        Place(shell, projArt, rot, S(cross, Math.Min(cal * ShellLength.Factor(slot, ammo), pb.Size[axis] * kAx / artLen)), pb.Centre); // own proportions in its slot, stretched to its set length
-                    e.Rounds.Add(new Round { Shell = shell, Art = last, Filter = pf });
+                        Place(shell, projArt, rot, S(cross, Math.Min(cal * ShellLength.Cal(slot, ammo), pb.Size[axis] * kAx / artLen)), pb.Centre); // own proportions in its slot, stretched to its set length
+                    e.Rounds.Add(new Round { Shell = shell, Art = last, Filter = pf, Type = types != null ? ammo : -1 });
                     Hide(pf);
                 }
                 if (cb.Ok && caseArt != null)
@@ -333,7 +370,7 @@ namespace AmmoOverhaul
                     cross = Math.Min(cross, room / ArtWidth(caseArt));
                     Vector3 at = whole ? baseAt + fwd * (propM * 0.5f / kAx) : cb.Centre;
                     Place(shell, caseArt, caseRot, S(cross, propM / artLen), at);
-                    e.Rounds.Add(new Round { Shell = shell, Art = last, Filter = cf });
+                    e.Rounds.Add(new Round { Shell = shell, Art = last, Filter = cf, Type = types != null ? ammo : -1 });
                     Hide(cf);
                 }
                 if (i == 0)
@@ -359,9 +396,9 @@ namespace AmmoOverhaul
 
         private static GameObject last;
         /// <summary>Calibres from the projectile art's base to where it meets the case mouth in a fixed round (0 = at its base).</summary>
-        private static float SeatOf(int ammo, string key) =>
+        private static float SeatOf(int ammo, string key, ShellSlotBlueprint slot) =>
             Prerender.RackKeys.IsSeatedRod(key) && Prerender.RackKeys.RodOf(key, out double d, out double l) ? (float)Prerender.ShellShapes.ApfsdsSeat(d, l)
-            : ammo == AmmoKinds.HEATFS ? (float)Prerender.ShellShapes.HeatFsSeat : 0f;
+            : InsetCal(ammo, slot);
 
         /// <summary>The game highlighted (or cleared) a rack: its models follow at once.</summary>
         internal static void Highlighted(AmmoRackModel model)
@@ -496,6 +533,25 @@ namespace AmmoOverhaul
         /// <summary>Follow the game: a model shows while the vanilla piece it replaces would.</summary>
         private static void Sync(Entry e)
         {
+            // A mixed rack in battle: each type shows as many of its rounds as it still holds, in rack order.
+            Dictionary<IntPtr, bool> mixShown = null;
+            if (e.Mixed)
+            {
+                try { e.Behaviour ??= RackOf(e)?.behaviour; } catch { }
+                var live = RackMix.Of(e.Behaviour);
+                if (live != null)
+                {
+                    mixShown = new();
+                    var used = new int[live.Counts.Length];
+                    foreach (var r in e.Rounds)
+                    {
+                        if (r.Type < 0 || r.Shell == null || mixShown.ContainsKey(r.Shell.Pointer)) continue;
+                        bool on = r.Type < used.Length && used[r.Type] < live.Counts[r.Type];
+                        if (on) used[r.Type]++;
+                        mixShown[r.Shell.Pointer] = on;
+                    }
+                }
+            }
             foreach (var round in e.Rounds)
             {
                 var art = round.Art;
@@ -511,6 +567,7 @@ namespace AmmoOverhaul
                     source ??= r;
                     if (r.enabled && r.gameObject.activeInHierarchy) { shown = true; r.forceRenderingOff = true; source = r; }
                 }
+                if (mixShown != null && mixShown.TryGetValue(shell.Pointer, out bool on)) shown = on;
                 if (art.activeSelf != shown) art.SetActive(shown);
                 // Hover and selection put the vanilla pieces on the highlight layer and back: the model follows them
                 // (taking the layer only when built left a model built during a highlight highlighted for good).

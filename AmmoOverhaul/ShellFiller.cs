@@ -98,6 +98,14 @@ namespace AmmoOverhaul
             return bp != null && drafts.TryGetValue(DraftKey(bp, kind), out float d) && Math.Abs(d - Saved(bp, kind)) >= 1e-4f;
         }
 
+        /// <summary>A preset set the saved filler: drop any unsaved draft so the slider shows it.</summary>
+        internal static void Apply(CannonBlueprint bp, int kind, float ratio)
+        {
+            if (bp == null || !HasFiller(kind)) return;
+            LauncherData.SetFiller(bp, Key(kind), ratio);
+            drafts.Remove(DraftKey(bp, kind));
+        }
+
         private static FloatProperty missileSlider;
 
         private static FloatProperty MakeSlider(float min, float max)

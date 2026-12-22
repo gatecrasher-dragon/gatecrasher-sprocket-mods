@@ -9,8 +9,8 @@ namespace ModuleOverhaul
     /// <summary>
     /// Rangefinder modules (design §4c). The Ammunition Overhaul range finder key asks Api.Rangefinder for the best
     /// working one; without one the gunner estimates by eye (the ammo mod's manual method, with its range error).
-    /// - Stereoscopic: no electricity; needs an FCS (a Mechanical one is enough); an Electronic or Digital FCS makes it
-    ///   faster and more accurate.
+    /// - Stereoscopic: no electricity; works alone (the range read off it and set by hand: slow and rough); a Mechanical
+    ///   FCS makes it faster and more accurate, an Electronic or Digital one more so.
     /// - Laser: electric and needs an Electronic FCS or better.
     /// - A working Digital FCS ranges on its own, with no rangefinder module (Type Digital).
     /// A rangefinder works only while undamaged: Damaged or Destroyed, it gives no reading until repaired. Its repair
@@ -24,11 +24,13 @@ namespace ModuleOverhaul
             internal float Delay, ErrorFraction, ErrorMetres;
         }
 
-        internal static ConfigEntry<float> DigitalDelay, DigitalError, StereoDelay, StereoError, StereoFcsDelay, StereoFcsError, LaserDelay, LaserError, LaserKw, RepairSeconds, Health;
+        internal static ConfigEntry<float> DigitalDelay, DigitalError, StereoDelay, StereoError, StereoAloneDelay, StereoAloneError, StereoFcsDelay, StereoFcsError, LaserDelay, LaserError, LaserKw, RepairSeconds, Health;
 
         internal static void Bind(ConfigFile cfg)
         {
             const string s = "Rangefinders";
+            StereoAloneDelay = cfg.Bind(s, "Stereoscopic without FCS reading time (s)", 5f, "");
+            StereoAloneError = cfg.Bind(s, "Stereoscopic without FCS error (% of range)", 4f, "Largest random error of a reading.");
             StereoDelay = cfg.Bind(s, "Stereoscopic with mechanical FCS reading time (s)", 3f, "");
             StereoError = cfg.Bind(s, "Stereoscopic with mechanical FCS error (% of range)", 2f, "Largest random error of a reading.");
             StereoFcsDelay = cfg.Bind(s, "Stereoscopic with electronic FCS reading time (s)", 2f, "Electronic or digital FCS.");
@@ -57,7 +59,7 @@ namespace ModuleOverhaul
                 best = new Reading { Type = RangefinderType.Digital, Delay = DigitalDelay.Value, ErrorMetres = DigitalError.Value };
                 return true;
             }
-            if (level == FcsType.None) return false; // every rangefinder needs an FCS
+            bool alone = level == FcsType.None; // only a stereoscopic rangefinder works without an FCS
             bool fast = level >= FcsType.Electronic;
             float bestScore = -1f;
             foreach (var m in v.OfKind(ModuleKind.Rangefinder))
@@ -74,8 +76,8 @@ namespace ModuleOverhaul
                     : new Reading
                     {
                         Type = type,
-                        Delay = fast ? StereoFcsDelay.Value : StereoDelay.Value,
-                        ErrorFraction = (fast ? StereoFcsError.Value : StereoError.Value) / 100f,
+                        Delay = alone ? StereoAloneDelay.Value : fast ? StereoFcsDelay.Value : StereoDelay.Value,
+                        ErrorFraction = (alone ? StereoAloneError.Value : fast ? StereoFcsError.Value : StereoError.Value) / 100f,
                     };
             }
             return bestScore >= 0f;

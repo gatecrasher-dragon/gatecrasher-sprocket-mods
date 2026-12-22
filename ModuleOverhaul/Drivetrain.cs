@@ -304,7 +304,9 @@ namespace ModuleOverhaul
             }
         }
 
-        private static Il2CppGeneric.IReadOnlyList<string> typeOptions;
+        private static readonly string[] TypeLabels = { "Clutch-brake", "Double differential", "CVT" };
+        private static readonly string[] TypeKeys = { "trans.clutchBrake", "trans.doubleDiff", "trans.cvt" };
+        private static readonly Dictionary<IntPtr, EraOptions.Options> shownOptions = new();   // drawer -> last drawn options
         private static readonly Dictionary<IntPtr, (UnityAction<int> type, Il2CppSystem.Action<bool> regen)> actions = new();
 
         private static void Draw(TransmissionPropertyDrawer drawerOwner, IGUILayout layout)
@@ -313,21 +315,19 @@ namespace ModuleOverhaul
             {
                 var bp = drawerOwner?.properties?.Target;
                 if (bp == null || layout == null) return;
-                if (typeOptions == null)
-                {
-                    var list = new Il2CppGeneric.List<string>();
-                    list.Add("Clutch-brake");
-                    list.Add("Double differential");
-                    list.Add("CVT");
-                    typeOptions = new Il2CppGeneric.IReadOnlyList<string>(list.Pointer);
-                }
+                var current = Get(bp) ?? new DriveSettings();
+                var shown = EraOptions.Get("transmission", TypeLabels, TypeKeys, (int)current.Type);
+                shownOptions[drawerOwner.Pointer] = shown;
                 if (!actions.TryGetValue(drawerOwner.Pointer, out var a))
                 {
                     var owner = drawerOwner;
-                    a.type = DelegateSupport.ConvertDelegate<UnityAction<int>>(new Action<int>(i =>
+                    a.type = DelegateSupport.ConvertDelegate<UnityAction<int>>(new Action<int>(pos =>
                     {
                         var target = owner.properties?.Target;
+                        int i = shownOptions.TryGetValue(owner.Pointer, out var opts) ? opts.Value(pos) : -1;
                         if (target == null || i < 0 || i > 2) return;
+                        if ((int)(Get(target)?.Type ?? TransmissionType.ClutchBrake) != i
+                            && !global::Gatecrasher.Shared.TechDates.Available(TypeKeys[i])) return;
                         var s = (Get(target) ?? new DriveSettings()).Copy();
                         s.Type = (TransmissionType)i;
                         Set(target, s);
@@ -337,6 +337,7 @@ namespace ModuleOverhaul
                     {
                         var target = owner.properties?.Target;
                         if (target == null) return;
+                        if (v && !global::Gatecrasher.Shared.TechDates.Available("trans.regen")) return;
                         var s = (Get(target) ?? new DriveSettings()).Copy();
                         s.Regen = v;
                         Set(target, s);
@@ -344,10 +345,10 @@ namespace ModuleOverhaul
                     }));
                     actions[drawerOwner.Pointer] = a;
                 }
-                var current = Get(bp) ?? new DriveSettings();
                 var drawer = new IGUIElementDrawer(layout.Pointer);
-                drawer.Dropdown("Transmission type", typeOptions, (int)current.Type, a.type, null);
-                drawer.ToggleField("Regenerative steering", current.Regen, a.regen, null);
+                drawer.Dropdown("Transmission type", shown.List, shown.Position((int)current.Type), a.type, null);
+                if (current.Regen || global::Gatecrasher.Shared.TechDates.Available("trans.regen"))
+                    drawer.ToggleField("Regenerative steering", current.Regen, a.regen, null);
             }
             catch (Exception e) { Plugin.Logger.LogError($"Transmission type controls failed: {e.Message}"); }
         }

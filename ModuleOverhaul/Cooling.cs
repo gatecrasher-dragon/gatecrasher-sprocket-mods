@@ -148,7 +148,7 @@ namespace ModuleOverhaul
 
         // ---- designer -------------------------------------------------------------------------------------
 
-        private static IEnumerable<VehicleComponent> Components(VehicleObject any)
+        internal static IEnumerable<VehicleComponent> Components(VehicleObject any)
         {
             var items = any?.reader?.Items;
             if (items == null) yield break;

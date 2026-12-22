@@ -319,6 +319,7 @@ namespace AIOverhaul
             scout.ScoutLooking = null;
 
             Vector3? best = null; float bestT = -1f;
+            if (scout.CanShare)   // a scout cut off from the team (no commander or radio) only goes on what it saw itself
             foreach (var kv in team.Know.Sightings)
                 if (kv.Value.Time > bestT && !st.Cleared.Contains(Cell(kv.Value.Pos))) { bestT = kv.Value.Time; best = kv.Value.Pos; }
             foreach (var t in scout.Targets.Values)

@@ -38,12 +38,13 @@ namespace Prerender
             ("armour", "4b4d4f", Recipe.Machined, 0.9, 0.36),   // fragments and torn steel
             ("band", "96643a", Recipe.Machined, 1.0, 0.5),      // driving bands: copper
             ("brass", "b08e4a", Recipe.Drawn, 1.0, 0.6),        // cartridge cases
+            ("stub", "a3a8a4", Recipe.Machined, 0.6, 0.4),      // the steel stub of a combustible case
         };
 
         /// <summary>Added to the smoothness of every paint and metal strip (the matt ones keep theirs).</summary>
         public const double GlossLift = 0.08;
 
-        public const int Size = 2048, StripH = 96, Gutter = 8, Pitch = StripH + 2 * Gutter;
+        public const int Size = 2048, StripH = 80, Gutter = 8, Pitch = StripH + 2 * Gutter;
         /// <summary>Texels per calibre along a part.</summary>
         public const double Ppc = 128;
 

@@ -141,15 +141,13 @@ namespace AIOverhaul
 
         /// <summary>
         /// Every finding a tank passes to its allies goes through here (one place, so a future radio
-        /// interception can hook in). Tanks without a living commander can never send.
+        /// interception can hook in). Tanks without a living commander or a working radio cannot send.
         /// </summary>
         internal void Transmit(Brain from, Report r)
         {
             if (from == null || !from.CanShare) return;
-            // TODO radio module (planned, not built yet): data travels through a radio fitted to the tank;
-            // a destroyed radio cuts the tank off even with a living commander, and transmissions can be
-            // intercepted here.
-            // if (!from.HasWorkingRadio) return;
+            // CanShare includes a working radio (Module Overhaul): a destroyed radio cuts the tank off even with a
+            // living commander. Interception of transmissions can hook in here later.
             r.From = from.Name;
             r.Due = Time.time + Math.Max(0f, Settings.ShareDelay.Value);
             if (pending.Count > 512) pending.RemoveAt(0);

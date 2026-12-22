@@ -47,13 +47,21 @@ namespace ModuleOverhaul
                 Renderer src = null;
                 if (grp?.lods != null) foreach (var lod in grp.lods) if (lod?.renderer != null) { src = lod.renderer; break; }
                 if (src == null) return;
-                // The look's own layer and mask, as first seen (before any highlight).
+                int srcLayer = src.gameObject.layer;
+                bool lit = IsHighlight(srcLayer);
+                // The look's own layer and mask, as first seen; a look made while the part was highlighted (a rebuild while
+                // hovering or resizing) carries the highlight mask, so its own is taken from the part once that ends.
                 if (!baseOf.TryGetValue(look.Pointer, out var b))
                 {
+                    if (lit && IsHighlight(look.gameObject.layer))
+                    {
+                        if (look.renderingLayerMask != src.renderingLayerMask) look.renderingLayerMask = src.renderingLayerMask;
+                        return;
+                    }
                     // The vehicle layer the designer draws vehicles on; in battle parts sit on Default (0), which the
                     // battle camera may not draw.
                     int vehicleLayer = LayerMask.NameToLayer("Vehicle Default");
-                    baseOf[look.Pointer] = b = (vehicleLayer >= 0 ? vehicleLayer : look.gameObject.layer, look.renderingLayerMask);
+                    baseOf[look.Pointer] = b = (vehicleLayer >= 0 ? vehicleLayer : look.gameObject.layer, IsHighlight(look.gameObject.layer) ? src.renderingLayerMask : look.renderingLayerMask);
                 }
                 if (Plugin.Verbose.Value && !visLogged.Contains(look.Pointer))
                 {
@@ -69,11 +77,9 @@ namespace ModuleOverhaul
                 }
                 // Only the designer's highlight layers are copied: the hidden placeholder may sit on a layer the camera
                 // does not draw (in battle), and the model must not follow it there.
-                int layer = src.gameObject.layer;
+                int layer = srcLayer;
                 string name = LayerMask.LayerToName(layer) ?? "";
-                bool highlight = name.IndexOf("Highlight", StringComparison.OrdinalIgnoreCase) >= 0
-                              || name.IndexOf("Hover", StringComparison.OrdinalIgnoreCase) >= 0
-                              || name.IndexOf("Select", StringComparison.OrdinalIgnoreCase) >= 0;
+                bool highlight = lit;
                 if (Plugin.Verbose.Value && seenLayers.Add(layer)) Plugin.Logger.LogInfo($"Model highlight: placeholder layer {layer} '{name}'{(highlight ? " (highlight)" : "")}, model base layer {b.Layer} '{LayerMask.LayerToName(b.Layer)}'.");
                 int want = highlight ? layer : b.Layer;
                 uint mask = highlight ? src.renderingLayerMask : b.Mask;
@@ -81,6 +87,15 @@ namespace ModuleOverhaul
                 if (look.renderingLayerMask != mask) look.renderingLayerMask = mask;
             }
             catch { }
+        }
+
+        /// <summary>Whether a layer is one of the designer's hover or selection highlight layers.</summary>
+        internal static bool IsHighlight(int layer)
+        {
+            string name = LayerMask.LayerToName(layer) ?? "";
+            return name.IndexOf("Highlight", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Hover", StringComparison.OrdinalIgnoreCase) >= 0
+                || name.IndexOf("Select", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private static readonly Dictionary<IntPtr, (int Layer, uint Mask)> baseOf = new();
@@ -135,6 +150,13 @@ namespace ModuleOverhaul
                 if (mf != null && mf.sharedMesh != null) b = mf.sharedMesh.bounds;
                 else b = src.localBounds;
                 if (b.size.sqrMagnitude > 1e-10f) position = t.TransformPoint(new Vector3(b.center.x, b.min.y, b.center.z));
+                // A carousel turns about the part's origin (its space boxes and the ring checks use it), not the placeholder's centre.
+                if (Parts.Of(radio)?.Kind == ModuleKind.Autoloader)
+                {
+                    var u = rotation * Vector3.up;
+                    // The game model's own origin (the part's in the designer; in battle the part's transform may be elsewhere).
+                    position = t.position + u * Vector3.Dot(position - t.position, u);
+                }
             }
             catch { }
         }

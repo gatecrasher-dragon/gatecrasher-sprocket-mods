@@ -72,6 +72,7 @@ namespace AmmoOverhaul
         private static StringProperty layout, massRow, speedRow, rangeRow, penRow, steerRow, spreadRow;
         private static Il2CppSystem.Collections.Generic.IReadOnlyList<string> guidanceOptions;
         private static UnityAction<int> onGuidance;
+        private static EraChoice guidanceChoice;
         private static Il2CppSystem.Action<int> onStyle;
         private static Il2CppSystem.Action<bool> onExpand;
         private static Il2CppStringArray styleNames;
@@ -90,7 +91,7 @@ namespace AmmoOverhaul
             try
             {
                 if (!expanded) return;
-                gui.Dropdown("Guidance", guidanceOptions, (int)active.Guidance, onGuidance, null);
+                gui.Dropdown("Guidance", guidanceChoice.Options((int)active.Guidance), guidanceChoice.Position((int)active.Guidance), onGuidance, null);
                 gui.Float(tubes);
                 rows.SetLimits(1f, Math.Max(1, active.Tubes));
                 gui.Float(rows);
@@ -167,9 +168,10 @@ namespace AmmoOverhaul
             spreadRow = new StringProperty("Dispersion", "", "");
             header = new Il2CppSystem.Object(IL2CPP.ManagedStringToIl2Cpp("Launcher"));
             guidanceOptions = GuiUtil.Options(GuidanceNames.Labels);
+            guidanceChoice = new EraChoice(GuidanceNames.Labels, new[] { "guid.rocket", "guid.mclos", "guid.saclos", "guid.beam", "guid.tv" });
             styleNames = new Il2CppStringArray(new[] { "Tube", "Rail" });
             onGuidance = DelegateSupport.ConvertDelegate<UnityAction<int>>(new Action<int>(i =>
-                Change(s => s.Guidance = (Guidance)Math.Clamp(i, 0, GuidanceNames.Labels.Length - 1), redraw: true)));
+                { int g = guidanceChoice.Value(i); if (g >= 0) Change(s => s.Guidance = (Guidance)g, redraw: true); }));
             onStyle = DelegateSupport.ConvertDelegate<Il2CppSystem.Action<int>>(new Action<int>(i =>
                 Change(s => s.Rails = i == 1, redraw: true)));
             onExpand = DelegateSupport.ConvertDelegate<Il2CppSystem.Action<bool>>(new Action<bool>(v => expanded = v));

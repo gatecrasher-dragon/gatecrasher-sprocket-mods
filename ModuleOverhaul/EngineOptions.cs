@@ -122,14 +122,19 @@ namespace ModuleOverhaul
                     {
                         var owner = __instance;
                         a.keep = owner;
-                        a.diesel = DelegateSupport.ConvertDelegate<Il2CppSystem.Action<bool>>(new Action<bool>(v => Change(owner, o => o.Diesel = v)));
-                        a.two = DelegateSupport.ConvertDelegate<Il2CppSystem.Action<bool>>(new Action<bool>(v => Change(owner, o => o.TwoStroke = v)));
+                        a.diesel = DelegateSupport.ConvertDelegate<Il2CppSystem.Action<bool>>(new Action<bool>(v =>
+                        { if (!v || global::Gatecrasher.Shared.TechDates.Available("engine.diesel")) Change(owner, o => o.Diesel = v); }));
+                        a.two = DelegateSupport.ConvertDelegate<Il2CppSystem.Action<bool>>(new Action<bool>(v =>
+                        { if (!v || global::Gatecrasher.Shared.TechDates.Available("engine.twoStroke")) Change(owner, o => o.TwoStroke = v); }));
                         actions[__instance.Pointer] = a;
                     }
                     var o = Get(bp.Pointer);
                     var drawer = new IGUIElementDrawer(layout.Pointer);
-                    drawer.ToggleField("Diesel", o?.Diesel == true, a.diesel, null);
-                    drawer.ToggleField("Two-stroke", o?.TwoStroke == true, a.two, null);
+                    // A box shows once the era has it, or while the design already uses it.
+                    if (o?.Diesel == true || global::Gatecrasher.Shared.TechDates.Available("engine.diesel"))
+                        drawer.ToggleField("Diesel", o?.Diesel == true, a.diesel, null);
+                    if (o?.TwoStroke == true || global::Gatecrasher.Shared.TechDates.Available("engine.twoStroke"))
+                        drawer.ToggleField("Two-stroke", o?.TwoStroke == true, a.two, null);
                 }
                 catch (Exception e) { Plugin.Logger.LogError($"Engine option boxes failed: {e.Message}"); }
             }
