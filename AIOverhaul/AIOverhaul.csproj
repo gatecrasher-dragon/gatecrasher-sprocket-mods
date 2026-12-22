@@ -9,7 +9,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <SprocketDir Condition="'$(SprocketDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Sprocket</SprocketDir>
     <DeployToGame Condition="'$(DeployToGame)' == ''">false</DeployToGame>
   </PropertyGroup>
