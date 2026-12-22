@@ -9,7 +9,9 @@ namespace BattleOverhaul
     internal static class TraxProbe
     {
         private static float startAt = -1f;
+#pragma warning disable CS0414 // probe log count: playtest builds only
         private static int logged;
+#pragma warning restore CS0414
 
         private static JBooth.MicroSplat.TraxManager trax;
         private static bool followNoted;
@@ -20,7 +22,9 @@ namespace BattleOverhaul
             Follow();
             if (startAt < 0f) startAt = Time.time;
             float t = Time.time - startAt;
+#if PLAYTEST
             if ((logged == 0 && t > 20f) || (logged == 1 && t > 90f)) { logged++; Log(); if (logged == 2 && Plugin.AutoShot.Value) Shots(); }
+#endif
         }
 
         /// <summary>The track buffer covers worldSize metres around the TraxManager's own transform, which the templates leave
@@ -44,6 +48,7 @@ namespace BattleOverhaul
             if (!followNoted) { followNoted = true; Plugin.Logger.LogInfo($"Track buffer: follows the camera ({trax.worldSize:0} m around it; it stood at {p})."); }
         }
 
+#if PLAYTEST
         /// <summary>Debug: a view down onto each tank's trail (auto-start screenshots), to see the track marks.</summary>
         private static void Shots()
         {
@@ -68,6 +73,7 @@ namespace BattleOverhaul
                 UnityEngine.Object.Destroy(go);
             }
         }
+#endif
 
         private static void Log()
         {

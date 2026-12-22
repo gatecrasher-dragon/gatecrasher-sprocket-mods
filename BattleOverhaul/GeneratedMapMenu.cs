@@ -39,7 +39,9 @@ namespace BattleOverhaul
         /// auto-starts, which test a fixed seed.</summary>
         private static void NewSeed()
         {
+#if PLAYTEST
             if (Plugin.AutoStartBattle.Value) return;
+#endif
             Plugin.GenSeed.Value = new Random().Next(1, 1000000);
             Plugin.Logger.LogInfo($"Generated terrain: new seed {Plugin.GenSeed.Value}");
         }

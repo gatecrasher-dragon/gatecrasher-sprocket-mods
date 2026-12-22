@@ -85,15 +85,19 @@ namespace BattleOverhaul
         }
 
         // Debug ("Minimap screenshots"): a count every 30 s, and a screenshot once an enemy is marked and once a cross shows.
+#pragma warning disable CS0414 // screenshot flags: playtest builds only
         private static float intelLogAt; private static bool shotSeen, shotCross;
+#pragma warning restore CS0414
         private static void IntelDebug(float now)
         {
             int seen = 0, last = 0; foreach (var e in enemies.Values) { if (Seen(e, now)) seen++; else if (e.SeenAt >= 0f) last++; }
             if (now >= intelLogAt) { intelLogAt = now + 30f; Plugin.Logger.LogInfo($"Map intel: {enemies.Count} enemies alive, {seen} in sight, {last} last sighted, {crosses.Count} crosses, {deadEnemies.Count} enemies dead"); }
+#if PLAYTEST
             if (!Plugin.MinimapShots.Value) return;
             string dir = System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "BattleOverhaul-minimap");
             if (!shotSeen && seen + last > 0 && now - Math.Max(0f, FirstSeen()) > 4f) { shotSeen = true; AutoStart.Capture(dir + "-enemy.png"); Plugin.Logger.LogInfo($"Map intel screenshot: {seen} in sight, {last} last sighted"); }
             if (!shotCross && crosses.Count > 0) { shotCross = true; AutoStart.Capture(dir + "-cross.png"); Plugin.Logger.LogInfo($"Map intel screenshot: {crosses.Count} crosses"); }
+#endif
         }
         private static float FirstSeen() { float t = float.MaxValue; foreach (var e in enemies.Values) if (e.SeenAt >= 0f) t = Math.Min(t, e.SeenAt); return t == float.MaxValue ? 0f : t; }
 

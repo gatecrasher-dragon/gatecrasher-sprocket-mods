@@ -270,10 +270,12 @@ namespace BattleOverhaul
                 postfix: new HarmonyMethod(typeof(Minimap), nameof(OptionsGUI)));
         }
 
+#pragma warning disable CS0414, CS0169, CS0649 // debug screenshot state: used in playtest builds only
         // Debug: screenshots of the minimap, then of the large map, 25 s after the map is drawn.
         private static float shotAt = -1f; private static int shotStep;
         private static void Shots()
         {
+#if PLAYTEST
             if (!Plugin.MinimapShots.Value || map == null || buildRow >= 0) return;
             float now = Time.unscaledTime;
             if (shotAt < 0f) { shotAt = now + 25f; shotStep = 0; }
@@ -294,8 +296,10 @@ namespace BattleOverhaul
             }
             else if (shotStep == 3) { Plugin.Logger.LogInfo($"Large map open: cursor {Cursor.lockState} visible {Cursor.visible}"); debugHover = IntPtr.Zero; Close(); shotStep = 4; shotAt = now + 0.5f; }
             else { Plugin.Logger.LogInfo($"Large map closed: cursor {Cursor.lockState} visible {Cursor.visible}"); shotStep = 5; }
+#endif
         }
 
+#pragma warning restore CS0414, CS0169, CS0649
         private static void Close()
         {
             if (!open) return;

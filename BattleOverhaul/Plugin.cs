@@ -22,14 +22,15 @@ namespace BattleOverhaul
         internal static ConfigEntry<int> SlopeNavStep;
         internal static ConfigEntry<float> SlopeNavGap;
         internal static ConfigEntry<bool> SlopeNavAuto;
-        internal static ConfigEntry<bool> AutoStartBattle;
+#if PLAYTEST // playtest builds only: auto-start and debug screenshots
+        internal static ConfigEntry<bool> AutoStartBattle, AutoShot, MinimapShots;
         internal static ConfigEntry<float> AutoStartDelay;
         internal static ConfigEntry<string> AutoStartMap;
+#endif
         internal static ConfigEntry<bool> SlopeRoutingOn;
         internal static ConfigEntry<float> ClimbMargin;
         internal static ConfigEntry<float> ClimbDefault;
         internal static ConfigEntry<bool> GenEnabled;
-        internal static ConfigEntry<bool> AutoShot;
         internal static ConfigEntry<string> GenSkip;
         internal static ConfigEntry<string> GenTemplate;
         internal static ConfigEntry<int> GenSeed;
@@ -63,7 +64,6 @@ namespace BattleOverhaul
         internal static ConfigEntry<bool> ReachMapOn;
         internal static ConfigEntry<bool> MinimapOn;
         internal static ConfigEntry<float> MinimapScale;
-        internal static ConfigEntry<bool> MinimapShots;
         internal static ConfigEntry<bool> GrassFarLight;
         internal static ConfigEntry<bool> GrassGroundLight;
         internal static ConfigEntry<string> GrassColour;
@@ -118,6 +118,7 @@ namespace BattleOverhaul
             FullBuildKey = Config.Bind("Debug", "Probe full build key", "<Keyboard>/f10",
                 "Input System path of the key that times a full-map navmesh build (freezes the game while it runs).");
 
+#if PLAYTEST
             AutoStartBattle = Config.Bind("Debug", "Auto-start custom battle", false,
                 "On launch, open Custom Battle and press its confirm button with the saved setup (once per launch).");
             AutoStartDelay = Config.Bind("Debug", "Auto-start delay", 4f,
@@ -129,6 +130,7 @@ namespace BattleOverhaul
                 try { AddComponent<AutoStart>(); Logger.LogInfo("Auto-start custom battle is on."); }
                 catch (Exception e) { Logger.LogError($"Auto-start unavailable: {e}"); }
             }
+#endif
 
             SlopeRoutingOn = Config.Bind("Navigation", "Slope-aware routing", true,
                 "Build a slope-band navmesh at battle start and route each AI tank around hills steeper than it can climb.");
@@ -138,7 +140,9 @@ namespace BattleOverhaul
                 "Climb limit used when a tank's powertrain data cannot be read.");
             var harmony = new Harmony(Guid);
             GenSkip = Config.Bind("Debug", "Generated map skip", "", "Generation steps to leave out: survey, size, heights, nav, spawns.");
+#if PLAYTEST
             AutoShot = Config.Bind("Debug", "Auto-start screenshots", false, "Save two screenshots of an auto-started battle into the BepInEx folder.");
+#endif
             GenEnabled = Config.Bind("Generated map", "Enabled", false,
                 "Replace the template map's terrain with generated terrain when a battle on it starts.");
             GenTemplate = Config.Bind("Generated map", "Template map", "",
@@ -200,7 +204,9 @@ namespace BattleOverhaul
             ReachMapOn = Config.Bind("Debug", "Navmesh reach map", false, "Writes BepInEx\\BattleOverhaul-reach.txt on the first unreachable AI destination of a battle.");
             MinimapOn = Config.Bind("Minimap", "Show minimap", true, "Battle minimap in the bottom right; M opens the large map.");
             MinimapScale = Config.Bind("Minimap", "Map scale", 100f, new ConfigDescription("Minimap size, percent.", new AcceptableValueRange<float>(75f, 200f)));
+#if PLAYTEST
             MinimapShots = Config.Bind("Debug", "Minimap screenshots", false, "Screenshots of the minimap and the large map in the next battle.");
+#endif
             try { AddComponent<Minimap>(); } catch (Exception e) { Logger.LogWarning("Minimap: " + e.Message); }
             AiReverseFix = Config.Bind("Navigation", "No reversing far from destination", false, "Stops AI tanks turning round and reversing along a path.");
             AiRoadFollow = Config.Bind("Navigation", "Follow road centreline", true, "AI paths along roads run on the centreline.");

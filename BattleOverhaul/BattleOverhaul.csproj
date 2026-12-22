@@ -97,4 +97,11 @@
     <Message Importance="high" Text="Deployed $(TargetFileName) to $(SprocketDir)\BepInEx\plugins" />
   </Target>
 
+  <!-- Playtest tooling (auto-start, debug screenshots) is built only with -p:Playtest=true, never into release builds. -->
+  <PropertyGroup Condition="'$(Playtest)' == 'true'">
+    <DefineConstants>$(DefineConstants);PLAYTEST</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(Playtest)' != 'true'">
+    <Compile Remove="AutoStart.cs" />
+  </ItemGroup>
 </Project>
