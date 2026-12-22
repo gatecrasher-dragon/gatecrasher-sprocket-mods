@@ -29,10 +29,14 @@ namespace BattleOverhaul
 
         /// <summary>The track buffer covers worldSize metres around the TraxManager's own transform, which the templates leave
         /// at their original play area: on a generated map it follows the camera, so tracks show wherever the battle is.</summary>
+        private static float nextFind;
+
         private static void Follow()
         {
             if (trax == null)
             {
+                if (Time.unscaledTime < nextFind) return;   // none in this scene yet: look again in a second
+                nextFind = Time.unscaledTime + 1f;
                 var all = UnityEngine.Object.FindObjectsOfType(Il2CppType.Of<JBooth.MicroSplat.TraxManager>());
                 if (all == null || all.Length == 0) return;
                 trax = all[0].TryCast<JBooth.MicroSplat.TraxManager>();

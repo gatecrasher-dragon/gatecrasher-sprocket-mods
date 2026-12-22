@@ -12,7 +12,7 @@ namespace BattleOverhaul
     {
         public const string Guid = "sprocket.battleoverhaul";
         public const string Name = "Battle Overhaul";
-        public const string Version = "0.0.6";
+        public const string Version = "0.0.7";
 
         internal static ManualLogSource Logger;
         internal static ConfigEntry<bool> ProbeEnabled;

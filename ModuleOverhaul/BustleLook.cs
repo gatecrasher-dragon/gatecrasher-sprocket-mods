@@ -445,7 +445,7 @@ namespace ModuleOverhaul
             feed.Begin = k => Begin(e, k);
             feed.Returned = k => { for (int i = 0; i < e.Seats.Length; i++) if (e.Seats[i] < 0) { e.Seats[i] = k; return; } };
             feed.Rammed = k => { e.Belt += e.Shift; e.Shift = 0f; e.CycleHolder = -1; };
-            feed.Rounds = () => AutoloaderLook.SeatRounds(e.ShownType, e.HolderProj, e.HolderCharge, e.CycleHolder);
+            feed.Rounds = () => AutoloaderLook.SeatRounds(e.ShownType, e.Seats, e.HolderProj, e.HolderCharge, e.CycleHolder);
             feed.Aborted = k =>
             {
                 if (e.CycleHolder >= 0 && e.CycleHolder < e.Seats.Length && e.Seats[e.CycleHolder] < 0) e.Seats[e.CycleHolder] = k;

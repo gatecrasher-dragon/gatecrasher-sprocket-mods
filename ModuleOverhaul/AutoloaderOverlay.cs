@@ -18,18 +18,23 @@ namespace ModuleOverhaul
         private static readonly List<Shape> shapes = new();
         private static readonly Vector3[] corner = new Vector3[8];
         private static bool failed;
+        // Lines are uGUI images on an overlay canvas: IMGUI's DrawTexture is stripped from this game's build.
+        private static GameObject canvasGo;
+        private static readonly List<UnityEngine.UI.Image> pool = new();
+        private static int used, lastDraw = -10;
 
         internal static void Draw()
         {
             if (failed || Event.current == null || Event.current.type != EventType.Repaint) return;
+            used = 0;
+            lastDraw = Time.frameCount;
             try
             {
                 shapes.Clear();
                 AutoloaderLook.Invalid(shapes);
                 BustleLook.Invalid(shapes);
-                if (shapes.Count == 0) return;
                 var cam = Camera.main;
-                if (cam == null) return;
+                if (shapes.Count == 0 || cam == null) { HideFrom(0); return; }
                 label ??= new GUIStyle { fontSize = 13, fontStyle = FontStyle.Bold, alignment = TextAnchor.LowerCenter };
                 var old = GUI.color;
                 GUI.color = Red;
@@ -51,8 +56,49 @@ namespace ModuleOverhaul
                     }
                 }
                 GUI.color = old;
+                HideFrom(used);
             }
-            catch (Exception e) { failed = true; Plugin.Logger.LogError($"Autoloader overlay stopped: {e}"); }
+            catch (Exception e) { failed = true; HideFrom(0); Plugin.Logger.LogError($"Autoloader overlay stopped: {e}"); }
+        }
+
+        /// <summary>Every frame: lines left from a frame whose GUI did not draw (the HUD gone, the scene changed) are hidden.</summary>
+        internal static void Tick()
+        {
+            if (used > 0 && Time.frameCount - lastDraw > 2) { HideFrom(0); used = 0; }
+        }
+
+        private static void HideFrom(int n)
+        {
+            for (int i = n; i < pool.Count; i++)
+                if (pool[i] != null && pool[i].gameObject.activeSelf) pool[i].gameObject.SetActive(false);
+        }
+
+        private static UnityEngine.UI.Image Next()
+        {
+            if (canvasGo == null)
+            {
+                pool.Clear();
+                canvasGo = new GameObject("Module Overhaul autoloader overlay");
+                UnityEngine.Object.DontDestroyOnLoad(canvasGo);
+                var canvas = canvasGo.AddComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                canvas.sortingOrder = 440;
+            }
+            while (pool.Count <= used)
+            {
+                var go = new GameObject("line");
+                go.transform.SetParent(canvasGo.transform, false);
+                var rt = go.AddComponent<RectTransform>();
+                rt.anchorMin = rt.anchorMax = Vector2.zero;   // screen pixels from the bottom-left
+                rt.pivot = new Vector2(0f, 0.5f);
+                var img = go.AddComponent<UnityEngine.UI.Image>();
+                img.raycastTarget = false;
+                img.color = Red;
+                pool.Add(img);
+            }
+            var line = pool[used++];
+            if (!line.gameObject.activeSelf) line.gameObject.SetActive(true);
+            return line;
         }
 
         /// <summary>The part's box (its renderers, in the part's own frame), as twelve edges.</summary>
@@ -102,15 +148,14 @@ namespace ModuleOverhaul
                 var cut = cam.WorldToScreenPoint(Vector3.Lerp(a, b, t));
                 if (pa.z < near) pa = cut; else pb = cut;
             }
-            var p = new Vector2(pa.x, UnityEngine.Screen.height - pa.y);
-            var q = new Vector2(pb.x, UnityEngine.Screen.height - pb.y);
-            var d = q - p;
+            var p = new Vector2(pa.x, pa.y);   // screen space, y up (the canvas's)
+            var d = new Vector2(pb.x, pb.y) - p;
             float len = d.magnitude;
             if (len < 0.5f) return;
-            var matrix = GUI.matrix;
-            GUIUtility.RotateAroundPivot(Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg, p);
-            GUI.DrawTexture(new Rect(p.x, p.y - width * 0.5f, len, width), Texture2D.whiteTexture);
-            GUI.matrix = matrix;
+            var rt = Next().rectTransform;
+            rt.anchoredPosition = p;
+            rt.sizeDelta = new Vector2(len, width);
+            rt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
         }
     }
 }

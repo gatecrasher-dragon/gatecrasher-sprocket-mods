@@ -210,6 +210,7 @@ namespace ModuleOverhaul
 
         private void Update()
         {
+            AutoloaderOverlay.Tick();
             if (failed) return;
             if (!iconsDone && Time.unscaledTime > nextIconTry)
             {

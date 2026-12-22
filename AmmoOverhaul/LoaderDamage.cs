@@ -17,7 +17,19 @@ namespace AmmoOverhaul
     internal static class LoaderDamage
     {
         /// <summary>Drawn piece holder -> its length along +z and width (m), from AutoloaderApi.SpawnPiece.</summary>
-        internal static readonly Dictionary<IntPtr, (float Length, float Width)> Pieces = new();
+        private static readonly Dictionary<IntPtr, (GameObject Go, float Length, float Width)> Pieces = new();
+
+        /// <summary>A seated round's piece (projectile or charge), for the fragment test. Destroyed pieces are pruned as the table grows.</summary>
+        internal static void Register(GameObject piece, float length, float width)
+        {
+            if (Pieces.Count >= 512)
+            {
+                var dead = new List<IntPtr>();
+                foreach (var kv in Pieces) if (kv.Value.Go == null || kv.Value.Go.WasCollected) dead.Add(kv.Key);
+                foreach (var k in dead) Pieces.Remove(k);
+            }
+            Pieces[piece.Pointer] = (piece, length, width);
+        }
         private static readonly System.Random rng = new();
 
         internal static void BeforeApply(PenetrationSimulation ps)
@@ -54,7 +66,7 @@ namespace AmmoOverhaul
         private static bool Crosses(GameObject piece, Vector3 a, Vector3 e, float fragR, out float t, out float width)
         {
             t = 0f; width = 0f;
-            if (piece == null || piece.WasCollected || !Pieces.TryGetValue(piece.Pointer, out var dim)) return false;
+            if (piece == null || piece.WasCollected || !Pieces.TryGetValue(piece.Pointer, out var dim) || dim.Go != piece) return false;
             var tr = piece.transform;
             Vector3 p0 = tr.position, p1 = p0 + tr.forward * dim.Length;
             width = dim.Width;

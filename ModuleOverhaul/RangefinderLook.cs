@@ -30,6 +30,8 @@ namespace ModuleOverhaul
     internal static class RangefinderLook
     {
         private const float RadioX = 0.317f;          // the radio component's box length, scaled by the part's x scale
+        private const float RadioY = 0.178f;          // its box height, scaled by the part's y scale: the tube diameter
+        internal const float MinDiameter = 0.12f, MaxDiameter = 0.40f;
         private const float RefreshSeconds = 1f;      // materials are copied again this often (paint changes in the designer)
 
         private sealed class Entry
@@ -40,7 +42,8 @@ namespace ModuleOverhaul
             public Mesh Mesh;
             public MeshRenderer Renderer;
             public Material Outer;
-            public float Baseline = -1f, NextRefresh;
+            public float Baseline = -1f, K = 1f, NextRefresh;
+            public Vector3 PartScale;
             public bool Laser;
             public string Source = "";
             public BakedLook.Baked Baked;
@@ -107,6 +110,8 @@ namespace ModuleOverhaul
             if (baked == null) { if (!BakedLook.Failed(e.Laser ? "laser rangefinder" : "stereo rangefinder")) Hide(e); return; }   // still baking: hidden
             if (e.Look == null) Create(e);
             BakedLook.PlaceLook(e.Look.transform, e.Radio); // world scale 1 (the model is in metres), turned and mirrored as the game's own model
+            float k = e.Laser ? 1f : Diameter(e.Radio) / (2f * Stereo.R);   // the stereo scales evenly with its diameter
+            if (!e.Laser) e.Look.transform.localScale *= k;
             BakedLook.SyncHighlight(e.Renderer, e.Radio);
             e.Baked = baked;
 
@@ -119,13 +124,13 @@ namespace ModuleOverhaul
                     Plugin.Verb($"Laser rangefinder: model built (part scale {ls.x:0.###}, {ls.y:0.###}, {ls.z:0.###}), {e.Mesh.vertexCount} vertices.");
                 }
             }
-            else if (Mathf.Abs(Mathf.Clamp(RadioX * Mathf.Abs(ls.x), Stereo.MinBaseline, Stereo.MaxBaseline) - e.Baseline) > 0.0005f)
+            else if (Mathf.Abs(Baseline(e.Radio) - e.Baseline) > 0.0005f || Mathf.Abs(k - e.K) > 0.0005f || (PartScale(e.Radio) - e.PartScale).sqrMagnitude > 1e-8f)
             {
-                float b = Mathf.Clamp(RadioX * Mathf.Abs(ls.x), Stereo.MinBaseline, Stereo.MaxBaseline);
-                Rebuild(e, Stereo.Build(b));
-                SetBoxes(e, b, ls);
-                e.Baseline = b;
-                Plugin.Verb($"Stereoscopic rangefinder: baseline {b:0.000} m (part scale {ls.x:0.###}, {ls.y:0.###}, {ls.z:0.###}), {e.Mesh.vertexCount} vertices.");
+                float b = Baseline(e.Radio);
+                Rebuild(e, Stereo.Build(b / k));   // in model units: the look's scale k brings it to b
+                SetBoxes(e, b, k, PartScale(e.Radio));   // the boxes are in the part's scaled units
+                e.Baseline = b; e.K = k; e.PartScale = PartScale(e.Radio);
+                Plugin.Verb($"Stereoscopic rangefinder: baseline {b:0.000} m, diameter {2f * Stereo.R * k:0.000} m (part scale {PartScaleX(e.Radio):0.###}), {e.Mesh.vertexCount} vertices.");
             }
 
             Hide(e);
@@ -134,6 +139,28 @@ namespace ModuleOverhaul
                 e.NextRefresh = Time.unscaledTime + RefreshSeconds;
                 Materials(e);
             }
+        }
+
+        /// <summary>The part's x scale as the designer sets it: on the part's own scale, not the transform (which stays at 1).</summary>
+        private static float PartScaleX(Radio r) => PartScale(r).x;
+
+        private static float PartScaleY(Radio r) => PartScale(r).y;
+
+        private static Vector3 PartScale(Radio r)
+        {
+            Vector3 s;
+            try { s = r.VehicleTransform != null ? r.VehicleTransform.Scale : r.transform.lossyScale; } catch { s = r.transform.lossyScale; }
+            return new Vector3(Mathf.Abs(s.x), Mathf.Abs(s.y), Mathf.Abs(s.z));
+        }
+
+        /// <summary>The tube diameter the part's height sets.</summary>
+        internal static float Diameter(Radio r) => Mathf.Clamp(RadioY * PartScaleY(r), MinDiameter, MaxDiameter);
+
+        /// <summary>The baseline the part's width sets (its limits scale with the diameter, as the whole model does).</summary>
+        internal static float Baseline(Radio r)
+        {
+            float k = Diameter(r) / (2f * Stereo.R);
+            return k * Mathf.Clamp(RadioX * PartScaleX(r) / k, Stereo.MinBaseline, Stereo.MaxBaseline);
         }
 
         private static VehicleRendererGroup Group(Radio r) =>
@@ -172,10 +199,11 @@ namespace ModuleOverhaul
         }
 
         /// <summary>The required-space boxes, in the part's own (scaled) frame: each head, and the pipe between them.</summary>
-        private static void SetBoxes(Entry e, float b, Vector3 ls)
+        private static void SetBoxes(Entry e, float b, float k, Vector3 ls)
         {
             if (e.Boxes == null || e.Boxes.Length < 3) return;
-            float ax = Mathf.Abs(ls.x), ay = Mathf.Abs(ls.y), az = Mathf.Abs(ls.z);
+            b /= k;   // measured in model units, then the scale divides by ls / k
+            float ax = Mathf.Abs(ls.x) / k, ay = Mathf.Abs(ls.y) / k, az = Mathf.Abs(ls.z) / k;
             float head = Stereo.HeadLength + Stereo.Extension(b);
             float zMin = -Stereo.R, zMax = Stereo.R + Stereo.HoodReach, ySize = 2f * Stereo.R;
             float cx = b * 0.5f - head * 0.5f;
@@ -302,11 +330,12 @@ namespace ModuleOverhaul
                 yield return ("Laser rangefinder", new Vector3(0f, Models.LaserModel.SlotY, Models.LaserModel.GlassZ + ahead));
                 yield break;
             }
-            float b = Mathf.Clamp(0.317f * Mathf.Abs(r.transform.lossyScale.x), Models.StereoModel.MinBaseline, Models.StereoModel.MaxBaseline);
-            float x = b * 0.5f - Models.StereoModel.HeadLength * 0.5f + Models.StereoModel.WindowShift;
-            float z = Models.StereoModel.LensFace + ahead;
-            yield return ("Stereoscopic rangefinder left optic", new Vector3(-x, Models.StereoModel.R, z));
-            yield return ("Stereoscopic rangefinder right optic", new Vector3(x, Models.StereoModel.R, z));
+            float k = RangefinderLook.Diameter(r) / (2f * Models.StereoModel.R);
+            float b = RangefinderLook.Baseline(r) / k;
+            float x = k * (b * 0.5f - Models.StereoModel.HeadLength * 0.5f + Models.StereoModel.WindowShift);
+            float z = k * Models.StereoModel.LensFace + ahead;
+            yield return ("Stereoscopic rangefinder left optic", new Vector3(-x, k * Models.StereoModel.R, z));
+            yield return ("Stereoscopic rangefinder right optic", new Vector3(x, k * Models.StereoModel.R, z));
         }
 
         private static bool Blocked(Radio r, Vector3 model, out string what)

@@ -20,6 +20,7 @@ namespace BattleOverhaul
         private static readonly string[] EnemyWords = { "Anvil", "Bastion", "Cinder", "Dagger", "Ember", "Falcon", "Granite", "Hammer" };
         private static readonly Dictionary<IntPtr, string> enemyCallsign = new();
         private static int enemyNext;
+        private static int killScene = int.MinValue;
 
         private static void ResetKills() { kills.Clear(); killReported.Clear(); teamOf.Clear(); enemyCallsign.Clear(); enemyNext = 0; ownTeam = -1; }
 
@@ -63,6 +64,9 @@ namespace BattleOverhaul
         private static void KillScan(Sprocket.Vehicles.VehicleBehaviour[] all, int team)
         {
             if (team < 0) return;
+            // A new battle (scene) starts clean, whether or not the map is on: nothing from the last one is reported.
+            int scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().handle;
+            if (scene != killScene) { ResetKills(); killScene = scene; }
             if (ownTeam != team) { if (ownTeam >= 0) ResetKills(); ownTeam = team; }
             var present = new HashSet<IntPtr>();
             foreach (var v in all)

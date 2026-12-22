@@ -608,7 +608,7 @@ namespace ModuleOverhaul
             feed.Begin = k => Begin(e, k);
             feed.Returned = k => { for (int i = 0; i < e.Seats.Length; i++) if (e.Seats[i] < 0) { e.Seats[i] = k; return; } };
             feed.Rammed = k => { e.RamClock = Time.time; e.ReadyAt = Time.time + ReturnSeconds(e) / Speed(e); };
-            feed.Rounds = () => SeatRounds(e.ShownType, e.SeatProj, e.SeatCharge, e.Feed != null && e.Feed.Cycling ? e.CycleSeat : -1);
+            feed.Rounds = () => SeatRounds(e.ShownType, e.Seats, e.SeatProj, e.SeatCharge, e.Feed != null && e.Feed.Cycling ? e.CycleSeat : -1);
             feed.Aborted = k =>
             {
                 if (e.CycleSeat >= 0 && e.CycleSeat < e.Seats.Length && e.Seats[e.CycleSeat] < 0) e.Seats[e.CycleSeat] = k;
@@ -623,12 +623,13 @@ namespace ModuleOverhaul
         }
 
         /// <summary>The rounds drawn in the seats, for hits (Ammo Overhaul); the seat being cycled is left out.</summary>
-        internal static List<AmmoOverhaul.SeatRound> SeatRounds(int[] shown, GameObject[] proj, GameObject[] charge, int cycling)
+        internal static List<AmmoOverhaul.SeatRound> SeatRounds(int[] shown, int[] seats, GameObject[] proj, GameObject[] charge, int cycling)
         {
             var list = new List<AmmoOverhaul.SeatRound>();
             if (shown == null || proj == null || charge == null) return list;
             for (int i = 0; i < shown.Length && i < proj.Length && i < charge.Length; i++)
-                if (shown[i] >= 0 && i != cycling && (proj[i] != null || charge[i] != null))
+                // A seat already emptied (a round destroyed this frame, before the drawn pieces catch up) is skipped.
+                if (shown[i] >= 0 && i != cycling && (seats == null || i >= seats.Length || seats[i] >= 0) && (proj[i] != null || charge[i] != null))
                     list.Add(new AmmoOverhaul.SeatRound { Seat = i, Type = shown[i], Projectile = proj[i], Charge = charge[i] });
             return list;
         }

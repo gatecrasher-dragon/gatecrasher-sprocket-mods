@@ -53,8 +53,9 @@ namespace AmmoOverhaul
         internal static void Launched(int id)
         {
             if (shooterOf.Count > 4096) { shooterOf.Clear(); labelOf.Clear(); }
-            if (launchingShell != null) labelOf[id] = launchingShell;
-            if (Launching != null) shooterOf[id] = Launching;
+            // Set or clear both: the register reuses IDs (a new battle restarts them), so nothing from an earlier shell may stay.
+            if (launchingShell != null) labelOf[id] = launchingShell; else labelOf.Remove(id);
+            if (Launching != null) shooterOf[id] = Launching; else shooterOf.Remove(id);
         }
 
         internal static (int, GameObject, string) Enter(int id, Sprocket.DamageModelling.ProjectileDefinition def)
@@ -137,6 +138,9 @@ namespace AmmoOverhaul
                                       typeof(Sprocket.DamageModelling.ShrapnelProjectileFunction) })
                 foreach (var n in new[] { "HitDamageModel", "HitPhysicsObject", "Detonate" })
                 {
+                    // Shrapnel's HitDamageModel is a two-byte "return 4" stub whose native code is shared with unrelated methods
+                    // (BsonArray.get_Type, a mesh edit's callee): hooking it crashed face deletion in the designer.
+                    if (t == typeof(Sprocket.DamageModelling.ShrapnelProjectileFunction) && n == "HitDamageModel") continue;
                     var m = HarmonyLib.AccessTools.DeclaredMethod(t, n);
                     if (m != null) yield return m;
                 }
