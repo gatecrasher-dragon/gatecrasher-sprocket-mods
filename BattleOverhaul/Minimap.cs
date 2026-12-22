@@ -99,10 +99,15 @@ namespace BattleOverhaul
         private static void Tick()
         {
             ApplyPendingScale(); // the options menu works outside battles too
-            if (!Plugin.MinimapOn.Value) { Close(); return; }
             float now = Time.unscaledTime;
+            if (!Plugin.MinimapOn.Value)
+            {
+                Close();
+                if (Plugin.KillfeedOn.Value && now >= nextScan) { nextScan = now + 0.5f; Scan(); } // the killfeed works without the map
+                return;
+            }
             if (now >= nextScan) { nextScan = now + 0.5f; Scan(); }
-            bool inBattle = marks.Count > 0 && marks.Exists(m => m.Kind == 1);
+            bool inBattle = marks.Count > 0 && playerIn;
             if (!inBattle)
             {
                 Close();
@@ -206,6 +211,9 @@ namespace BattleOverhaul
             bool moving = false;
             try { var cts = c.oneOffMoveOrderCts; moving = cts != null && !cts.IsCancellationRequested; } catch { }
             if (!moving) orders.Remove(m.Root);
+            GameObject go = null;
+            try { go = m.T != null ? m.T.root.gameObject : null; } catch { }
+            if (ModBridge.Repairing(go)) return "Repairing";
             try { if (c.HaltReason == Sprocket.ArtificialIntelligence.HaltReason.Ordered) return "Halted"; } catch { }
             string fight = "";
             try
@@ -222,6 +230,7 @@ namespace BattleOverhaul
                     Sprocket.ArtificialIntelligence.CommanderPlan.Scout => "Scouting",
                     _ => seen > 0 ? "Engaging" : "",
                 };
+                if (c.HaltReason != Sprocket.ArtificialIntelligence.HaltReason.Firing && ModBridge.Doing(go) is string ours) fight = ours; // AI Overhaul's own moves and tactics
                 if (seen > 0) fight += $", {seen} enem{(seen == 1 ? "y" : "ies")} in sight";
             }
             catch { }
@@ -238,6 +247,7 @@ namespace BattleOverhaul
         private static float? pendingScale;
         private static Il2CppSystem.Action<float> onScale;
         private static Il2CppSystem.Action<bool> onShow;
+        private static Il2CppSystem.Action<bool> onKills;
 
         /// <summary>Gameplay options get a "Show map" toggle (minimap and large map) and a "Map scale (%)" slider. The value is kept while the slider is dragged and applied on release.</summary>
         private static void OptionsGUI(Sprocket.UI.IGUILayout layout)
@@ -250,6 +260,8 @@ namespace BattleOverhaul
                 onShow ??= Il2CppInterop.Runtime.DelegateSupport.ConvertDelegate<Il2CppSystem.Action<bool>>(new Action<bool>(v => Plugin.MinimapOn.Value = v));
                 var d = new Sprocket.UI.IGUIElementDrawer(layout.Pointer);
                 d.ToggleField("Show map", Plugin.MinimapOn.Value, onShow, "");
+                onKills ??= Il2CppInterop.Runtime.DelegateSupport.ConvertDelegate<Il2CppSystem.Action<bool>>(new Action<bool>(v => Plugin.KillfeedOn.Value = v));
+                d.ToggleField("Show killfeed", Plugin.KillfeedOn.Value, onKills, "");
                 d.Slider("Map scale (%)", shown, 75, 200, onScale);
             }
             catch (Exception e) { Plugin.Logger.LogWarning("Map scale option: " + e.Message); }
@@ -317,11 +329,14 @@ namespace BattleOverhaul
         private static void Scan()
         {
             marks.Clear();
+            playerIn = false;
             var all = UnityEngine.Object.FindObjectsOfType<VehicleBehaviour>();
             if (all == null || all.Length == 0) return;
             int team = -1;
             foreach (var v in all) if (v != null && v.ControlType == Sprocket.Vehicles.Control.ControlType.Player) { team = (Id(v) >> 24) & 0xFF; break; }
+            playerIn = team >= 0;
             if (team < 0) return;
+            KillScan(all, team);
             var seen = new HashSet<IntPtr>();
             var log = loggedVehicles ? null : new System.Text.StringBuilder();
             foreach (var v in all)
@@ -337,13 +352,17 @@ namespace BattleOverhaul
                 var body = v.Rigidbody;
                 var tr = body != null ? body.transform : v.transform;
                 var p = tr.position; var f = tr.forward;
-                byte kind = ct == Sprocket.Vehicles.Control.ControlType.Player ? (byte)1 : ct == Sprocket.Vehicles.Control.ControlType.None ? (byte)2 : (byte)0;
+                bool dead = ct == Sprocket.Vehicles.Control.ControlType.None || ModBridge.KnockedOut(root.gameObject);
+                byte kind = dead ? (byte)2 : ct == Sprocket.Vehicles.Control.ControlType.Player ? (byte)1 : (byte)0;
                 Callsign(root.Pointer, kind == 1);
                 marks.Add(new Mark { X = p.x, Z = p.z, Yaw = Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg, Kind = kind, T = tr, Root = root.Pointer });
             }
             try { Intel(all, team); } catch (Exception e) { Plugin.Logger.LogWarning("Minimap intel: " + e.Message); }
             if (log != null) { loggedVehicles = true; Plugin.Logger.LogInfo($"Minimap: player team {team}; vehicles:{log}"); }
         }
+
+        /// <summary>A player-controlled vehicle is in the battle (alive or knocked out): the map shows while it is.</summary>
+        private static bool playerIn;
 
         private static unsafe int Id(VehicleBehaviour v) { var e = v.ID; return *(int*)&e; }
 
@@ -597,7 +616,7 @@ namespace BattleOverhaul
 
         private static void Layout()
         {
-            showing = map != null && buildRow < 0 && marks.Exists(m => m.Kind == 1) && Plugin.MinimapOn.Value && !PhotoMode;
+            showing = map != null && buildRow < 0 && playerIn && Plugin.MinimapOn.Value && !PhotoMode;
             if (PhotoMode && open) Close();
             if (!showing) { if (canvasGo != null && canvasGo.activeSelf) canvasGo.SetActive(false); return; }
             EnsureCanvas();
@@ -790,7 +809,9 @@ namespace BattleOverhaul
         /// <summary>Grid letters and numbers, and the grid size on the large map (IMGUI text, y down).</summary>
         private void OnGUI()
         {
-            if (failed || !showing) return;
+            if (failed) return;
+            try { if (Event.current != null && Event.current.type == EventType.Repaint) DrawKills(); } catch (Exception e) { Plugin.Logger.LogWarning("Killfeed: " + e.Message); }
+            if (!showing) return;
             try
             {
                 if (Event.current == null || Event.current.type != EventType.Repaint) return;

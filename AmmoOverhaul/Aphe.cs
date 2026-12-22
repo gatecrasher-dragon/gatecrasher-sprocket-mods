@@ -1072,6 +1072,7 @@ namespace AmmoOverhaul
                 try { normal = hit.ModelHit.Normal; } catch { }
                 if (motionLogged < 40 && Plugin.Verbose.Value) { motionLogged++; LogMotion(projectile.ID, hit, velocity); }
                 __state = ShellFeed.Begin(projectile.ID, kind, def.Mass, def.Diameter, velocity, normal, constant, aphe);
+                KillCredit.Hit(hit.ModelHit.Model, projectile.ID, $"{def.Diameter * 1000f:0} mm {AmmoKinds.Label(kind)}");
                 // War Thunder's ricochet table on the struck face, before the game simulates the hit (HEAT: HeatHit).
                 if (ShellRicochet.Try(__instance, ref projectile, ref hit, kind, rodType?.Spec, __state))
                 {

@@ -224,6 +224,7 @@ namespace ModuleOverhaul
         private void OnGUI()
         {
             if (failed) return;
+            AutoloaderOverlay.Draw();
             try
             {
                 if (Event.current == null || Event.current.type != EventType.Repaint) return;

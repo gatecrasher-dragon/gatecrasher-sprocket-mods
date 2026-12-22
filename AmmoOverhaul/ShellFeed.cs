@@ -489,9 +489,10 @@ namespace AmmoOverhaul
                 nameof(ProjectileRegister.Sprocket_DamageModelling_IProjectileFactory_Launch));
         }
 
-        private static void Prefix(ProjectileRegister __instance, out int __state)
+        private static void Prefix(ProjectileRegister __instance, object[] __args, out int __state)
         {
             __state = -1;
+            KillCredit.BeginLaunch(__args);
             try { __state = __instance.nextID; ProjectileKill.Track(__instance); } catch { }
         }
 
@@ -518,6 +519,7 @@ namespace AmmoOverhaul
                     if (factor != 1f && loggedFactor.Add(kind))
                         Plugin.Verb($"{AmmoKinds.Label(kind)} launch: muzzle velocity x{factor:0.###} for its projectile mass, now {v.magnitude:0} m/s.");
                     ShellFeed.RecordLaunch(id, v.magnitude);
+                    if (fresh) KillCredit.Launched(id);
                     GunSight.OnLaunch(v, kind, fresh);
                 }
                 scaledUpTo[__instance.Pointer] = done;
@@ -548,6 +550,7 @@ namespace AmmoOverhaul
         private static void Prefix(VehicleHealthRegister __instance, int id, ref float value, out float __state)
         {
             __state = float.NaN;
+            if (value < 0f) KillCredit.Damaged(__instance);
             if (HeatHit.ApplyingJet)
             {
                 float mult = Math.Max(0f, HeatConfig.JetModuleDamageMultiplier.Value);

@@ -40,6 +40,7 @@ namespace ModuleOverhaul
             public AL.Round PendingRound; public N.Vector3 PendingSize; public float PendingTray;
             // Last evaluation
             public Extra Problem;
+            public Vector3 FrameO; public Quaternion FrameRot; public N.Vector3 PivotAt, BreechAt; // the check's frame, for the overlay
             public Cannon Cannon;
             public AL.Round Round;
             public N.Vector3 Size;
@@ -244,6 +245,7 @@ namespace ModuleOverhaul
 
             var pivot = Local(Pivot(best, out e.PivotFrom), origin, rot);
             var breech = Local(AutoloaderLook.BreechFace(bestBreech), origin, rot);   // the rear face, where the round goes in
+            e.FrameO = origin; e.FrameRot = rot; e.PivotAt = pivot; e.BreechAt = breech;
             e.Result = Rules.Check(e.Round, e.Size, pivot, breech);
             if (e.Result.Valid) e.Clip = Clipping(e, origin, rot);
             string note = $"Bustle autoloader: box {e.Size.X:0.00} x {e.Size.Y:0.00} x {e.Size.Z:0.00}, round {e.Round.Cal * 1000f:0}x{e.Round.Charge * 1000f:0} proj {e.Round.Proj * 1000f:0}, " +
@@ -329,6 +331,26 @@ namespace ModuleOverhaul
                 var (lo, hi) = info.Protrusions[k];
                 // Model frame to the part's: x mirrored, z = L/2 - z.
                 Box(k + 1, new Vector3(-hi.X, lo.Y, info.L * 0.5f - hi.Z), new Vector3(-lo.X, hi.Y, info.L * 0.5f - lo.Z));
+            }
+        }
+
+        /// <summary>Designer overlay: every bustle autoloader that will not work, outlined, with its tray line to the breech
+        /// (labelled with its length) and its line to the gun's trunnions.</summary>
+        internal static void Invalid(List<AutoloaderOverlay.Shape> shapes)
+        {
+            foreach (var e in entries.Values)
+            {
+                if (e == null || e.Frozen || e.Radio == null || e.Radio.WasCollected || Issues(e).Count == 0) continue;
+                var s = new AutoloaderOverlay.Shape { Part = e.Radio.transform };
+                if (e.Result != null && e.Problem == Extra.None && e.Result.Rounds > 0)
+                {
+                    Vector3 W(N.Vector3 p) => e.FrameO + e.FrameRot * new Vector3(p.X, p.Y, p.Z);
+                    var h = W(Rules.Hinge(BM.Measure(e.Round, e.Size, 0f)));
+                    var b = W(e.BreechAt);
+                    s.Lines.Add((h, b, $"{(b - h).magnitude:0.00} m"));
+                    s.Lines.Add((h, W(e.PivotAt), null));
+                }
+                shapes.Add(s);
             }
         }
 
@@ -423,6 +445,14 @@ namespace ModuleOverhaul
             feed.Begin = k => Begin(e, k);
             feed.Returned = k => { for (int i = 0; i < e.Seats.Length; i++) if (e.Seats[i] < 0) { e.Seats[i] = k; return; } };
             feed.Rammed = k => { e.Belt += e.Shift; e.Shift = 0f; e.CycleHolder = -1; };
+            feed.Rounds = () => AutoloaderLook.SeatRounds(e.ShownType, e.HolderProj, e.HolderCharge, e.CycleHolder);
+            feed.Aborted = k =>
+            {
+                if (e.CycleHolder >= 0 && e.CycleHolder < e.Seats.Length && e.Seats[e.CycleHolder] < 0) e.Seats[e.CycleHolder] = k;
+                else feed.Returned(k);
+                e.CycleHolder = -1; e.Shift = 0f;   // the belt goes back to its last rest position
+            };
+            feed.Destroyed = seat => { if (e.Seats != null && seat >= 0 && seat < e.Seats.Length) e.Seats[seat] = -1; };
             e.Feed = feed;
             AmmoOverhaul.AutoloaderApi.Attach(e.Cannon, feed);
             // Battle knows the gun's real trunnions: log the angle from them against the designer's.

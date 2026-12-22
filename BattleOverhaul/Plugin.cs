@@ -63,6 +63,7 @@ namespace BattleOverhaul
         internal static ConfigEntry<bool> AiPocketEscape;
         internal static ConfigEntry<bool> ReachMapOn;
         internal static ConfigEntry<bool> MinimapOn;
+        internal static ConfigEntry<bool> KillfeedOn;
         internal static ConfigEntry<float> MinimapScale;
         internal static ConfigEntry<bool> GrassFarLight;
         internal static ConfigEntry<bool> GrassGroundLight;
@@ -203,6 +204,7 @@ namespace BattleOverhaul
             AiPocketEscape = Config.Bind("Navigation", "Escape cut-off pockets", true, "An AI tank whose path cannot reach its destination from where it stands drives to a nearby point that can.");
             ReachMapOn = Config.Bind("Debug", "Navmesh reach map", false, "Writes BepInEx\\BattleOverhaul-reach.txt on the first unreachable AI destination of a battle.");
             MinimapOn = Config.Bind("Minimap", "Show minimap", true, "Battle minimap in the bottom right; M opens the large map.");
+            KillfeedOn = Config.Bind("Minimap", "Show killfeed", true, "Knocked-out vehicles above the minimap: killer, shell and victim, 10 s each.");
             MinimapScale = Config.Bind("Minimap", "Map scale", 100f, new ConfigDescription("Minimap size, percent.", new AcceptableValueRange<float>(75f, 200f)));
 #if PLAYTEST
             MinimapShots = Config.Bind("Debug", "Minimap screenshots", false, "Screenshots of the minimap and the large map in the next battle.");

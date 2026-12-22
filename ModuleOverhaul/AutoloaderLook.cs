@@ -45,6 +45,7 @@ namespace ModuleOverhaul
             public AL.Variant PendingV; public AL.Round PendingRound; public float PendingRadius, PendingLift;
             // Last evaluation
             public Extra Problem;
+            public Vector3 FrameO, FrameS, FrameU, FrameZ; public System.Numerics.Vector3 BreechAt; // the check's frame, for the overlay
             public Cannon Cannon;
             public AL.Round Round;
             public Rules.Result Result;
@@ -368,6 +369,7 @@ namespace ModuleOverhaul
             float ringY = Vector3.Dot(rd, up), axisOff = onHull ? 0f : (rd - ringY * up).magnitude;
             float ringR = 0f;
             try { ringR = ring.RingRadius; } catch { }
+            e.FrameO = origin; e.FrameS = side; e.FrameU = up; e.FrameZ = station; e.BreechAt = breech;
             e.Result = Rules.Check(v, e.Round, e.Radius, ringY, ringR, breech, axisOff);
             e.Clip = null;
             if (e.Result.Issues.Count == 0) e.Clip = Clipping(e, origin, side, up, station, ringY);
@@ -606,9 +608,29 @@ namespace ModuleOverhaul
             feed.Begin = k => Begin(e, k);
             feed.Returned = k => { for (int i = 0; i < e.Seats.Length; i++) if (e.Seats[i] < 0) { e.Seats[i] = k; return; } };
             feed.Rammed = k => { e.RamClock = Time.time; e.ReadyAt = Time.time + ReturnSeconds(e) / Speed(e); };
+            feed.Rounds = () => SeatRounds(e.ShownType, e.SeatProj, e.SeatCharge, e.Feed != null && e.Feed.Cycling ? e.CycleSeat : -1);
+            feed.Aborted = k =>
+            {
+                if (e.CycleSeat >= 0 && e.CycleSeat < e.Seats.Length && e.Seats[e.CycleSeat] < 0) e.Seats[e.CycleSeat] = k;
+                else feed.Returned(k);
+                e.CycleSeat = -1; e.AnimSeat = -1;
+                e.Rig?.SetActive(-1);
+            };
+            feed.Destroyed = seat => { if (e.Seats != null && seat >= 0 && seat < e.Seats.Length) e.Seats[seat] = -1; };
             e.Feed = feed;
             AmmoOverhaul.AutoloaderApi.Attach(e.Cannon, feed);
             Plugin.Logger.LogInfo($"Autoloader: {feed.Name} on {e.Cannon.name}, {total} rounds in {n} seats ({string.Join(", ", Describe(counts))}).");
+        }
+
+        /// <summary>The rounds drawn in the seats, for hits (Ammo Overhaul); the seat being cycled is left out.</summary>
+        internal static List<AmmoOverhaul.SeatRound> SeatRounds(int[] shown, GameObject[] proj, GameObject[] charge, int cycling)
+        {
+            var list = new List<AmmoOverhaul.SeatRound>();
+            if (shown == null || proj == null || charge == null) return list;
+            for (int i = 0; i < shown.Length && i < proj.Length && i < charge.Length; i++)
+                if (shown[i] >= 0 && i != cycling && (proj[i] != null || charge[i] != null))
+                    list.Add(new AmmoOverhaul.SeatRound { Seat = i, Type = shown[i], Projectile = proj[i], Charge = charge[i] });
+            return list;
         }
 
         private static IEnumerable<string> Describe(int[] counts)
@@ -811,6 +833,32 @@ namespace ModuleOverhaul
         }
 
         /// <summary>Designer issue texts for a carousel (labels only).</summary>
+        /// <summary>Designer overlay: every autoloader that will not work, outlined, with its ram line to the breech and the breech's
+        /// way to the nearest spot that would work (labelled with the distance).</summary>
+        internal static void Invalid(List<AutoloaderOverlay.Shape> shapes)
+        {
+            foreach (var e in entries.Values)
+            {
+                if (e == null || e.Frozen || e.Radio == null || e.Radio.WasCollected || Issues(e).Count == 0) continue;
+                var s = new AutoloaderOverlay.Shape { Part = e.Radio.transform };
+                var r = e.Result;
+                if (r != null && e.Problem == Extra.None)
+                {
+                    Vector3 W(float x, float y, float z) => e.FrameO + e.FrameS * x + e.FrameU * y + e.FrameZ * z;
+                    var b = e.BreechAt;
+                    var at = W(b.X, b.Y, b.Z);
+                    s.Lines.Add((W(0f, r.RamY, r.NoseZ), at, null));
+                    float tx = Mathf.Clamp(b.X, -Rules.MaxOffset, Rules.MaxOffset);
+                    float ty = Mathf.Clamp(b.Y, r.RamYMin, Mathf.Max(r.RamYMin, r.RamYMax));
+                    float tz = Mathf.Clamp(b.Z, r.BreechZMin, r.BreechZMax);
+                    var to = W(tx, ty, tz);
+                    float d = (to - at).magnitude;
+                    if (d > 0.005f) s.Lines.Add((at, to, $"{d:0.00} m"));
+                }
+                shapes.Add(s);
+            }
+        }
+
         internal static List<string> Issues(Entry e)
         {
             var list = new List<string>();

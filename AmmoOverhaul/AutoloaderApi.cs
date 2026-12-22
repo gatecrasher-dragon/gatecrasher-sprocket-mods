@@ -127,6 +127,7 @@ namespace AmmoOverhaul
                 var art = MissileArt.Get(key);
                 if (art == null || length <= 0f) return null;
                 var holder = new UnityEngine.GameObject(charge ? "charge" : "projectile");
+                LoaderDamage.Pieces[holder.Pointer] = (length, charge ? dia * 1.04f : dia);
                 holder.layer = layer;
                 if (parent != null) holder.transform.SetParent(parent, false);
                 var go = MissileArt.Spawn(art, holder.transform, "art", layer);

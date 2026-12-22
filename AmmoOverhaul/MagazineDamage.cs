@@ -28,8 +28,8 @@ namespace AmmoOverhaul
     /// </summary>
     internal static class MagazineDamage
     {
-        private static ConfigEntry<bool> enabled;
-        private static ConfigEntry<float> toughness, cookoffChance;
+        internal static ConfigEntry<bool> enabled;
+        internal static ConfigEntry<float> toughness, cookoffChance;
 
         internal static void Bind(ConfigFile config)
         {
@@ -209,7 +209,7 @@ namespace AmmoOverhaul
         }
 
         /// <summary>Shortest distance between segments a-b and c-d; t is how far along a-b (0-1) the closest point is.</summary>
-        private static float SegmentDistance(Vector3 a, Vector3 b, Vector3 c, Vector3 d, out float t)
+        internal static float SegmentDistance(Vector3 a, Vector3 b, Vector3 c, Vector3 d, out float t)
         {
             Vector3 u = b - a, v = d - c, w = a - c;
             float uu = Vector3.Dot(u, u), uv = Vector3.Dot(u, v), vv = Vector3.Dot(v, v), uw = Vector3.Dot(u, w), vw = Vector3.Dot(v, w);
@@ -264,6 +264,8 @@ namespace AmmoOverhaul
         {
             try { MagazineDamage.BeforeApply(__instance); }
             catch (Exception e) { Plugin.Logger.LogError($"Magazine damage failed: {e}"); }
+            try { LoaderDamage.BeforeApply(__instance); }
+            catch (Exception e) { Plugin.Logger.LogError($"Autoloader round damage failed: {e}"); }
         }
     }
 

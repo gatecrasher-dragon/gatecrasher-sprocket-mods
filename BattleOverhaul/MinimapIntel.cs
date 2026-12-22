@@ -25,7 +25,7 @@ namespace BattleOverhaul
         private static Texture2D crossTex;
         private static readonly Color EnemyCol = new(0.92f, 0.22f, 0.16f), AllyCol = new(0.28f, 0.58f, 1f), PlayerCol = new(1f, 0.84f, 0.18f);
 
-        private static void ResetIntel() { enemies.Clear(); deadEnemies.Clear(); crosses.Clear(); alliesAlive.Clear(); shotSeen = shotCross = false; intelLogAt = 0f; }
+        private static void ResetIntel() { ResetKills(); enemies.Clear(); deadEnemies.Clear(); crosses.Clear(); alliesAlive.Clear(); shotSeen = shotCross = false; intelLogAt = 0f; }
 
         public static void PatchSight(Harmony h)
         {
@@ -50,7 +50,7 @@ namespace BattleOverhaul
                 if (!present.Add(root.Pointer)) continue;
                 if (deadEnemies.Contains(root.Pointer)) continue;
                 var body = v.Rigidbody; var tr = body != null ? body.transform : v.transform;
-                if (v.ControlType == Sprocket.Vehicles.Control.ControlType.None) { EnemyDied(root.Pointer, tr, now); continue; }
+                if (v.ControlType == Sprocket.Vehicles.Control.ControlType.None || ModBridge.KnockedOut(root.gameObject)) { EnemyDied(root.Pointer, tr, now); continue; }
                 if (!enemies.ContainsKey(root.Pointer)) enemies[root.Pointer] = new Enemy { T = tr };
             }
             foreach (var k in new List<IntPtr>(enemies.Keys)) if (!present.Contains(k)) EnemyDied(k, null, now);

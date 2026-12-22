@@ -20,7 +20,7 @@ namespace AmmoOverhaul
     {
         /// <summary>Rounds per ammo type (AutoloaderApi.Labels order). Set by the owner; Ammo Overhaul counts them down.</summary>
         public readonly int[] Stock = new int[AmmoKinds.Count];
-        /// <summary>Power, fire control and the mechanism itself; while false the cycle pauses and the crew loads.</summary>
+        /// <summary>Power, fire control and the mechanism itself; while false a cycle under way is dropped (Aborted) and the crew loads.</summary>
         public bool Working = true;
         /// <summary>A cycle starts for this type: the owner picks the seat and returns the seconds until the round is rammed.</summary>
         public Func<int, float> Begin;
@@ -28,7 +28,15 @@ namespace AmmoOverhaul
         public Action<int> Returned;
         /// <summary>The cycle's round is in the gun.</summary>
         public Action<int> Rammed;
+        /// <summary>The cycle was dropped before the ram (the mechanism stopped working): its round of this type went back into the
+        /// loader (Stock already counts it); the owner puts it back in its seat and resets the cycle. Null: Returned is called.</summary>
+        public Action<int> Aborted;
         public string Name = "autoloader";
+        /// <summary>The rounds sitting in the loader, for hits: seat, ammo type and the drawn pieces from AutoloaderApi.SpawnPiece
+        /// (either may be null). Null: the loader's rounds cannot be hit.</summary>
+        public Func<List<SeatRound>> Rounds;
+        /// <summary>A seated round was destroyed by a hit (already taken from Stock): the owner empties the seat.</summary>
+        public Action<int> Destroyed;
         /// <summary>The loadout to restock towards (rounds per type); null: no restocking.</summary>
         public int[] Full;
         /// <summary>The mechanism is not destroyed (restocking needs only this, not power or a loader).</summary>
@@ -63,8 +71,23 @@ namespace AmmoOverhaul
         internal int LoadedType = -1;
     }
 
+    /// <summary>One round in a loader seat.</summary>
+    public sealed class SeatRound
+    {
+        public int Seat, Type;
+        public UnityEngine.GameObject Projectile, Charge;
+    }
+
     internal static class AutoloaderFeeds
     {
+        /// <summary>Every linked feed with its gun.</summary>
+        internal static List<(Cannon Cannon, AutoloaderFeed Feed)> All()
+        {
+            var list = new List<(Cannon, AutoloaderFeed)>();
+            foreach (var kv in byCannon) if (cannonObj.TryGetValue(kv.Key, out var c) && c != null && !c.WasCollected) list.Add((c, kv.Value));
+            return list;
+        }
+
         private static readonly Dictionary<IntPtr, AutoloaderFeed> byCannon = new();   // Cannon pointer
         private static readonly Dictionary<IntPtr, Cannon> cannonObj = new();   // the gun object each feed was linked to
         private static readonly Dictionary<IntPtr, IntPtr> cannonOfTask = new();
@@ -381,7 +404,7 @@ namespace AmmoOverhaul
             if (feed.Cycling)
             {
                 tookFrame[task.Pointer] = Time.frameCount;
-                if (!feed.Working) return false;   // the mechanism pauses
+                if (!feed.Working) { Abort(feed); return true; }   // the mechanism stopped: the round goes back and the crew loads
                 var behaviour = LauncherRuntime.BehaviourOf(task);
                 bool inPosition = LoadingPosition.Hold(feed.Owner, LauncherRuntime.CannonOf(behaviour), behaviour,
                     new List<Vector2> { new Vector2(feed.LoadAngle - 0.5f, feed.LoadAngle + 0.5f) });
@@ -432,6 +455,20 @@ namespace AmmoOverhaul
             tookFrame[task.Pointer] = Time.frameCount;
             Plugin.Verb($"Autoloader: {feed.Name} cycling {want} ({feed.Stock[kind]} left), rammed in {feed.RamAt:0.0} s.");
             return false;
+        }
+
+        /// <summary>Drops the cycle before the ram: the round back into the loader, the gun released from its loading position.</summary>
+        private static void Abort(AutoloaderFeed feed)
+        {
+            int t = feed.Type;
+            feed.Cycling = false;
+            feed.WaitingForGun = false;
+            feed.Elapsed = 0f;
+            LoadingPosition.Release(feed.Owner);
+            if (t < 0 || t >= feed.Stock.Length) return;
+            feed.Stock[t]++;
+            try { if (feed.Aborted != null) feed.Aborted(t); else feed.Returned?.Invoke(t); } catch { }
+            Plugin.Verb($"Autoloader: {feed.Name} stopped mid-cycle; the {AmmoKinds.Label(t)} round went back and the crew loads by hand.");
         }
 
         private static void Complete(LoadTask task, AutoloaderFeed feed)
