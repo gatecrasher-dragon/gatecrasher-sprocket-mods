@@ -36,7 +36,8 @@ namespace BattleOverhaul
 
         private static bool Seen(Enemy e, float now) => e.SeenAt >= 0f && now - e.SeenAt < SeenHold;
 
-        /// <summary>From Scan (every 0.5 s): enemy list, deaths, and the player's own line of sight.</summary>
+        /// <summary>From Scan (every 0.5 s): enemy list, deaths, and the player's own line of sight (terrain, then the same
+        /// foliage, smoke and house test the AI gets).</summary>
         private static void Intel(VehicleBehaviour[] all, int team)
         {
             float now = Time.time;
@@ -76,7 +77,10 @@ namespace BattleOverhaul
                 if (e.T == null || e.T.WasCollected) continue;
                 var p = e.T.position + Vector3.up * 1.5f;
                 if ((p - eye).sqrMagnitude > PlayerSightRange * PlayerSightRange) continue;
-                if (!Physics.Linecast(eye, p, terrainMask, QueryTriggerInteraction.Ignore)) See(e, now);
+                if (Physics.Linecast(eye, p, terrainMask, QueryTriggerInteraction.Ignore)) continue;
+                bool hidden = false;
+                try { hidden = TreeConcealment.Hidden(eye, p); } catch { }
+                if (!hidden) See(e, now); // forests, smoke, dust and houses hide them from the player as from the AI
             }
         }
 

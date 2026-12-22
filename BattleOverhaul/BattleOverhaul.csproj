@@ -83,6 +83,8 @@
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Core.UI.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Unity.TextMeshPro.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.UI.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\DynamicGUI.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Tooltips.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.IMGUIModule.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.UIModule.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\UnityEngine.TextRenderingModule.dll" Private="false" />

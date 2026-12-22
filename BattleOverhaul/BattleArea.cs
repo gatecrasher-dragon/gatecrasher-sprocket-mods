@@ -7,9 +7,9 @@ using UnityEngine;
 namespace BattleOverhaul
 {
     /// <summary>
-    /// Generated maps: a square battle area of the chosen size. The template's four world-border walls move out (or in)
-    /// around the same centre, the spawn groups spread with them, and WorldBounds.size follows. The cap is the
-    /// full-resolution terrain around that centre, less the wall thickness and a margin.
+    /// Generated maps: a square battle area. The template's four world-border walls move out (or in) around the same
+    /// centre, the spawn groups spread with them, and WorldBounds.size follows. The cap is the full-resolution terrain
+    /// around that centre: the walls stand just outside it.
     /// </summary>
     internal static class BattleArea
     {
@@ -39,7 +39,7 @@ namespace BattleOverhaul
             float th = wb.thickness;
             float cx = u.center.x, cz = u.center.z;
             float oldW = u.size.x - 2f * th, oldD = u.size.z - 2f * th;
-            float maxHalf = Math.Min(Math.Min(cx - terrain.x0, terrain.x1 - cx), Math.Min(cz - terrain.z0, terrain.z1 - cz)) - th - 40f;
+            float maxHalf = Math.Min(Math.Min(cx - terrain.x0, terrain.x1 - cx), Math.Min(cz - terrain.z0, terrain.z1 - cz)) - 1f; // the walls stand just outside the terrain
             float half = Math.Clamp(want * 0.5f, 200f, Math.Max(200f, maxHalf));
             float yMid = u.center.y, h = u.size.y;
 
@@ -100,7 +100,7 @@ namespace BattleOverhaul
                 }
             }
             Plugin.Logger.LogInfo($"Battle area: {oldW:0} x {oldD:0} m -> {2f * half:0} x {2f * half:0} m around ({cx:0}, {cz:0}) " +
-                                  $"(asked {want:0}, terrain allows up to {2f * Math.Max(200f, maxHalf):0}); {moved} spawn groups moved, {pulled} single spawn points pulled inside{graphic}.");
+                                  $"(asked {(want > 1e6f ? "the terrain edge" : want.ToString("0"))}, terrain allows up to {2f * Math.Max(200f, maxHalf):0}); {moved} spawn groups moved, {pulled} single spawn points pulled inside{graphic}.");
             return (cx - half, cz - half, cx + half, cz + half);
         }
 

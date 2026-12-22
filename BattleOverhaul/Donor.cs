@@ -35,6 +35,7 @@ namespace BattleOverhaul
         {
             "snow" => "Taiga",
             "meadow" => "Railway",
+            "east germany" => "Railway",
             "desert" => "Dunes",
             _ => null,
         };

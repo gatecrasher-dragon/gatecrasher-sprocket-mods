@@ -96,6 +96,19 @@ namespace BattleOverhaul
         /// many times further apart, at the same texel size (the bake is ScatterRepeats × larger, up to 4096 px).</summary>
         private const int ScatterRepeats = 3;
 
+        /// <summary>How far the terrain shader's tessellation can raise the ground near the camera: the boxes reach that much
+        /// higher, or the road drops out of them as the displacement fades in (it flickered with the camera distance).</summary>
+        internal static float Lift;
+
+        internal static float LiftOf(List<Terrain> terrains)
+        {
+            var m = terrains.Find(t => t.materialTemplate != null)?.materialTemplate;
+            if (m == null || !m.HasProperty("_TessData1")) return 0f;
+            float d = Math.Abs(m.GetVector("_TessData1").y);
+            if (m.HasProperty("_TessDisplaceSnowMultiplier") && m.HasProperty("_SnowAmount") && m.GetFloat("_SnowAmount") > 0f) d *= Math.Max(1f, m.GetFloat("_TessDisplaceSnowMultiplier"));
+            return Math.Min(d + 0.05f, 1.5f);
+        }
+
         /// <summary>
         /// Keeps a projector off vehicles by shape alone (decal layers can't reach everything: track belts are drawn
         /// instanced, outside the renderers the layer guard sweeps): the box reaches only `top` metres above the surface
@@ -104,6 +117,7 @@ namespace BattleOverhaul
         /// </summary>
         private static void Hug(DecalProjector p, float top, float fade0 = 50f, float fade1 = 70f)
         {
+            top += Lift;
             p.pivot = new Vector3(0f, 0f, p.size.z * 0.5f - top);
             p.startAngleFade = fade0; p.endAngleFade = fade1;
         }
@@ -370,6 +384,8 @@ namespace BattleOverhaul
         {
             Reset();
             var notes = new List<string>();
+            try { Lift = LiftOf(terrains); } catch { Lift = 0f; }
+            notes.Add($"boxes lifted {Lift:0.00} m for the ground's displacement");
             var roads = gen.Roads;
             if (roads == null || roads.Lines.Count == 0) { Report = "no roads"; return; }
             var mat = MaterialFor(biome, notes);

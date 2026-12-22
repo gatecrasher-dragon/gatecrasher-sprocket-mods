@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Il2CppInterop.Runtime;
 using Sprocket;
 using Sprocket.CustomBattles;
@@ -409,7 +410,7 @@ namespace BattleOverhaul
             pairAt = -1f;
         }
 
-        private static void RenderTo(Camera cam, string path)
+        internal static void RenderTo(Camera cam, string path)
         {
             var rt = new RenderTexture(1600, 900, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             cam.targetTexture = rt;
@@ -494,6 +495,8 @@ namespace BattleOverhaul
             seenAt = -1f;
         }
 
+        private int fillStage, fillTries;
+
         private void SetupStep(float now)
         {
             var found = UnityEngine.Object.FindObjectsOfType(Il2CppType.Of<CustomBattleCreation>());
@@ -525,6 +528,68 @@ namespace BattleOverhaul
             string err = "";
             try { if (setup.errorMessageDisplay != null && setup.errorMessageDisplay.gameObject.activeInHierarchy) err = setup.errorMessageDisplay.text; } catch { }
             if (!string.IsNullOrWhiteSpace(err)) Plugin.Logger.LogWarning($"Auto-start: setup shows an error: {err}");
+            if (fillStage == 0 && err.IndexOf("no units", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                fillStage = 1; // built-in designs are always there: show them, then fill on a later step
+                try
+                {
+                    var lo = UnityEngine.Object.FindObjectsOfType(Il2CppType.Of<UnitSelectionLoader>());
+                    var loader = lo != null && lo.Length > 0 ? lo[0].TryCast<UnitSelectionLoader>() : null;
+                    if (loader != null) loader.SetFaction(UnitSelectionLoader.BuiltInFactionOption);
+                }
+                catch (Exception e) { Plugin.Logger.LogWarning("Auto-start: built-in faction: " + e.Message); }
+                seenAt = now;
+                return;
+            }
+            if (fillStage == 1)
+            {
+                fillStage = 2;
+                bool retry = false;
+                try
+                {
+                    var us = UnityEngine.Object.FindObjectsOfType(Il2CppType.Of<UnitSelection>());
+                    var sel = us != null && us.Length > 0 ? us[0].TryCast<UnitSelection>() : null;
+                    var ro = UnityEngine.Object.FindObjectsOfType(Il2CppType.Of<Roster>());
+                    var roster = ro != null && ro.Length > 0 ? ro[0].TryCast<Roster>() : null;
+                    var units = new List<UnitDefinition>();
+                    if (sel?.available != null)
+                    {
+                        var all = new List<UnitDefinition>();
+                        var list = sel.available.TryCast<Il2CppSystem.Collections.Generic.List<UnitDefinition>>();
+                        if (list != null) { for (int i = 0; i < list.Count; i++) if (list[i] != null) all.Add(list[i]); } // by index: its enumerator throws
+                        else
+                        {
+                            var en = sel.available.GetEnumerator();
+                            var it = en.Cast<Il2CppSystem.Collections.IEnumerator>();
+                            while (it.MoveNext()) if (en.Current != null) all.Add(en.Current);
+                        }
+                        foreach (var u0 in all) { bool ok = false; try { ok = u0.Valid; } catch { } if (ok) units.Add(u0); if (units.Count >= 8) break; }
+                    }
+                    int teams = roster != null ? roster.TeamCount : 0, added = 0;
+                    var names = new List<string>();
+                    for (int t = 0; t < teams && units.Count > 0; t++)
+                    {
+                        if (roster.GetUnitCount(t) > 0) continue;
+                        var ctx = roster.context;
+                        ctx.SetActiveTeam(t);
+                        var u = units[t % units.Count];
+                        roster.AddInstance(u, 1);
+                        roster.Apply();
+                        added++;
+                        try { names.Add(u.Name); } catch { }
+                    }
+                    Plugin.Logger.LogInfo($"Auto-start: teams were empty; {added} of {teams} given one built-in design each ({units.Count} available: {string.Join(", ", names)}).");
+                }
+                catch (Exception e)
+                {
+                    // The built-in list may still be loading (its enumeration throws while it changes): try again on a later step.
+                    if (++fillTries < 3) { retry = true; fillStage = 1; Plugin.Logger.LogInfo("Auto-start: unit list still loading, retrying (" + e.GetType().Name + " at " + (e.StackTrace ?? "").Split('\n')[0].Trim() + ")."); }
+                    else Plugin.Logger.LogWarning("Auto-start: team fill failed: " + e);
+                }
+                if (retry) { seenAt = now - Plugin.AutoStartDelay.Value + 1f; return; }
+                seenAt = now;
+                return;
+            }
 
             Plugin.Logger.LogInfo("Auto-start: pressing the confirm button.");
             setup.confirmButton.Click();

@@ -107,10 +107,10 @@ namespace BattleOverhaul
             if (!Skip("props")) try { TemplateProps.Hide(); } catch (Exception e) { Plugin.Logger.LogWarning($"Template props: {e.Message}"); }
             // Larger than the template's terrain: grow the tile grid first (cloned tiles), then size the border on it.
             if (!Skip("area") && !Skip("grid") && BattleArea.Border(out float bcx, out float bcz, out float bth))
-                try { TileGrid.Cover(terrains, bcx, bcz, Plugin.GenArea.Value * 0.5f + bth + 140f); }
+                try { TileGrid.Cover(terrains, bcx, bcz, Plugin.GenArea.Value * 0.5f); }
                 catch (Exception e) { Plugin.Logger.LogWarning($"Tile grid: {e.Message}"); }
             (float x0, float z0, float x1, float z1)? battle = null;
-            if (!Skip("area")) try { battle = BattleArea.Resize(Plugin.GenArea.Value, MainArea(terrains)); } catch (Exception e) { Plugin.Logger.LogWarning($"Battle area: {e.Message}"); }
+            if (!Skip("area")) try { battle = BattleArea.Resize(float.MaxValue, MainArea(terrains)); } catch (Exception e) { Plugin.Logger.LogWarning($"Battle area: {e.Message}"); } // the border at the terrain's edge: no invisible walls inside the land
             MoveOrders.Setup(battle, LastSeed);
             if (battle.HasValue) BattleArea.EnableColliders(terrains, battle.Value);
             SlopeNav.AreaOverride = battle.HasValue ? (battle.Value.x0 - 60f, battle.Value.z0 - 60f, battle.Value.x1 + 60f, battle.Value.z1 + 60f) : null;
@@ -162,7 +162,8 @@ namespace BattleOverhaul
 
             // Biome: normally the template IS the biome's own map (its ground, trees, grass, sky and lighting match). With the
             // debug template override, the biome's map is a donor: its ground layers, tree and grass types go onto the tiles.
-            string biome = (Plugin.GenBiome.Value ?? "").Trim();
+            string biome = Plugin.BaseBiome(Plugin.GenBiome.Value);
+            OurAssets = Plugin.IsEastGermany(Plugin.GenBiome.Value);
             string donorScene = Donor.SceneFor(biome);
             Dressing.Ground = Dressing.RolesFor(biome);
             bool donorUsed = false, clearGrass = false;
@@ -207,14 +208,14 @@ namespace BattleOverhaul
                 catch (Exception e) { Plugin.Logger.LogWarning($"Generated ways: {e}"); }
             Lap("regions+ways");
             if (Skip("texdump")) try { GroundTextures.Dump(terrains); } catch (Exception e) { Plugin.Logger.LogWarning($"Ground dump: {e.Message}"); }
-            if (Plugin.GenGround.Value && !Skip("ground"))
+            if (OurAssets && Plugin.GenGround.Value && !Skip("ground"))
                 try { GroundTextures.Apply(terrains, biome); if (GroundTextures.Report.Length > 0) Plugin.Logger.LogInfo($"Ground textures: {GroundTextures.Report}"); }
                 catch (Exception e) { Plugin.Logger.LogWarning($"Ground textures: {e.Message}"); }
             int roadLayersAdded = gen.Roads != null && !Skip("dress") ? Dressing.AddRoadLayers(terrains) : 0;
             // Asset folder: plan placements now (their pads go into the heights written below).
             Lap("ground textures");
             Structures.Reset();
-            if (Plugin.GenStructures.Value && !Skip("structures"))
+            if (OurAssets && Plugin.GenStructures.Value && !Skip("structures"))
                 try { Structures.Plan(gen, battle ?? area, spawnXZ, biome, seed); }
                 catch (Exception e) { Plugin.Logger.LogWarning($"Structures: plan failed: {e.Message}"); }
 
@@ -271,7 +272,7 @@ namespace BattleOverhaul
                     if (saved.details && clearGrass) Dressing.ClearGrass(td);
                     else if (saved.details && Dressing.PaintGrass(gen, t, heights, res, grassDensity, rng)) grassTiles++;
                     T(ref tG);
-                    if (saved.trees && !Skip("ourtrees")) try { TreeAssets.Add(t); } catch (Exception e) { Plugin.Logger.LogWarning("Generated map trees: " + e.Message); }
+                    if (OurAssets && saved.trees && !Skip("ourtrees")) try { TreeAssets.Add(t); } catch (Exception e) { Plugin.Logger.LogWarning("Generated map trees: " + e.Message); }
                     if (saved.trees) { int n = Dressing.PlantTrees(gen, t, heights, res, spawnXZ, area, SlopeNav.Blockers, rng); if (n >= 0) { planted += n; treeTiles++; } }
                 }
             }
@@ -283,15 +284,16 @@ namespace BattleOverhaul
             try { Structures.Spawn(gen, baseY); } catch (Exception e) { Plugin.Logger.LogWarning($"Structures: {e.Message}"); }
             Lap("structures spawn");
             if (Ways.Current != null) try { var wroot = new GameObject("BattleOverhaul streams"); Plugin.Logger.LogInfo($"Generated ways: {Ways.Current.SpawnWater(gen, baseY, gen.Roads, wroot.transform)} stream water surfaces; {Ways.FlowNote}"); Surfaces.Begin(); Plugin.Logger.LogInfo("Generated ways: " + Surfaces.Report); } catch (Exception e) { Plugin.Logger.LogWarning($"Stream water: {e}"); }
-            if (Plugin.GenStructures.Value && !Skip("roadprops")) try { RoadProps.Spawn(gen, baseY, biome, terrains, new System.Random(seed * 17 + 3)); } catch (Exception e) { Plugin.Logger.LogWarning($"Road props: {e}"); }
+            if (OurAssets && Plugin.GenStructures.Value && !Skip("roadprops")) try { RoadProps.Spawn(gen, baseY, biome, terrains, new System.Random(seed * 17 + 3)); } catch (Exception e) { Plugin.Logger.LogWarning($"Road props: {e}"); }
             Lap("water+road props");
             try { Plugin.Logger.LogInfo("Terrain look: " + TerrainLook.Describe(terrains.Count > 0 ? terrains[0] : null)); } catch (Exception e) { Plugin.Logger.LogWarning("Terrain look: " + e.Message); }
+            try { var mats = new HashSet<string>(); foreach (var t in terrains) mats.Add($"{t.materialTemplate?.name}|{t.materialTemplate?.shader?.name}|layers {t.terrainData.terrainLayers?.Length}"); Plugin.Logger.LogInfo("Terrain materials: " + string.Join("; ", mats)); } catch (Exception e) { Plugin.Logger.LogWarning("Terrain materials: " + e.Message); }
             Plugin.Logger.LogInfo($"Generated map filtering: anisotropic {QualitySettings.anisotropicFiltering}, mip bias/limit {QualitySettings.globalTextureMipmapLimit}, streaming {QualitySettings.streamingMipmapsActive}");
             try { SunBearing.Apply(LastSeed); Plugin.Logger.LogInfo("Generated map " + SunBearing.Report); } catch (Exception e) { Plugin.Logger.LogWarning("Sun: " + e.Message); }
             try { Haze.Apply(); Plugin.Logger.LogInfo("Generated map " + Haze.Report); } catch (Exception e) { Plugin.Logger.LogWarning("Fog: " + e.Message); }
             try { GrassDistance.Apply(terrains); Plugin.Logger.LogInfo("Generated map " + GrassDistance.Report); } catch (Exception e) { Plugin.Logger.LogWarning("Grass distance: " + e.Message); }
             GrassGraphics.ApplyShadows(); Plugin.Logger.LogInfo("Generated map " + GrassGraphics.Report);
-            if (Plugin.GenRoadDecals.Value && !Skip("roaddecals")) { try { RoadDecals.Build(gen, baseY, biome, terrains); } catch (Exception e) { RoadDecals.Report = e.ToString(); } Plugin.Logger.LogInfo("Road decals: " + RoadDecals.Report); }
+            if (OurAssets && Plugin.GenRoadDecals.Value && !Skip("roaddecals")) { try { RoadDecals.Build(gen, baseY, biome, terrains); } catch (Exception e) { RoadDecals.Report = e.ToString(); } Plugin.Logger.LogInfo("Road decals: " + RoadDecals.Report); }
             Lap("look+decals");
             if (Structures.Report.Length > 0) Plugin.Logger.LogInfo($"Structures: {Structures.Report}");
 
@@ -307,6 +309,7 @@ namespace BattleOverhaul
 
             Lap("spawns+preview");
             Plugin.Logger.LogInfo("Generated map steps (ms): " + string.Join(", ", laps));
+            try { GeneratedMapMenu.RecordLoad(total.Elapsed.TotalSeconds, Plugin.GenArea.Value); } catch (Exception e) { Plugin.Logger.LogWarning("Load time: " + e.Message); }
             Active = true;
             Plugin.Logger.LogInfo($"Generated map on '{scene}': seed {seed}, relief {gen.Relief:0} m, hills {gen.FeatureSize:0} m; " +
                                   $"{terrains.Count} terrain tiles ({samples} samples), {spawnRecords.Count} spawn points flattened and reseated, " +
@@ -535,6 +538,9 @@ namespace BattleOverhaul
         }
 
         /// <summary>Debug: generation steps listed in "Generated map skip" are left out (bisecting a template problem).</summary>
+        /// <summary>The map being built uses the mod's own assets (East Germany).</summary>
+        internal static bool OurAssets;
+
         private static bool Skip(string step) => (Plugin.GenSkip.Value ?? "").IndexOf(step, StringComparison.OrdinalIgnoreCase) >= 0;
 
         private static float GroundAt(List<Terrain> terrains, float x, float z, out bool on)

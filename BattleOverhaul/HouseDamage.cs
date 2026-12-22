@@ -155,6 +155,7 @@ namespace BattleOverhaul
             try { SmokeFx.Tick(); } catch (Exception e) { Plugin.Logger.LogWarning("Smoke: " + e.Message); }
             try { Ways.Tick(); } catch { }
             try { Surfaces.Tick(); } catch { }
+            try { TraxProbe.Tick(); } catch (Exception e) { Plugin.Logger.LogWarning("Trax probe: " + e.Message); }
             try { PoleLines.Tick(); } catch (Exception e) { if (!poleWarned) { poleWarned = true; Plugin.Logger.LogWarning("Pole lines: " + e); } }
             Fall();
         }

@@ -20,7 +20,7 @@ namespace BattleOverhaul
                 string name = sh.GetPropertyName(i);
                 var type = sh.GetPropertyType(i);
                 string low = name.ToLowerInvariant();
-                if (!(low.Contains("smooth") || low.Contains("metal") || low.Contains("spec") || low.Contains("gloss") || low.Contains("rough") || low.Contains("wet") || low.Contains("poros") || low.Contains("ao") || low.Contains("occl") || low.Contains("bright") || low.Contains("contrast") || low.Contains("uv") || low.Contains("scale") || low.Contains("tile"))) continue;
+                if (!(low.Contains("tess") || low.Contains("trax") || low.Contains("displace") || low.Contains("snow") || low.Contains("parallax") || low.Contains("smooth") || low.Contains("metal") || low.Contains("spec") || low.Contains("gloss") || low.Contains("rough") || low.Contains("wet") || low.Contains("poros") || low.Contains("ao") || low.Contains("occl") || low.Contains("bright") || low.Contains("contrast") || low.Contains("uv") || low.Contains("scale") || low.Contains("tile"))) continue;
                 string v = type switch
                 {
                     ShaderPropertyType.Float or ShaderPropertyType.Range => m.GetFloat(name).ToString("0.###"),

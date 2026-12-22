@@ -237,8 +237,9 @@ namespace BattleOverhaul
 
         private static float? pendingScale;
         private static Il2CppSystem.Action<float> onScale;
+        private static Il2CppSystem.Action<bool> onShow;
 
-        /// <summary>Gameplay options get a "Map scale (%)" slider. The value is kept while the slider is dragged and applied on release.</summary>
+        /// <summary>Gameplay options get a "Show map" toggle (minimap and large map) and a "Map scale (%)" slider. The value is kept while the slider is dragged and applied on release.</summary>
         private static void OptionsGUI(Sprocket.UI.IGUILayout layout)
         {
             try
@@ -246,7 +247,10 @@ namespace BattleOverhaul
                 if (layout == null) return;
                 onScale ??= Il2CppInterop.Runtime.DelegateSupport.ConvertDelegate<Il2CppSystem.Action<float>>(new Action<float>(v => pendingScale = v));
                 int shown = (int)Math.Clamp(pendingScale ?? Plugin.MinimapScale.Value, 75f, 200f);
-                new Sprocket.UI.IGUIElementDrawer(layout.Pointer).Slider("Map scale (%)", shown, 75, 200, onScale);
+                onShow ??= Il2CppInterop.Runtime.DelegateSupport.ConvertDelegate<Il2CppSystem.Action<bool>>(new Action<bool>(v => Plugin.MinimapOn.Value = v));
+                var d = new Sprocket.UI.IGUIElementDrawer(layout.Pointer);
+                d.ToggleField("Show map", Plugin.MinimapOn.Value, onShow, "");
+                d.Slider("Map scale (%)", shown, 75, 200, onScale);
             }
             catch (Exception e) { Plugin.Logger.LogWarning("Map scale option: " + e.Message); }
         }

@@ -192,6 +192,16 @@ namespace BattleOverhaul
         /// <summary>Share of light that gets through the foliage from a to b (1 = clear).</summary>
         internal static float Transmission(Vector3 a, Vector3 b, float stopTau) => (float)Math.Exp(-(DustTau(a, b) + TreeTau(a, b, stopTau)));
 
+        /// <summary>The same test the AI's sight gets: foliage and dust thinner than the hide threshold, and no placed house
+        /// in the way. For the player's own sighting on the map.</summary>
+        internal static bool Hidden(Vector3 a, Vector3 b)
+        {
+            if (!built && clouds.Count == 0 && houseMask == 0) return false;
+            float hide = hideBelow.Value, stopTau = -(float)Math.Log(hide) + 0.01f;
+            if (Transmission(a, b, stopTau) < hide) return true;
+            return houseMask != 0 && Physics.Linecast(a, b, houseMask, QueryTriggerInteraction.Ignore);
+        }
+
         /// <summary>Optical depth of the foliage grid along a to b.</summary>
         private static float TreeTau(Vector3 a, Vector3 b, float stopTau)
         {

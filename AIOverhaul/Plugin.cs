@@ -58,6 +58,13 @@ namespace AIOverhaul
         internal static ConfigEntry<float> ChargeLeaderMph, AmbushKillRange;
         internal static ConfigEntry<float> BoundDistance, AngleDegrees, PeekMaxDistance, PeekWaitMax, ReacquireTime;
         internal static ConfigEntry<float> SpottingCone, FieldOfView;
+        internal static ConfigEntry<string> Skill;
+        internal static readonly string[] Skills = { "Novice", "Veteran", "Expert" };
+
+        /// <summary>How far spotting goes from vanilla (Novice, 0) to the configured cone and field of view (Expert, 1).</summary>
+        internal static float SkillLevel => Array.FindIndex(Skills, s => s.Equals((Skill?.Value ?? "Expert").Trim(), StringComparison.OrdinalIgnoreCase)) switch { 0 => 0f, 1 => 0.5f, _ => 1f };
+        internal static float Cone => 1f + (Math.Max(0f, SpottingCone.Value) - 1f) * SkillLevel;
+        internal static float Fov => 90f + (FieldOfView.Value - 90f) * SkillLevel;
 
         internal static bool On => Enabled == null || Enabled.Value;
 
@@ -110,6 +117,7 @@ namespace AIOverhaul
             SpottingCone = c.Bind("Spotting", "Recognition cone multiplier", 6f,
                 "Vanilla recognises a still target only within 5 degrees of where the commander looks (30 / 45 / 90 when moving), times its visible fraction and crew skill. 1 = vanilla.");
             FieldOfView = c.Bind("Spotting", "Field of view (degrees)", 120f, "Vanilla 90.");
+            Skill = c.Bind("Spotting", "AI skill", "Expert", new ConfigDescription("Spotting: Novice = vanilla, Veteran = halfway, Expert = the cone and field of view above.", new AcceptableValueList<string>(Skills)));
             ShareDelay = c.Bind("Team data", "Report delay (s)", 2f, "Time for a finding to reach the rest of the team. 0 = instant.");
             BlockedHitsBeforePlanChange = c.Bind("Tactics", "Blocked hits before changing plan", 3,
                 "Hits that failed to penetrate, with no better ammunition left to try, before the AI changes its plan against that target.");

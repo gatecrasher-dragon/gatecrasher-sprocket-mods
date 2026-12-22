@@ -168,7 +168,8 @@ namespace BattleOverhaul
             }
 
             // Paths: from a road into the woods, then on to another road (or the nearest track).
-            int nP = Math.Clamp((int)Math.Round(km2 * Plugin.PathsPerKm2.Value), 0, 12), pOk = 0;
+            float pd = Math.Clamp(Plugin.GenRoadDensity?.Value ?? 1f, 0.25f, 2f);
+            int nP = Math.Clamp((int)Math.Round(km2 * Plugin.PathsPerKm2.Value * pd), 0, (int)Math.Round(12f * Math.Max(1f, pd) * Math.Max(1f, km2 / 16f))), pOk = 0;
             var pathMark = new int[nx * nz];
             for (int k = 0; k < nP; k++)
             {

@@ -69,7 +69,8 @@ namespace AIOverhaul
             try
             {
                 if (b.C.recognizedTargets == null || b.C.recognizedTargets.Pointer != __instance.Pointer) return;
-                __instance.DetectionAngleMultiplier *= Math.Max(0f, Settings.SpottingCone.Value);
+                if (Settings.SkillLevel <= 0f) return; // Novice: vanilla
+                __instance.DetectionAngleMultiplier *= Settings.Cone;
             }
             catch { }
         }
@@ -85,7 +86,8 @@ namespace AIOverhaul
             try
             {
                 if (b.C.fieldOfVisionTargets == null || b.C.fieldOfVisionTargets.Pointer != __instance.Pointer) return;
-                __instance.FieldOfVision = Mathf.Clamp(Settings.FieldOfView.Value, 1f, 360f);
+                if (Settings.SkillLevel <= 0f) return; // Novice: vanilla
+                __instance.FieldOfVision = Mathf.Clamp(Settings.Fov, 1f, 360f);
             }
             catch { }
         }
@@ -596,6 +598,9 @@ namespace AIOverhaul
             return a;
         }
 
+        private static UnityEngine.Events.UnityAction<int> onSkill;
+        private static Il2CppSystem.Collections.Generic.IReadOnlyList<string> skillOptions;
+
         private static void Postfix(GameplaySettingsMenu __instance, IGUILayout layout)
         {
             try
@@ -605,6 +610,20 @@ namespace AIOverhaul
                 var d = new IGUIElementDrawer(layout.Pointer);
                 d.Header("AI Overhaul");
                 d.ToggleField("AI overhaul enabled", Settings.Enabled.Value, Toggle("on", Settings.Enabled, "AI Overhaul"), "");
+                if (onSkill == null)
+                {
+                    onSkill = DelegateSupport.ConvertDelegate<UnityEngine.Events.UnityAction<int>>(new Action<int>(i =>
+                    {
+                        if (i < 0 || i >= Settings.Skills.Length) return;
+                        Settings.Skill.Value = Settings.Skills[i];
+                        AiLog.Write($"AI skill {Settings.Skills[i]} (Options menu).");
+                        try { if (lastMenu != null) lastMenu.GUIRepaint = true; } catch { }
+                    }));
+                    var list = new Il2CppSystem.Collections.Generic.List<string>();
+                    foreach (var s in Settings.Skills) list.Add(s);
+                    skillOptions = new Il2CppSystem.Collections.Generic.IReadOnlyList<string>(list.Pointer);
+                }
+                d.Dropdown("AI skill", skillOptions, Math.Max(0, Array.FindIndex(Settings.Skills, s => s.Equals(Settings.Skill.Value, StringComparison.OrdinalIgnoreCase))), onSkill, "");
                 d.ToggleField("Fix AI zeroing", Settings.FixZeroing.Value, Toggle("zero", Settings.FixZeroing, "Zeroing fix"), "");
                 d.ToggleField("AI switches ammunition", Settings.AmmoSwitching.Value, Toggle("ammo", Settings.AmmoSwitching, "Ammo switching"), "");
                 d.ToggleField("AI moods and battle plans", Settings.AdaptiveTactics.Value, Toggle("tactics", Settings.AdaptiveTactics, "Moods and battle plans"), "");

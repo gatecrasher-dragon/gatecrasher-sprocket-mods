@@ -42,6 +42,8 @@ namespace BattleOverhaul
         internal static ConfigEntry<bool> HousesDestructible, HouseProbe;
         internal static ConfigEntry<bool> ForestInterior, ForestNavBlock;
         internal static ConfigEntry<float> GuardrailDrop, Pulloffs, StreamsPerKm2, CreeksPerKm2, PathsPerKm2;
+        internal static ConfigEntry<float> GenRoadDensity;
+        internal static ConfigEntry<string> GenLoadTimes;
         internal static ConfigEntry<int> GuardrailRun;
         internal static ConfigEntry<float> ForestInteriorDepth, ForestInteriorCull;
         internal static ConfigEntry<float> HouseStrength, HouseShotFactor, HouseBlastFactor, HouseRamFactor, HouseDustBrightness;
@@ -77,7 +79,14 @@ namespace BattleOverhaul
         internal static ConfigEntry<float> AiRoadSpacing;
         internal static ConfigEntry<float> AiRoadLookAhead;
         internal static ConfigEntry<float> AiColumnGap;
-        internal static readonly string[] Biomes = { "Meadow", "Snow", "Desert" };
+        internal static readonly string[] Biomes = { "Meadow", "East Germany", "Snow", "Desert" };
+
+        /// <summary>East Germany is the meadow with the mod's own ground textures, trees, grass cards, houses, road props and road
+        /// decals; Meadow is the same generated land with the game's own look.</summary>
+        internal static bool IsEastGermany(string biome) => string.Equals((biome ?? "").Trim(), "East Germany", StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>The biome the generator works from: East Germany is a meadow.</summary>
+        internal static string BaseBiome(string biome) => IsEastGermany(biome) ? "Meadow" : (biome ?? "").Trim();
 
         /// <summary>Scene hosting a generated battle: the debug override, else the biome's own vanilla map.</summary>
         internal static string TemplateScene
@@ -141,13 +150,16 @@ namespace BattleOverhaul
             GenFeatureSize = Config.Bind("Generated map", "Hill size", 450f,
                 "Metres across the largest hills.");
             GenBiome = Config.Bind("Generated map", "Biome", "Meadow",
-                new ConfigDescription("Look of the generated map: the matching vanilla map's ground, trees, grass, sky and lighting.",
+                new ConfigDescription("Look of the generated map: the matching vanilla map's ground, trees, grass, sky and lighting. East Germany: the meadow with the mod's own ground, trees, grass, houses and road props.",
                     new AcceptableValueList<string>(Biomes)));
             GenRoads = Config.Bind("Generated map", "Roads", true, "Lay a road network between the spawn areas.");
             GenStructures = Config.Bind("Generated map", "Structures", true, "Place models from BepInEx\\plugins\\BattleOverhaul\\Assets (by biome folder or name prefix; the next word is the kind: House, Fence, Rock...).");
             StreamsPerKm2 = Config.Bind("Generated map", "Streams per km2", 0.5f, new ConfigDescription("Watercourses with water.", new AcceptableValueRange<float>(0f, 3f)));
             CreeksPerKm2 = Config.Bind("Generated map", "Creeks per km2", 0.9f, new ConfigDescription("Dry watercourses.", new AcceptableValueRange<float>(0f, 4f)));
             PathsPerKm2 = Config.Bind("Generated map", "Paths per km2", 1.2f, new ConfigDescription("Dirt tracks through the woods.", new AcceptableValueRange<float>(0f, 5f)));
+            GenRoadDensity = Config.Bind("Generated map", "Road density", 1f, new ConfigDescription("Multiplier on the number of roads and paths (not streams or creeks).", new AcceptableValueRange<float>(0.25f, 2f)));
+            GenLoadTimes = Config.Bind("Generated map timing", "Load times", "Snow=0.46/3.79; Desert=0.46/3.79",
+                "Measured per biome: Biome=scene seconds/generation seconds per km2, separated by semicolons. Each battle updates its biome.");
             Pulloffs = Config.Bind("Generated map", "Road pull-offs per km", 1f, new ConfigDescription("Lay-bys with a guardrail beside the road.", new AcceptableValueRange<float>(0f, 4f)));
             GuardrailDrop = Config.Bind("Generated map", "Guardrail drop", 2f, "Metres the ground beside a road must fall within 9 m of the edge for a guardrail.");
             GuardrailRun = Config.Bind("Generated map", "Guardrail min run", 5, "Road points (about 3 m each) the drop must last for a guardrail.");
@@ -197,8 +209,9 @@ namespace BattleOverhaul
             AiRoadLookAhead = Config.Bind("Navigation", "Road look-ahead", 10f, new ConfigDescription("Metres ahead the driver aims on a road, plus 1.2 s of travel.", new AcceptableValueRange<float>(4f, 30f)));
             RoadPreference = Config.Bind("Navigation", "Road preference by mood", "Calm 3, Defensive 2, Fearful 1.5, Aggressive 1.2, Sneaky 0.7, Other 2",
                 "How many metres off road an AI tank counts as one metre of road, per AIOverhaul mood. Below 1 avoids roads. Other: tanks without a mood.");
-            GenArea = Config.Bind("Generated map", "Battle area", 1000f,
-                "Metres across the square inside the world border. Beyond the template's own terrain the tile grid grows with cloned tiles (tested to 4000).");
+            GenArea = Config.Bind("Generated map", "Map size", 4000f, new ConfigDescription(
+                "Metres across the generated terrain (rounded up to whole tiles). The world border stands at its edge.",
+                new AcceptableValueRange<float>(2000f, 6000f)));
             try { GeneratedMap.Patch(harmony); GeneratedMapMenu.Patch(harmony); TerrainRestore.Patch(harmony); BattleOverhaul.GrassDistance.Patch(harmony); SunBearing.Patch(harmony); }
             catch (Exception e) { Logger.LogError($"Generated map patch failed: {e}"); }
             try { GrassGraphics.Patch(harmony); } catch (Exception e) { Logger.LogWarning("Grass options: " + e.Message); }

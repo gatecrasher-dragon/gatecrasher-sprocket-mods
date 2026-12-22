@@ -823,7 +823,7 @@ namespace BattleOverhaul
             }
             // Our own meadow cards: picked here so their grasses compete for ground with the map's.
             List<MeadowCards.Card> extra = null;
-            if (HasMeadowLayers(td) && (Plugin.GenSkip.Value ?? "").IndexOf("nocards", StringComparison.OrdinalIgnoreCase) < 0) // debug: "nocards" leaves them out
+            if (GeneratedMap.OurAssets && HasMeadowLayers(td) && (Plugin.GenSkip.Value ?? "").IndexOf("nocards", StringComparison.OrdinalIgnoreCase) < 0) // debug: "nocards" leaves them out
             {
                 try { extra = MeadowCards.Get(dps); } catch (Exception e) { Plugin.Logger.LogWarning("Meadow cards: " + e.Message); }
                 if (extra != null && extra.Count == 0) extra = null;

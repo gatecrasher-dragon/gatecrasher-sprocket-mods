@@ -139,7 +139,8 @@ namespace BattleOverhaul
             }
             int spawnNodes = nodes.Count;
             float km2 = (x1 - x0) * (z1 - z0) / 1e6f;
-            int waypoints = Math.Clamp((int)Math.Round(km2 * 1.5f), 2, 10);
+            float dens = Math.Clamp(Plugin.GenRoadDensity?.Value ?? 1f, 0.25f, 2f);   // 1 = the original network
+            int waypoints = Math.Clamp((int)Math.Round(km2 * 1.5f * dens), dens >= 1f ? 2 : 1, (int)Math.Round(10f * Math.Max(1f, dens) * Math.Max(1f, km2 / 16f)));   // the cap grows past a 4 km map
             for (int w = 0; w < waypoints; w++)
             {
                 Vector2 best = default; float bestScore = float.MaxValue;
@@ -154,7 +155,7 @@ namespace BattleOverhaul
                 }
                 nodes.Add(best);
             }
-            int exits = km2 > 2.5f ? 3 : 2;
+            int exits = Math.Max(1, (int)Math.Round((km2 > 2.5f ? 3 : 2) * dens));
             var exitNodes = new List<Vector2>();
             for (int e = 0; e < exits; e++)
             {
@@ -194,7 +195,7 @@ namespace BattleOverhaul
                 for (int b = a + 1; b < N; b++)
                     if (!edges.Contains((a, b)) && !edges.Contains((b, a))) extra.Add(((nodes[a] - nodes[b]).magnitude, a, b));
             extra.Sort((p, q) => p.d.CompareTo(q.d));
-            int loops = Math.Max(1, N / 4);
+            int loops = (int)Math.Round(Math.Max(1, N / 4) * dens);
             for (int k = 0; k < Math.Min(loops, extra.Count); k++) edges.Add((extra[k].a, extra[k].b));
 
             // Route in the order the tree grew from the first spawn group, each link from its new node towards the network: every
