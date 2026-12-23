@@ -12,7 +12,7 @@ namespace AmmoOverhaul
     {
         public const string Guid = "sprocket.ammooverhaul";
         public const string Name = "Ammunition Overhaul";
-        public const string Version = "1.1.1";
+        public const string Version = "1.1.2";
 
         internal static ManualLogSource Logger;
         internal static ConfigEntry<bool> VanillaRacksEnabled;

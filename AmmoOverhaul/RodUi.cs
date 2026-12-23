@@ -30,27 +30,31 @@ namespace AmmoOverhaul
         /// After a slider change. Laying the panel out again under a dragged slider ends the drag, so while the
         /// mouse is held the read-outs are set in place and the rebuild (panel and racks) waits for the release.
         /// </summary>
-        private static void Redraw(string what)
+        internal static void Redraw(string what, bool racks = true)
         {
             if (Held())
             {
                 pending = what;
+                pendingRacks |= racks;
                 try { CannonUi.Refresh(CannonUi.Current ?? CannonUi.LastDrawn); SetReadouts(); } catch { }
                 return;
             }
-            pending = null;
+            pending = null; pendingRacks = false;
             try { (CannonUi.Current ?? CannonUi.LastDrawn)?.RequestRedraw(); } catch { }
-            RebuildRacks(what);
+            if (racks) RebuildRacks(what);
         }
+
+        private static bool pendingRacks;
 
         /// <summary>Every frame: the rebuild a drag put off.</summary>
         internal static void Tick()
         {
             if (pending == null || Held()) return;
             string what = pending;
-            pending = null;
+            bool racks = pendingRacks;
+            pending = null; pendingRacks = false;
             try { (CannonUi.Current ?? CannonUi.LastDrawn)?.RequestRedraw(); } catch { }
-            RebuildRacks(what);
+            if (racks) RebuildRacks(what);
         }
 
         private static void SetReadouts()

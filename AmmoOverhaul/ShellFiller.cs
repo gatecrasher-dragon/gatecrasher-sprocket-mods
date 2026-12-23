@@ -116,7 +116,7 @@ namespace AmmoOverhaul
                 var bp = Blueprint();
                 if (bp == null) return;
                 drafts[DraftKey(bp, CannonUi.Mode)] = Math.Clamp((float)Math.Round(v) / 100f, min, max);
-                try { (CannonUi.Current ?? CannonUi.LastDrawn)?.RequestRedraw(); } catch { }
+                RodUi.Redraw("Filler change", racks: false);   // mid-drag: read-outs in place, the panel once released
             }));
             return new FloatProperty("Filler (%)", getter, setter, min * 100f, max * 100f, 1f, "0", null, "");
         }

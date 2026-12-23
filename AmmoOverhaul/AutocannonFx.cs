@@ -57,24 +57,29 @@ namespace AmmoOverhaul
         private static bool skipVisual;
 
         // ------------------------------------------------------------------ gun report
-        // Autocannons have their own report: the small gun's up to 36 mm, the large gun's above (the same split
-        // as the breech models). MuzzleFlashEffect is pooled and shared with every other gun, so the game's own
-        // clips are put back whenever an effect is set up again.
+        // Autocannons have their own report: one recorded 20 mm shot, pitched by calibre (as vanilla pitches its own
+        // reports within a calibre band, but on the recording's own scale). MuzzleFlashEffect is pooled and shared
+        // with every other gun, so the game's own clips are put back whenever an effect is set up again; vanilla
+        // sets the pitch again on every Setup.
 
+        private const float ReportCalibreMm = 20f, ReportPitchSlope = 0.35f, ReportWobble = 0.03f;
         private static float firingCalibre, activeCalibre;
-        private static readonly AudioClip[] reports = new AudioClip[2];
-        private static readonly bool[] reportFailed = new bool[2];
+        private static AudioClip report;
+        private static bool reportFailed;
         private static readonly Dictionary<IntPtr, (AudioClip near, AudioClip far)> swapped = new();
 
-        private static AudioClip Report(float calibreMm)
+        private static AudioClip Report()
         {
-            int i = calibreMm > BreechDesigns.LargeAutocannonAboveMm ? 1 : 0;
-            if (reports[i] != null && !reports[i].WasCollected) return reports[i];
-            if (reportFailed[i]) return null;
-            try { reports[i] = ShellSounds.Clip(i == 1 ? "gun_autocannon-l.ulw" : "gun_autocannon-s.ulw"); }
-            catch (Exception e) { reportFailed[i] = true; Plugin.Logger.LogWarning($"Autocannon report could not be loaded: {e.Message}"); }
-            return reports[i];
+            if (report != null && !report.WasCollected) return report;
+            if (reportFailed) return null;
+            try { report = ShellSounds.Clip("gun_autocannon.ulw"); }
+            catch (Exception e) { reportFailed = true; Plugin.Logger.LogWarning($"Autocannon report could not be loaded: {e.Message}"); }
+            return report;
         }
+
+        /// <summary>1 at the recording's 20 mm, lower for bigger guns: (20 / calibre)^0.35 (40 mm 0.78, 57 mm 0.69).</summary>
+        internal static float ReportPitch(float calibreMm) =>
+            Math.Clamp(MathF.Pow(ReportCalibreMm / Math.Max(1f, calibreMm), ReportPitchSlope), 0.55f, 1.25f);
 
         private static void RestoreClips(MuzzleFlashEffect fx)
         {
@@ -87,19 +92,21 @@ namespace AmmoOverhaul
         private static void SwapClips(MuzzleFlashEffect fx)
         {
             if (activeCalibre <= 0f || !ShellSounds.On) return;
-            var clip = Report(activeCalibre);
+            var clip = Report();
             if (clip == null) return;
             var near = fx.audioSource; var far = fx.longRangeAudioSource;
             if (swapped.Count > 1024) swapped.Clear();
             swapped[fx.Pointer] = (near != null ? near.clip : null, far != null ? far.clip : null);
+            float pitch = ReportPitch(activeCalibre) * (1f + UnityEngine.Random.Range(-ReportWobble, ReportWobble));
             foreach (var src in new[] { near, far })
             {
                 if (src == null || src.WasCollected) continue;
                 bool playing = src.isPlaying;
                 src.clip = clip;
+                src.pitch = pitch;
                 if (playing) { src.Stop(); src.Play(); }
             }
-            if (!reportLogged) { reportLogged = true; Plugin.Logger.LogInfo($"Autocannon report: {(activeCalibre > BreechDesigns.LargeAutocannonAboveMm ? "large" : "small")} gun sound in use ({activeCalibre:0} mm)."); }
+            if (!reportLogged) { reportLogged = true; Plugin.Logger.LogInfo($"Autocannon report in use ({activeCalibre:0} mm, pitch {pitch:0.###})."); }
         }
         private static bool reportLogged;
 
@@ -158,9 +165,45 @@ namespace AmmoOverhaul
             if (visual.enabled != on) visual.enabled = on;
         }
 
+        // Vanilla's report table (disassembly of MuzzleFlashEffect.Setup): struct array at +0x78, 0x38 per band;
+        // ushort calibre high/low end at +0x20/+0x22 of each element, clip arrays at +0x30/+0x38, pitch
+        // Lerp(+0x50, +0x4C, (calibre - low) / (high - low)) plus a random wobble of +-(fx +0x50).
+        private static bool bandsLogged;
+        private static readonly HashSet<int> pitchLogged = new();
+
+        private static unsafe void LogBands(MuzzleFlashEffect fx)
+        {
+            try
+            {
+                byte* p = (byte*)fx.Pointer;
+                if (!bandsLogged)
+                {
+                    bandsLogged = true;
+                    byte* arr = *(byte**)(p + 0x78);
+                    if (arr != null)
+                    {
+                        int n = *(int*)(arr + 0x18);
+                        var sb = new System.Text.StringBuilder($"Gun report bands ({n}, pitch wobble +-{*(float*)(p + 0x50):0.###}):");
+                        for (int i = 0; i < n && i < 32; i++)
+                        {
+                            byte* e = arr + 0x20 + i * 0x38;
+                            int clips = *(IntPtr*)(e + 0x10) != IntPtr.Zero ? *(int*)(*(byte**)(e + 0x10) + 0x18) : 0;
+                            sb.Append($" [{*(ushort*)(e + 2)}-{*(ushort*)e} mm: pitch {*(float*)(e + 0x30):0.###} -> {*(float*)(e + 0x2C):0.###}, {clips} clips]");
+                        }
+                        Plugin.Logger.LogInfo(sb.ToString());
+                    }
+                }
+                int cal = (int)MathF.Round(firingCalibre);
+                if (cal > 0 && pitchLogged.Count < 64 && pitchLogged.Add(cal) && fx.audioSource != null)
+                    Plugin.Logger.LogInfo($"Gun report: {cal} mm at pitch {fx.audioSource.pitch:0.###}.");
+            }
+            catch (Exception e) { bandsLogged = true; Plugin.Verb($"Gun report bands not read: {e.Message}"); }
+        }
+
         /// <summary>MuzzleFlashEffect.Setup postfix: the report has started; cut this gun's oldest ones.</summary>
         internal static void SetupEnd(MuzzleFlashEffect fx)
         {
+            LogBands(fx);
             try { SwapClips(fx); } catch (Exception e) { Plugin.Verb($"Autocannon report failed: {e.Message}"); }
             if (active == null)
             {

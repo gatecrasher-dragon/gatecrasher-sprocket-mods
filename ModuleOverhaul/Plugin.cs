@@ -20,7 +20,7 @@ namespace ModuleOverhaul
     {
         public const string Guid = "sprocket.moduleoverhaul";
         public const string Name = "Module Overhaul";
-        public const string Version = "0.2.2";
+        public const string Version = "0.2.3";
 
         internal static ManualLogSource Logger;
         internal static ConfigEntry<bool> Verbose;

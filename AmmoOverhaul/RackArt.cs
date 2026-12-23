@@ -216,7 +216,13 @@ namespace AmmoOverhaul
             }
             float full = (AmmoKinds.IsRod(ammo) ? RodData.Spec(slot, ammo).ProjectileLengthM : ShellLength.Cal(slot, ammo) * cal) / cal;
             if (ammo == AmmoKinds.HEATFS)
-                return Math.Max((float)(Prerender.ShellShapes.HeatFsSeat / Prerender.ShellShapes.HeatFsLen) * full, full - 3.7f);
+            {
+                // The seat (boom and fins in the case) is fixed at the usual length's: a longer shell stands further
+                // out of the case, not deeper into it. Shorter than usual it sits as deep as the usual rule gives.
+                float share = (float)(Prerender.ShellShapes.HeatFsSeat / Prerender.ShellShapes.HeatFsLen), usual = ShellLength.BaseCal(ammo);
+                float seat0 = Math.Max(share * usual, usual - 3.7f);
+                return Math.Min(seat0, Math.Max(share * full, full - 3.7f));
+            }
             return Math.Min(0.5f, full * 0.25f);
         }
 

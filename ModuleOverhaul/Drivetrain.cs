@@ -22,8 +22,11 @@ namespace ModuleOverhaul
         public bool Regen;
         public float EngineSpeed = float.NaN;   // CVT: held engine speed, 0 = downshift speed, 1 = maximum (NaN: the config value)
         public float RatioRate = float.NaN;     // CVT: ratio change rate, range-fractions per second (NaN: the config value)
+        public float PivotSpeed = float.NaN;    // neutral pivot track speed, share of first gear (NaN: the config value)
         /// <summary>Plain clutch-brake: the default, not saved.</summary>
-        public bool IsDefault => Type == TransmissionType.ClutchBrake && !Regen && float.IsNaN(EngineSpeed) && float.IsNaN(RatioRate);
+        public bool IsDefault => Type == TransmissionType.ClutchBrake && !Regen && float.IsNaN(EngineSpeed) && float.IsNaN(RatioRate) && float.IsNaN(PivotSpeed);
+        public float Pivot => Math.Clamp(float.IsNaN(PivotSpeed) ? Drivetrain.PivotFactor.Value : PivotSpeed, MinPivot, 1f);
+        internal const float MinPivot = 0.1f;
         public float HeldSpeed => float.IsNaN(EngineSpeed) ? Drivetrain.CvtEngineSpeed.Value : EngineSpeed;
         public float Rate => float.IsNaN(RatioRate) ? Drivetrain.CvtRatioRate.Value : RatioRate;
         public DriveSettings Copy() => (DriveSettings)MemberwiseClone();
@@ -33,6 +36,7 @@ namespace ModuleOverhaul
             string t = $"type={(int)Type};regen={(Regen ? 1 : 0)}";
             if (!float.IsNaN(EngineSpeed)) t += ";speed=" + EngineSpeed.ToString("0.###", ci);
             if (!float.IsNaN(RatioRate)) t += ";rate=" + RatioRate.ToString("0.###", ci);
+            if (!float.IsNaN(PivotSpeed)) t += ";pivot=" + PivotSpeed.ToString("0.###", ci);
             return t;
         }
 
@@ -43,9 +47,11 @@ namespace ModuleOverhaul
             foreach (var part in text.Split(';'))
             {
                 var kv = part.Split('=');
-                if (kv.Length == 2 && (kv[0] == "speed" || kv[0] == "rate") && float.TryParse(kv[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float f))
+                if (kv.Length == 2 && (kv[0] == "speed" || kv[0] == "rate" || kv[0] == "pivot") && float.TryParse(kv[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float f))
                 {
-                    if (kv[0] == "speed") s.EngineSpeed = Math.Clamp(f, 0f, 1f); else s.RatioRate = Math.Clamp(f, 0.05f, 20f);
+                    if (kv[0] == "speed") s.EngineSpeed = Math.Clamp(f, 0f, 1f);
+                    else if (kv[0] == "pivot") s.PivotSpeed = Math.Clamp(f, MinPivot, 1f);
+                    else s.RatioRate = Math.Clamp(f, 0.05f, 20f);
                     continue;
                 }
                 if (kv.Length != 2 || !int.TryParse(kv[1], out int v)) continue;
@@ -90,7 +96,8 @@ namespace ModuleOverhaul
             CvtEngineSpeed = cfg.Bind(s, "CVT engine speed", 0.6f,
                 "Engine speed the CVT holds: 0 = the engine's downshift speed, 1 = its maximum speed.");
             CvtRatioRate = cfg.Bind(s, "CVT ratio change rate", 1.5f, "How fast the CVT ratio may change, in ratio-fractions per second.");
-            PivotFactor = cfg.Bind(s, "Neutral pivot speed", 1f, "Track speed in a neutral pivot, as a share of first gear.");
+            PivotFactor = cfg.Bind(s, "Neutral pivot speed (default)", 0.3f,
+                "Track speed in a neutral pivot, as a share of first gear's, for gearboxes that do not set their own (designer: Pivot speed %).");
             RegenOffBrakeGain = cfg.Bind(s, "Steering brake gain", 8f, "How hard the inner brake works to hold the turn when regenerative steering is off.");
             ClutchBrakeLowSpeed = cfg.Bind(s, "Clutch-brake vanilla steering below speed", 16.1f,
                 "Below this speed (km/h) a clutch-brake transmission steers the vanilla way (steering clutch and brake), regenerative or not.");
@@ -311,6 +318,8 @@ namespace ModuleOverhaul
         private static readonly Dictionary<IntPtr, EraOptions.Options> shownOptions = new();   // drawer -> last drawn options
         private static readonly Dictionary<IntPtr, (UnityAction<int> type, Il2CppSystem.Action<bool> regen)> actions = new();
 
+        private static readonly Dictionary<IntPtr, Il2CppSystem.Action<float>> pivotActions = new();
+
         private static void Draw(TransmissionPropertyDrawer drawerOwner, IGUILayout layout)
         {
             try
@@ -351,6 +360,23 @@ namespace ModuleOverhaul
                 drawer.Dropdown("Transmission type", shown.List, shown.Position((int)current.Type), a.type, null);
                 if (current.Regen || global::Gatecrasher.Shared.TechDates.Available("trans.regen"))
                     drawer.ToggleField("Regenerative steering", current.Regen, a.regen, null);
+                if (current.Type != TransmissionType.ClutchBrake)
+                {
+                    if (!pivotActions.TryGetValue(drawerOwner.Pointer, out var pivot))
+                    {
+                        var owner = drawerOwner;
+                        pivot = DelegateSupport.ConvertDelegate<Il2CppSystem.Action<float>>(new Action<float>(v =>
+                        {
+                            var target = owner.properties?.Target;
+                            if (target == null) return;
+                            var s = (Get(target) ?? new DriveSettings()).Copy();
+                            s.PivotSpeed = Math.Clamp(v / 100f, DriveSettings.MinPivot, 1f);
+                            Set(target, s);
+                        }));
+                        pivotActions[drawerOwner.Pointer] = pivot;
+                    }
+                    drawer.Slider("Pivot speed %", current.Pivot * 100f, DriveSettings.MinPivot * 100f, 100f, pivot);
+                }
             }
             catch (Exception e) { Plugin.Logger.LogError($"Transmission type controls failed: {e.Message}"); }
         }
@@ -615,8 +641,10 @@ namespace ModuleOverhaul
             if (l.Pivot && turning)
             {
                 // Neutral pivot: the tracks counter-rotate (outer forward, inner back) at the pivot share of first gear.
-                float k = Math.Clamp(PivotFactor.Value, 0.1f, 1f);
-                left = l.BaseL / k; right = l.BaseR / k;
+                // Pivots start from rest in first gear. The pivot is torque-bound (the tracks scrub sideways long before
+                // the engine reaches its speed), so a deeper final drive pivots faster: the final drive x share slows it.
+                float k = l.Settings.Pivot;
+                left = l.BaseL * k; right = l.BaseR * k;
                 if (rightInner) right = -right; else left = -left;
             }
             else if (rho > 0f)
