@@ -61,7 +61,7 @@ namespace ModuleOverhaul
     /// The vanilla force job drives both tracks from one split shaft; each track's finalDriveRatio (outputs[side] +0)
     /// is a gear between that shaft and its sprocket. Writing a different ratio per side each tick, with both steering
     /// clutches engaged, gives a kinematic steering link (regenerative: the inner track's drag drives the outer one).
-    /// - Double differential: fixed turn radius per gear (radius in track widths, tighter in low gears), on/off steer.
+    /// - Double differential: fixed turn radius per gear (in track widths, first gear's to top gear's), on/off steer.
     /// - CVT: one continuous ratio between the gearbox's lowest and highest gear, holding the engine at a set speed.
     /// - Regenerative steering on: the inner side's speed cut is applied to the outer side x the balance multiplier.
     ///   Off: the inner track is released and braked to the turn speed instead (the cut power is lost).
@@ -71,7 +71,7 @@ namespace ModuleOverhaul
     {
         internal const string SaveKey = "moduleOverhaul.drive";
 
-        internal static ConfigEntry<float> RegenMultiplier, FirstGearRadius, CvtMinRadius, CvtRadius, CvtTopRadius, CvtEngineSpeed, CvtRatioRate, PivotFactor, RegenOffBrakeGain, ClutchBrakeLowSpeed;
+        internal static ConfigEntry<float> RegenMultiplier, FirstGearRadius, TopGearRadius, CvtMinRadius, CvtRadius, CvtTopRadius, CvtEngineSpeed, CvtRatioRate, PivotFactor, RegenOffBrakeGain, ClutchBrakeLowSpeed;
 
         internal static void Bind(ConfigFile cfg)
         {
@@ -79,7 +79,9 @@ namespace ModuleOverhaul
             RegenMultiplier = cfg.Bind(s, "Regenerative steering multiplier", 1f,
                 "Share of the inner track's speed cut applied to the outer track (0 = only the inner track slows).");
             FirstGearRadius = cfg.Bind(s, "Double differential first gear radius", 1.5f,
-                "Turn radius in first gear, in track widths (centre to centre). Higher gears scale it by the ratio.");
+                "Turn radius in first gear, in track widths (centre to centre).");
+            TopGearRadius = cfg.Bind(s, "Double differential top gear radius", 3f,
+                "Turn radius in top gear, in track widths. The gears between change geometrically with the ratio.");
             CvtRadius = cfg.Bind(s, "CVT slow turn radius", 0.8f,
                 "CVT turn radius at the CVT's highest ratio (lowest speed), in track widths.");
             CvtTopRadius = cfg.Bind(s, "CVT fast turn radius", 2.5f,
@@ -578,8 +580,17 @@ namespace ModuleOverhaul
             {
                 if (l.Settings.Type == TransmissionType.DoubleDifferential)
                 {
-                    float r1 = FirstRatio(tb), r = ti == IntPtr.Zero ? r1 : Math.Abs(F(ti, ActiveRatio));
-                    rho = Math.Max(0.6f, FirstGearRadius.Value) * (r > 1e-4f && r1 > 1e-4f ? r1 / r : 1f);
+                    // First gear's radius to top gear's, geometrically in the ratio (in proportion to the ratio, top
+                    // gear ran near-straight at speed).
+                    float[] range = tb == IntPtr.Zero ? null : Range(tb);
+                    float r0 = Math.Max(0.6f, FirstGearRadius.Value), rTop = Math.Max(r0, TopGearRadius.Value);
+                    float t = 0f;
+                    if (range != null && ti != IntPtr.Zero && range[1] > range[0] * 1.001f)
+                    {
+                        float r = Math.Clamp(Math.Abs(F(ti, ActiveRatio)), range[0], range[1]);
+                        t = MathF.Log(range[1] / r) / MathF.Log(range[1] / range[0]);
+                    }
+                    rho = r0 * MathF.Pow(rTop / r0, Math.Clamp(t, 0f, 1f));
                 }
                 else if (l.Settings.Type == TransmissionType.Cvt)
                 {
@@ -649,17 +660,6 @@ namespace ModuleOverhaul
                 l.LoggedSetup = true;
                 Plugin.Verb($"Drivetrain: base final drive {l.BaseL:0.###}/{l.BaseR:0.###}, clutch stiffness {l.Ks0:0}, capacity {l.Cap0:0}.");
             }
-        }
-
-        private static float FirstRatio(IntPtr tb)
-        {
-            try
-            {
-                if (tb == IntPtr.Zero) return 0f;
-                var ratios = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<float>(P(tb, TbDriveRatios));
-                return ratios.Length > 0 ? Math.Abs(ratios[0]) : 0f;
-            }
-            catch { return 0f; }
         }
 
         /// <summary>

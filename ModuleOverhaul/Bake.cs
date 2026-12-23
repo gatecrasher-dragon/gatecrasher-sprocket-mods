@@ -151,7 +151,8 @@ namespace ModuleOverhaul.Models
         internal static readonly Finish[] DriverConsole = Panel(OlivePaint);
         internal static readonly Finish[] DriverPanel = Panel(PanelGrey);
         internal static readonly Finish[] Radio = Panel(OlivePaint);
-        internal static readonly Finish[] Smoke = Panel(OlivePaint);
+        /// <summary>Outside the hull: the body takes the vehicle's paint, camo and grime (ModelLook paints it).</summary>
+        internal static readonly Finish[] Smoke = Panel(EraPaint);
         internal static readonly Finish[] Extinguisher = Panel(OlivePaint);
         // Autoloader: interior green-grey paint, red-oxide gear, dark shell green, grey plastic, copper bands, cream charge cases.
         internal static readonly Finish AutoloaderPaint = new() { Name = "interior green-grey", Colour = new(0.42f, 0.47f, 0.42f), Smooth = 0.45f, Wear = Wear.PaintChip };

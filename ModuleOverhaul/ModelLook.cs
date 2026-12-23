@@ -28,6 +28,8 @@ namespace ModuleOverhaul
             public Mesh Mesh;
             public MeshRenderer Renderer;
             public bool Built;
+            public Material Painted;      // painted parts: the copy of the vehicle material
+            public float NextPaint;
             public Models.BatteryModel.Variant Bat;   // Battery: the model its current size shows
         }
 
@@ -43,7 +45,7 @@ namespace ModuleOverhaul
         internal static void Track(Radio radio, Parts.Def def)
         {
             if (radio == null || !Has(def)) return;
-            if (entries.TryGetValue(radio.Pointer, out var old) && old.Look != null) UnityEngine.Object.Destroy(old.Look);
+            if (entries.TryGetValue(radio.Pointer, out var old)) { if (old.Look != null) UnityEngine.Object.Destroy(old.Look); if (old.Painted != null) UnityEngine.Object.Destroy(old.Painted); }
             var e = new Entry { Radio = radio };
             Configure(e, def);
             entries[radio.Pointer] = e;
@@ -111,6 +113,7 @@ namespace ModuleOverhaul
                 {
                     (drop ??= new()).Add(kv.Key);
                     if (e.Look != null) UnityEngine.Object.Destroy(e.Look);
+                    if (e.Painted != null) UnityEngine.Object.Destroy(e.Painted);
                     continue;
                 }
                 try { Update(e); }
@@ -158,9 +161,56 @@ namespace ModuleOverhaul
                 var mat = BakedLook.Unpainted(e.Key, baked);
                 if (mat != null) e.Renderer.sharedMaterials = new Il2CppReferenceArray<Material>(new[] { mat });
                 e.Built = true;
+                e.NextPaint = 0f;
                 Plugin.Verb($"{e.Key}: model built, {e.Mesh.vertexCount} vertices.");
             }
+            if (e.Def.Kind == ModuleKind.SmokeLauncher && Time.unscaledTime >= e.NextPaint)
+            {
+                e.NextPaint = Time.unscaledTime + 1f;   // copied again this often: paint changes in the designer
+                var m = PaintedMaterial(e, baked);
+                if (m != null)
+                {
+                    if (e.Painted != null) UnityEngine.Object.Destroy(e.Painted);
+                    e.Painted = m;
+                    e.Renderer.sharedMaterials = new Il2CppReferenceArray<Material>(new[] { m });
+                }
+            }
             Hide(e);
+        }
+
+        /// <summary>A copy of the material of the structure the part sits on (else the part's own), with the baked maps and
+        /// its paint matrix moved to the model, so paint and camo carry on from the structure.</summary>
+        private static Material PaintedMaterial(Entry e, BakedLook.Baked baked)
+        {
+            Material src = null;
+            Transform space = null;
+            try
+            {
+                var comps = e.Radio.VehicleTransform?.Parent?.VehicleObject?.behaviours;
+                if (comps != null)
+                    foreach (var c in comps)
+                    {
+                        var p = c?.TryCast<Sprocket.Vehicles.PlateStructures.PlateStructure>();
+                        if (p == null) continue;
+                        src = p.exteriorMaterial?.Material;
+                        space = p.highDetailRenderer?.renderer?.transform;
+                        break;
+                    }
+            }
+            catch { src = null; }
+            if (src == null || space == null)
+            {
+                Renderer own = null;
+                var grp = Group(e.Radio);
+                if (grp?.lods != null) foreach (var lod in grp.lods) if (lod?.renderer != null) { own = lod.renderer; break; }
+                src = own != null ? own.sharedMaterial : null;
+                space = own != null ? own.transform : null;
+            }
+            if (src == null) return null;
+            var m = BakedLook.Painted(src, baked, "MO " + e.Key);
+            if (m != null && space != null && src.HasProperty("_PaintCoordMatrix"))
+                m.SetMatrix("_PaintCoordMatrix", src.GetMatrix("_PaintCoordMatrix") * space.worldToLocalMatrix * e.Look.transform.localToWorldMatrix);
+            return m;
         }
 
         /// <summary>A resizable part's model (built at its default size) stretched to the part's current size.</summary>
