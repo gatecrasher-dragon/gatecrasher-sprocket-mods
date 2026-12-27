@@ -43,11 +43,12 @@ namespace TrackExpansion
             if (loaded.TryGetValue(key, out var p)) return p;
             try
             {
+                var lods = ReadMeshes(key, d);
                 p = new Part
                 {
                     Key = key,
-                    Lods = ReadMeshes(key, d),
-                    Hull = Hull(d),
+                    Lods = lods,
+                    Hull = Hull(d, lods[0].bounds),
                     Base = ReadMap(key, "base", linear: false),
                     Arm = ReadMap(key, "arm", linear: true),
                     Normal = ReadMap(key, "normal", linear: true),
@@ -72,13 +73,13 @@ namespace TrackExpansion
         private static Vector3 ToWheelFrame(Vector3 v, float width) => new(-v.z, v.y, v.x + width * 0.5f);
 
         /// <summary>The wheel's interaction hull as vanilla's (66 vertices): a 32-sided prism over the full diameter and
-        /// width, in the wheel frame. Links do not use it; theirs is a box over the link.</summary>
-        private static Mesh Hull(Parts.Def d)
+        /// width, in the wheel frame. Links do not use it; theirs is a box over the link's own mesh.</summary>
+        private static Mesh Hull(Parts.Def d, Bounds box)
         {
             var v = new List<Vector3>(); var t = new List<int>();
             if (d.Kind == Parts.Kind.Link)
             {
-                for (int i = 0; i < 8; i++) v.Add(new Vector3((i & 1) == 0 ? -0.292f : 0.292f, (i & 2) == 0 ? -0.072f : 0.092f, (i & 4) == 0 ? -0.104f : 0.106f));
+                for (int i = 0; i < 8; i++) v.Add(new Vector3((i & 1) == 0 ? box.min.x : box.max.x, (i & 2) == 0 ? box.min.y : box.max.y, (i & 4) == 0 ? box.min.z : box.max.z));
                 int[] q = { 0,2,3,1, 4,5,7,6, 0,1,5,4, 2,6,7,3, 0,4,6,2, 1,3,7,5 };
                 for (int f = 0; f < 6; f++) { int a = q[4 * f], b = q[4 * f + 1], c = q[4 * f + 2], e = q[4 * f + 3]; t.AddRange(new[] { a, b, c, a, c, e }); }
             }
@@ -112,8 +113,21 @@ namespace TrackExpansion
             using var r = new BinaryReader(new MemoryStream(Bytes(key + ".temesh")));
             if (r.ReadInt32() != 0x324D4554) throw new InvalidDataException(key + ".temesh: not a TEM2 mesh");
             var lods = new Mesh[r.ReadInt32()];
+            if (d.Width <= 0f || d.Diameter <= 0f) SizeFromMesh(r, d);
             for (int i = 0; i < lods.Length; i++) lods[i] = ReadMesh(r, $"{key} LOD {i}", d);
             return lods;
+        }
+
+        /// <summary>A vanilla replacement's width (x) and diameter (y) from LOD 0's own extent: it is built to the vanilla
+        /// mesh's size. Reads ahead and rewinds.</summary>
+        private static void SizeFromMesh(BinaryReader r, Parts.Def d)
+        {
+            long at = r.BaseStream.Position;
+            int nv = r.ReadInt32(); r.ReadInt32();
+            float x0 = float.MaxValue, x1 = float.MinValue, y0 = float.MaxValue, y1 = float.MinValue;
+            for (int i = 0; i < nv; i++) { float x = r.ReadSingle(), y = r.ReadSingle(); r.ReadSingle(); x0 = Math.Min(x0, x); x1 = Math.Max(x1, x); y0 = Math.Min(y0, y); y1 = Math.Max(y1, y); }
+            d.Width = x1 - x0; d.Diameter = y1 - y0;
+            r.BaseStream.Position = at;
         }
 
         private static Mesh ReadMesh(BinaryReader r, string key, Parts.Def d)

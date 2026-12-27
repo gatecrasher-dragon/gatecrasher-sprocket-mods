@@ -227,3 +227,37 @@ meshes.
   `sprocketOffsetThicknessMultiplier` = 0.
 - `TrackBelt.ToBeltSpace` 0x18209D3C0 reads [rcx] and [rcx+8] (x, z). It was not used for the frame verdict;
   `ToLocalSpace` is the clear one.
+
+## Where the sprocket's teeth land (2026-12-22)
+
+The user saw stretched sprocket teeth missing our tracks. This section records the check.
+
+- **Width:** the mesh widths match the part widths: M26 ±292, T-64 ±270, 2S3 ±241 and BMP ±150 mm. Vanilla meshes are
+  1 m wide with `width` 1000; ours are built at real size with the real `width`. The game's x scale is belt width /
+  part width, so both conventions draw the same.
+- **Cause:** every link of ours had copied the M26's `sprocketWidthFraction` 0.97 with no offset. That fraction
+  sets where the teeth land.
+- **Vanilla sprockets** (Sprocket00, Sprocket01, M4, Strv m/42, read from their meshes) have two toothed rings near
+  their edges, about 0.8 of their width apart.
+- **Teeth position:** with `SyncSprocketWidthWithBelt` (sprocket width = belt width × wheel `beltWidthFraction` ×
+  link `sprocketWidthFraction`) the teeth land at about **±0.4 × fraction × belt width** from the track's centre line.
+- **Offset:** fitting all ten vanilla links gives **`sprocketAxleOffsetWidthScale` ≈ 0.5 − 0.46 × fraction**. The
+  error is 0.01 or less on each, which keeps the rings centred on the belt.
+- **Teeth are meant to engage** at a = half the engagement spacing / belt width. Then the fraction is 2.5a and the
+  offset is 0.5 − 0.46 × fraction:
+
+| Link | Teeth engage | a | fraction | offset |
+|---|---|---|---|---|
+| M26 T80E1 | end connectors, x 250–287 mm | 0.460 | 1.15 | −0.029 |
+| T-64 | the double pins, centred on each shoe half (x 36–228 mm, user: drives by the double pins, even) | 0.244 | 0.611 | 0.219 |
+| 2S3 | middle of the rear knuckles, x 102.5 mm | 0.213 | 0.532 | 0.255 |
+| BMP-1 | end connectors, x 122–147.5 mm | 0.449 | 1.123 | −0.017 |
+
+- **Our M26 sprocket:** its rings are at ±0.45 of its width, not ±0.4, so its `beltWidthFraction` goes from 1.0 to
+  0.89 to keep them on the T80E1's end connectors. With vanilla's offset rule it sits about 10 mm off centre.
+- **Still to check in the game:** whether the sprocket's z = 0 is the belt's inner or outer edge. The fitted offset
+  makes that matter only at the 0.01 level.
+
+**In game (user, 2026-12-22):** only the BMP-1 values (1.123, −0.017) put the teeth where they grab. The others pulled
+the teeth toward the middle, which does not work, so every link now uses the BMP-1 values. This replaces the T-64 and
+2S3 rows in the table above.

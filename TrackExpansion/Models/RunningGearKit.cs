@@ -127,6 +127,65 @@ namespace TrackExpansion.Models
         }
 
         /// <summary>
+        /// A lathe whose profile changes around the axle: `angles` (increasing, within one turn) are the samples and
+        /// `profileAt(i)` the (x, r) profile at sample i, every one the same length. Closed around. Faces the way Lathe
+        /// does (left of walking direction). Two samples may share an angle: the cells between them are walls (notches).
+        /// Normals are smoothed across cells within `smooth` degrees of each other.
+        /// </summary>
+        internal static void Loft(Mesh m, IReadOnlyList<double> angles, Func<int, IReadOnlyList<Vector2>> profileAt, float smooth = 40f)
+        {
+            int n = angles.Count;
+            var prof = new IReadOnlyList<Vector2>[n];
+            for (int i = 0; i < n; i++) prof[i] = profileAt(i);
+            int k = prof[0].Count;
+            var P = new Vector3[n, k];
+            for (int i = 0; i < n; i++) for (int j = 0; j < k; j++) P[i, j] = At(prof[i][j].X, prof[i][j].Y, angles[i]);
+            // Cell (i, j): samples i..i+1 around, profile points j..j+1. Its normal from the diagonals.
+            var cn = new Vector3[n, k - 1];
+            var ok = new bool[n, k - 1];
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < k - 1; j++)
+                {
+                    int i1 = (i + 1) % n;
+                    Vector3 c = Vector3.Cross(P[i1, j + 1] - P[i, j], P[i, j + 1] - P[i1, j]);
+                    ok[i, j] = c.LengthSquared() > 1e-16f;
+                    cn[i, j] = ok[i, j] ? Vector3.Normalize(c) : Vector3.Zero;
+                }
+            float cos = MathF.Cos(smooth * MathF.PI / 180f);
+            Vector3 Corner(int ci, int cj, int vi, int vj)
+            {
+                // Vertex (vi, vj): average the cells round it that bend gently from cell (ci, cj).
+                Vector3 own = cn[ci, cj], sum = Vector3.Zero;
+                for (int di = -1; di <= 0; di++)
+                    for (int dj = -1; dj <= 0; dj++)
+                    {
+                        int a = ((vi + di) % n + n) % n, b = vj + dj;
+                        if (b < 0 || b >= k - 1 || !ok[a, b]) continue;
+                        if (Vector3.Dot(cn[a, b], own) > cos) sum += cn[a, b];
+                    }
+                return sum.LengthSquared() > 0f ? Vector3.Normalize(sum) : own;
+            }
+            var len = new float[n, k];
+            for (int i = 0; i < n; i++) for (int j = 1; j < k; j++) len[i, j] = len[i, j - 1] + Vector2.Distance(prof[i][j], prof[i][j - 1]);
+            for (int i = 0; i < n; i++)
+            {
+                int i1 = (i + 1) % n;
+                double a0 = angles[i], a1 = i1 == 0 ? angles[0] + 2 * Math.PI : angles[i1];
+                for (int j = 0; j < k - 1; j++)
+                {
+                    if (!ok[i, j]) continue;
+                    Vector3 A = P[i, j], B = P[i1, j], C = P[i1, j + 1], D = P[i, j + 1];
+                    Vector3 nA = Corner(i, j, i, j), nB = Corner(i, j, i1, j), nC = Corner(i, j, i1, j + 1), nD = Corner(i, j, i, j + 1);
+                    Vector2 uA = new((float)(a0 * 0.5), len[i, j]), uB = new((float)(a1 * 0.5), len[i1, j]),
+                            uC = new((float)(a1 * 0.5), len[i1, j + 1]), uD = new((float)(a0 * 0.5), len[i, j + 1]);
+                    Vector3 o = cn[i, j];
+                    if (Vector3.Cross(B - A, C - A).LengthSquared() > 1e-18f) m.Tri(A, B, C, nA, nB, nC, uA, uB, uC, o);
+                    if (Vector3.Cross(C - A, D - A).LengthSquared() > 1e-18f) m.Tri(A, C, D, nA, nC, nD, uA, uC, uD, o);
+                }
+            }
+        }
+
+        /// <summary>
         /// N identical sectors: `sector` builds sector 0 (centred on angle 0) into a fresh mesh, and the kit adds
         /// N exact rotated copies about the axle. This is the only way a repeated feature is placed.
         /// </summary>
@@ -137,6 +196,108 @@ namespace TrackExpansion.Models
             for (int i = 0; i < n; i++)
                 m.Append(one, Matrix4x4.CreateRotationX((float)Angle(i, n, phase)));
         }
+
+        /// <summary>One face of a perforated disc: x as a function of radius (its slope dx/dr), out to rOut, facing +x
+        /// (facing 1) or -x (facing -1).</summary>
+        internal sealed class DiscFace
+        {
+            internal Func<float, float> X, Slope;
+            /// <summary>Optional: x at a point (y, z) of the disc, for faces that vary around the axle (pressed ridges); when
+            /// set it replaces X and Slope (normals by central differences). It must equal X at the inner and outer radii.</summary>
+            internal Func<Vector2, float> XAt;
+            internal float ROut;
+            internal int Facing = 1;
+        }
+
+        /// <summary>
+        /// A disc with `holes` identical holes on the spaces between them, as a structured grid (every vertex on the
+        /// curved faces, so holes cut cleanly through dished and conical discs). The holes are centred on the angles
+        /// (k + 1/2) * 360/holes; `holePoint(ac, t)` gives the outline of the hole centred at angle ac, in direction t
+        /// from its centre (t = pi points at the axle, 2 pi away from it; the outline must be star-shaped about its
+        /// centre, its radius rising from t = pi to 2 pi on each side). Rows run from rIn out to the hole, across the
+        /// spokes between the holes following their outline, and from the hole out to each face's rOut. `n`: columns
+        /// per sector (the matching lathes' segments / holes); `edge`: outline steps per quarter hole; `band`: rows in
+        /// each full-width band. The hole walls run straight from face to face, facing into the hole. `phase` turns the whole
+        /// ring (a multiple of 2 pi / segments keeps it matched to the lathes); faces are evaluated before the turn.
+        /// </summary>
+        internal static void Perforated(Mesh m, int holes, Func<double, double, Vector2> holePoint, float rIn,
+                                        DiscFace front, DiscFace back, int n, int edge, int band, double phase = 0.0)
+        {
+            double S = 2.0 * Math.PI / holes;
+            Pattern(m, holes, one =>
+            {
+                var rim = new List<(float R, double A)>();
+                for (int i = 0; i <= 2 * edge; i++)
+                {
+                    var p = holePoint(S / 2, Math.PI + Math.PI * i / (2 * edge));
+                    rim.Add((p.Length(), Math.Atan2(p.Y, p.X)));
+                }
+                float holeIn = rim[0].R, holeOut = rim[^1].R;
+                List<(float R, double A)> Rows(float rOut)
+                {
+                    var rows = new List<(float, double)>();
+                    for (int i = 0; i <= band; i++) rows.Add((rIn + (holeIn - rIn) * i / band, S / 2));
+                    for (int k = 1; k < rim.Count - 1; k++) rows.Add(rim[k]);
+                    for (int i = 0; i <= band; i++) rows.Add((holeOut + (rOut - holeOut) * i / band, S / 2));
+                    return rows;
+                }
+                Vector2 Pol(double r, double a) => new((float)(r * Math.Cos(a)), (float)(r * Math.Sin(a)));
+                Vector3 On(DiscFace f, Vector2 p) => new(f.XAt != null ? f.XAt(p) : f.X(p.Length()), p.X, p.Y);
+                Vector3 Nrm(DiscFace f, Vector2 p)
+                {
+                    if (f.XAt != null)
+                    {
+                        const float e = 1e-4f;
+                        float gy = (f.XAt(p + new Vector2(e, 0f)) - f.XAt(p - new Vector2(e, 0f))) / (2f * e);
+                        float gz = (f.XAt(p + new Vector2(0f, e)) - f.XAt(p - new Vector2(0f, e))) / (2f * e);
+                        return Vector3.Normalize(new Vector3(f.Facing, -f.Facing * gy, -f.Facing * gz));
+                    }
+                    float s = f.Slope(p.Length());
+                    var u = p.LengthSquared() > 1e-12f ? Vector2.Normalize(p) : Vector2.Zero;
+                    return Vector3.Normalize(new Vector3(f.Facing, -f.Facing * s * u.X, -f.Facing * s * u.Y));
+                }
+                float Area(Vector2 a, Vector2 b, Vector2 c) => MathF.Abs((b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X));
+                foreach (var f in new[] { front, back })
+                {
+                    var rows = Rows(f.ROut);
+                    Vector2 G(int row, int j) { var (r, th) = rows[row]; return Pol(r, -th + 2 * th * j / n); }
+                    void T(Vector2 a, Vector2 b, Vector2 c)
+                    {
+                        if (Area(a, b, c) < 1e-10f) return;
+                        one.Tri(On(f, a), On(f, b), On(f, c), Nrm(f, a), Nrm(f, b), Nrm(f, c),
+                                new Vector2(a.Y, a.X), new Vector2(b.Y, b.X), new Vector2(c.Y, c.X), Nrm(f, (a + b + c) / 3f));
+                    }
+                    for (int row = 0; row + 1 < rows.Count; row++)
+                        for (int j = 0; j < n; j++)
+                        {
+                            Vector2 a = G(row, j), b = G(row, j + 1), c = G(row + 1, j + 1), d = G(row + 1, j);
+                            T(a, b, c); T(a, c, d);
+                        }
+                }
+                // The hole walls, on both sides of the sector, facing into the hole.
+                foreach (int side in new[] { 1, -1 })
+                {
+                    var c = holePoint(side * S / 2, 0.0);
+                    var mid = holePoint(side * S / 2, Math.PI);
+                    c = 0.5f * (c + mid);                                      // the hole's centre
+                    float run = 0f;
+                    for (int i = 0; i + 1 < rim.Count; i++)
+                    {
+                        Vector2 a = Pol(rim[i].R, side * rim[i].A), b = Pol(rim[i + 1].R, side * rim[i + 1].A);
+                        Vector3 na = new(0f, Vector2.Normalize(c - a).X, Vector2.Normalize(c - a).Y), nb = new(0f, Vector2.Normalize(c - b).X, Vector2.Normalize(c - b).Y);
+                        float l = Vector2.Distance(a, b);
+                        Vector3 fa = On(front, a), fb = On(front, b), ba = On(back, a), bb = On(back, b);
+                        one.Tri(fa, fb, bb, na, nb, nb, new Vector2(run, fa.X), new Vector2(run + l, fb.X), new Vector2(run + l, bb.X), Vector3.Normalize(na + nb));
+                        one.Tri(fa, bb, ba, na, nb, na, new Vector2(run, fa.X), new Vector2(run + l, bb.X), new Vector2(run, ba.X), Vector3.Normalize(na + nb));
+                        run += l;
+                    }
+                }
+            }, phase);
+        }
+
+        /// <summary>A round hole of radius `r` whose centre lies at radius `at`, for <see cref="Perforated"/>.</summary>
+        internal static Func<double, double, Vector2> RoundHole(float at, float r) => (ac, t) =>
+            new Vector2((float)(at * Math.Cos(ac) + r * Math.Cos(ac + t)), (float)(at * Math.Sin(ac) + r * Math.Sin(ac + t)));
 
         /// <summary>A hex bolt head on a round washer, axis along +x (or -x when `facing` is -1), seated at `seat`.</summary>
         internal static void Bolt(Mesh m, Vector3 seat, float across, float headH, float washerR, float washerH, int facing = 1,

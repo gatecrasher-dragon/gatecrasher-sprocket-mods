@@ -53,6 +53,13 @@ namespace TrackExpansion
                 byGuid[AssetGuid(d, "mesh")] = new Entry { Def = d };
                 byGuid[AssetGuid(d, "material")] = new Entry { Def = d, Material = true };
             }
+            // The vanilla replacements: our assets under the vanilla part's own GUIDs.
+            foreach (var v in Parts.Vanilla)
+            {
+                var d = new Parts.Def { Guid = v.Mesh, Name = v.Part + " (Track Expansion)", Asset = v.Asset, Kind = v.Kind, StandInMesh = v.Mesh, StandInMaterial = v.Material };
+                byGuid[v.Mesh] = new Entry { Def = d };
+                byGuid[v.Material] = new Entry { Def = d, Material = true };
+            }
         }
 
         internal static bool IsOurs(string guid) => guid != null && guid.Length == 32 && byGuid.ContainsKey(guid);
@@ -126,6 +133,7 @@ namespace TrackExpansion
 
             cfg.slot = v != null ? v.slot : VehicleMaterialSlot.Exterior;
             cfg.flags = v != null ? v.flags : (d.Kind == Parts.Kind.Link ? VehicleMaterialFlags.Unpainted : VehicleMaterialFlags.None);
+            cfg.flags &= ~VehicleMaterialFlags.UniformGrime;   // our DPM maps carry authored grime (user, 2026-12-23)
             cfg.baseColourMap = part.Base; cfg.armMap = part.Arm; cfg.normalMap = part.Normal; cfg.dpmMap = part.Dpm;
             if (v != null && v.materialSource != null)
             {

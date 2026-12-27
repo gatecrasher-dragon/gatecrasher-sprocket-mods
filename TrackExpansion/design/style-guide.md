@@ -332,3 +332,15 @@ A model that fails a check is not previewed until it is fixed.
 - The names of the two grime settings and the grime colours in the material buffer (read them off a live vehicle material).
 - Condition on unpainted parts: the shader has none (`research-vehiclelit.md`). Rusty vs clean links are two
   base colour textures; a rust look that follows condition would need our own handling. User to decide.
+
+## Cast forms (user, 2026-12-22)
+
+Cast parts (track shoes, connectors, horns; later hubs, arms, bogies) are modelled as castings, not as turned and
+extruded pieces butted together: those read as tubes welded together. `Models\Cast.cs` describes a casting as one
+signed distance field of rounded primitives merged with smooth unions (every joint filleted, every edge rounded). It
+meshes the field with surface nets (1.25 mm grid), then reduces it by quadric edge collapse. The reduction refuses any
+collapse that moves a triangle off the true surface (0.12 mm at LOD 0) or makes its corner normals disagree with
+its face (beyond 12 degrees at LOD 0, 37 at LOD 1) more than before; it relaxes vertices first and retries edges
+after each collapse. Every prism edge and outline corner is rounded: a sharp crease cannot be meshed cleanly. Check
+layouts with the wireframe view (`wire <part>`). Mirror-symmetric castings are meshed as the +x half and mirrored. Separate real parts (pins, bushes, bolts) stay
+kit parts.
