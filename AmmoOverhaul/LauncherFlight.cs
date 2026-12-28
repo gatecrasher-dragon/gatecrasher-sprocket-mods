@@ -319,6 +319,78 @@ namespace AmmoOverhaul
         }
     }
 
+    /// <summary>
+    /// The player's controller never picks the gunner of a Launcher that fires on the Fire missile key: that gunner took
+    /// the fire press and ignored it, so the cannon could not fire until the Launcher had been fired.
+    /// </summary>
+    [HarmonyPatch(typeof(Sprocket.Gameplay.VehicleControl.VehicleController), nameof(Sprocket.Gameplay.VehicleControl.VehicleController.GetGunner))]
+    internal static class LauncherGunnerSkipPatch
+    {
+        private static IntPtr lastIn; private static int lastCount; private static float lastTime;
+        private static Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<Sprocket.VehicleControl.IGunnerControl> lastOut;
+        private static bool logged;
+
+        private static void Prefix(ref Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<Sprocket.VehicleControl.IGunnerControl> gunners)
+        {
+            try
+            {
+                if (gunners == null || gunners.Length < 2) return;
+                if (gunners.Pointer == lastIn && gunners.Length == lastCount && Time.unscaledTime - lastTime < 1f)
+                {
+                    if (lastOut != null) gunners = lastOut;
+                    return;
+                }
+                lastIn = gunners.Pointer; lastCount = gunners.Length; lastTime = Time.unscaledTime; lastOut = null;
+                var keep = new List<Sprocket.VehicleControl.IGunnerControl>();
+                for (int i = 0; i < gunners.Length; i++)
+                {
+                    var g = gunners[i];
+                    if (g == null) continue;
+                    bool skip = false;
+                    try
+                    {
+                        var behaviour = g.TryCast<Sprocket.Vehicles.CrewSystems.Gunner>()?.AssignedWeapon?.TryCast<WeaponBehaviour>();
+                        var cannon = behaviour != null ? LauncherRuntime.LauncherOf(behaviour) : null;
+                        skip = cannon != null && MissileKey.Uses(cannon);
+                    }
+                    catch { }
+                    if (!skip) keep.Add(g);
+                }
+                if (keep.Count == 0 || keep.Count == gunners.Length) return;
+                lastOut = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<Sprocket.VehicleControl.IGunnerControl>(keep.ToArray());
+                if (!logged) { logged = true; LauncherLog.Info($"Fire control: {gunners.Length - keep.Count} missile-key Launcher gunner(s) kept out of the fire button's gunners ({keep.Count} left)."); }
+                gunners = lastOut;
+            }
+            catch (Exception e) { LauncherLog.Error($"Launcher gunner skip failed: {e.Message}"); }
+        }
+    }
+
+    /// <summary>
+    /// One gunner works every weapon of his station, one task at a time, and a task whose weapon is loaded while the
+    /// fire button is held outranks the rest. A loaded missile-key Launcher (which ignores that button) tied with the
+    /// cannon and won, so the cannon's task never ran until the Launcher was empty. The fire button no longer reaches
+    /// the gunner task of a player's missile-key Launcher.
+    /// </summary>
+    [HarmonyPatch(typeof(Sprocket.Vehicles.CrewSystems.Gunner), nameof(Sprocket.Vehicles.CrewSystems.Gunner.Firing), MethodType.Setter)]
+    internal static class LauncherGunnerFiringPatch
+    {
+        private static bool logged;
+
+        private static void Prefix(Sprocket.Vehicles.CrewSystems.Gunner __instance, ref bool value)
+        {
+            if (!value) return;
+            try
+            {
+                var behaviour = __instance.AssignedWeapon?.TryCast<WeaponBehaviour>();
+                var cannon = behaviour != null ? LauncherRuntime.LauncherOf(behaviour) : null;
+                if (cannon == null || !MissileKey.Uses(cannon) || !LauncherRuntime.IsPlayer(cannon)) return;
+                value = false;
+                if (!logged) { logged = true; LauncherLog.Info("Fire control: the fire button is kept from the missile-key Launcher's gunner task, so the cannon's task runs."); }
+            }
+            catch { }
+        }
+    }
+
     /// <summary>Launchers using the Fire missile key ignore the normal fire input on the player's vehicle.</summary>
     [HarmonyPatch(typeof(WeaponBehaviour), nameof(WeaponBehaviour.Fire))]
     internal static class LauncherFireKeyBlockPatch
@@ -382,19 +454,16 @@ namespace AmmoOverhaul
 
         private static void CheckKey()
         {
-            var kb = Keyboard.current;
-            if (kb == null) return;
-            var key = LauncherConfig.FireMissileKey.Value;
-            if (key == Key.None || !kb[key].wasPressedThisFrame) return;
+            if (!MissileKeyAction.Pressed()) return;
             var go = LauncherRuntime.Controller()?.ControlledVehicleGameObject;
             if (go == null) return;
             foreach (var cannon in go.GetComponentsInChildren<Cannon>())
             {
                 if (cannon == null || !Launchers.Is(cannon) || !MissileKey.Uses(cannon)) continue;
                 var b = cannon.Behaviour;
-                if (b == null || !b.CanFire) continue;
-                LauncherFireKeyBlockPatch.KeyFiring = true;
-                try { b.Fire(); }
+                if (b == null) continue;
+                LauncherFireKeyBlockPatch.KeyFiring = true;   // also lifts the launcher's "not ready for the fire button" gate
+                try { if (b.CanFire) b.Fire(); }
                 finally { LauncherFireKeyBlockPatch.KeyFiring = false; }
             }
         }

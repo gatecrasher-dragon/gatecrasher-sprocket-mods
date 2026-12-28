@@ -112,7 +112,7 @@ namespace AmmoOverhaul
         internal static void EnsureAction()
         {
             if (Action != null) return;
-            Action = new InputAction("Range Finder", InputActionType.Button, DefaultPath, null, null, null);
+            Action = ModKeys.Make("Range Finder", DefaultPath, m => Plugin.Logger.LogWarning(m));
             if (!string.IsNullOrEmpty(Binding.Value))
             {
                 try { Action.LoadBindingOverridesFromJson(Binding.Value, true); }
@@ -262,50 +262,60 @@ namespace AmmoOverhaul
     [HarmonyPatch(typeof(KeymappingSettingMenu), nameof(KeymappingSettingMenu.DisplayGUI))]
     internal static class RangeFinderKeymapPatch
     {
-        private static readonly Dictionary<string, InputActionReference> references = new();
-
         private static void Postfix(KeymappingSettingMenu __instance)
         {
-            try
+            Add(__instance, () => { RangeFinder.EnsureAction(); return RangeFinder.Action; }, "Range Finder");
+            Add(__instance, () => { MissileKeyAction.Ensure(); return MissileKeyAction.Action; }, "Fire Missile");
+            try { AmmoSelect.EnsureKeys(); } catch { }
+            for (int i = 0; AmmoSelect.Keys != null && i < AmmoSelect.Keys.Length; i++)
             {
-                RangeFinder.EnsureAction();
-                AddRow(__instance, RangeFinder.Action, "Range Finder");
-                AmmoSelect.EnsureKeys();
-                for (int i = 0; i < AmmoSelect.Keys.Length; i++)
-                    AddRow(__instance, AmmoSelect.Keys[i], $"Ammo selection {i + 1}");
-            }
-            catch (Exception e)
-            {
-                Plugin.Logger.LogError($"Mod keybind rows failed: {e}");
+                int k = i;
+                Add(__instance, () => AmmoSelect.Keys[k], $"Ammo selection {i + 1}");
             }
         }
 
-        /// <summary>Copies the menu's last binding row and points it at one of the mod's actions.</summary>
-        private static void AddRow(KeymappingSettingMenu menu, InputAction action, string label)
+        private static readonly HashSet<string> failed = new();
+
+        /// <summary>One row; a failure is logged once and does not stop the others.</summary>
+        private static void Add(KeymappingSettingMenu menu, Func<InputAction> action, string label)
         {
-            string rowName = "AmmoOverhaul " + label;
-            var root = menu.contentRoot;
-            if (root == null) return;
-            var rows = root.GetComponentsInChildren<RebindActionUI>(true);
-            if (rows == null || rows.Length == 0) { Plugin.Verb("Mod keybinds: no control rows found."); return; }
-            foreach (var r in rows)
-                if (r != null && r.gameObject.name == rowName) return; // already added
+            try { ModKeys.Row(menu, action(), label, "AmmoOverhaul", m => Plugin.Verb(m)); }
+            catch (Exception e) { if (failed.Add(label)) Plugin.Logger.LogError($"Key row '{label}' failed: {e.Message}"); }
+        }
+    }
 
-            var template = rows[rows.Length - 1];
-            var copy = UnityEngine.Object.Instantiate(template.gameObject, template.transform.parent);
-            copy.name = rowName;
-            copy.transform.SetAsLastSibling();
-            var ui = copy.GetComponent<RebindActionUI>() ?? copy.GetComponentInChildren<RebindActionUI>(true);
-            if (ui == null) { UnityEngine.Object.Destroy(copy); return; }
+    /// <summary>The Fire missile key: fires Launchers on a vehicle that also has a cannon. Rebound under Options > Controls.</summary>
+    internal static class MissileKeyAction
+    {
+        internal const string DefaultPath = "<Keyboard>/6";
+        internal static InputAction Action;
+        private static string savedJson;
 
-            if (!references.TryGetValue(label, out var reference) || reference == null || reference.WasCollected)
-                references[label] = reference = InputActionReference.Create(action);
-            ui.action = reference;
-            ui.bindingId = action.bindings[0].id.ToString();
-            try { ui.UpdateActionLabel(); } catch { }
-            try { if (ui.actionLabel != null) ui.actionLabel.text = label; } catch { }
-            try { ui.UpdateBindingDisplay(); } catch { }
-            Plugin.Verb($"Keybind row '{label}' added to Controls (copied from '{template.gameObject.name}').");
+        internal static void Ensure()
+        {
+            if (Action != null) return;
+            Action = ModKeys.Make("Fire Missile", DefaultPath, m => Plugin.Logger.LogWarning(m));
+            string json = LauncherConfig.FireMissileBinding.Value;
+            if (!string.IsNullOrEmpty(json))
+            {
+                try { Action.LoadBindingOverridesFromJson(json, true); }
+                catch (Exception e) { Plugin.Logger.LogWarning($"Fire missile key binding could not be loaded ({e.Message}); using 6."); }
+            }
+            Action.Enable();
+            savedJson = json;
+        }
+
+        /// <summary>Pressed this frame; also stores a rebind made in the Controls menu.</summary>
+        internal static bool Pressed()
+        {
+            Ensure();
+            try
+            {
+                string json = Action.SaveBindingOverridesAsJson();
+                if (json != null && json != savedJson) { savedJson = json; LauncherConfig.FireMissileBinding.Value = json; }
+            }
+            catch { }
+            return Action.WasPressedThisFrame();
         }
     }
 }

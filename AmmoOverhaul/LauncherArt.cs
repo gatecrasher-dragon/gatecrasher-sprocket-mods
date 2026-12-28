@@ -301,6 +301,27 @@ namespace AmmoOverhaul
         }
 
         /// <summary>Every frame: move flying models, drop finished ones, keep the vanilla block hidden.</summary>
+        /// <summary>Diagnostics: each launcher's art block, whether it still exists and how much of it is drawn.</summary>
+        internal static string Status()
+        {
+            if (blocks.Count == 0) return "no blocks";
+            var sb = new System.Text.StringBuilder();
+            foreach (var kv in blocks)
+            {
+                var b = kv.Value;
+                try
+                {
+                    if (b.Root == null || b.Root.WasCollected) { sb.Append("[root gone] "); continue; }
+                    int n = 0, drawn = 0;
+                    foreach (var r in b.Root.GetComponentsInChildren<Renderer>(true)) { n++; if (r.enabled && !r.forceRenderingOff && r.gameObject.activeInHierarchy) drawn++; }
+                    var p = b.Root.transform.parent;
+                    sb.Append($"[{(b.Cannon != null ? b.Cannon.name : "?")}: {drawn}/{n} drawn, active {b.Root.activeInHierarchy}, parent {(p != null ? p.name : "none")}, at {b.Root.transform.position}, scale {b.Root.transform.lossyScale}] ");
+                }
+                catch (Exception e) { sb.Append($"[{e.Message}] "); }
+            }
+            return sb.ToString();
+        }
+
         internal static void Tick()
         {
             if (flying.Count > 0)
@@ -323,13 +344,32 @@ namespace AmmoOverhaul
             if (blocks.Count == 0 || Time.unscaledTime < nextHide) return;
             nextHide = Time.unscaledTime + 0.25f;
             List<IntPtr> dead = null;
+            List<Block> lost = null;
             foreach (var kv in blocks)
             {
                 var b = kv.Value;
                 if (b.Root == null || b.Root.WasCollected || b.Cannon == null || b.Cannon.WasCollected) { (dead ??= new()).Add(kv.Key); continue; }
+                // The block's pieces have been taken away under it (seen in battle: the root left with no renderers): make it again.
+                bool empty = false;
+                try { empty = b.Root.GetComponentsInChildren<Renderer>(true).Length == 0; } catch { }
+                if (empty) { if (!nextRepair.TryGetValue(kv.Key, out float due) || Time.unscaledTime >= due) { nextRepair[kv.Key] = Time.unscaledTime + 2f; (lost ??= new()).Add(b); } continue; }
                 HideVanilla(b);
             }
             if (dead != null) foreach (var k in dead) { blocks.Remove(k); loads.Remove(k); }
+            if (lost != null)
+                foreach (var b in lost)
+                {
+                    try
+                    {
+                        int kids = b.Root.transform.childCount;
+                        if (repairs++ < 12) LauncherLog.Info($"Art: the block on '{b.Cannon.name}' had lost its pieces ({kids} child object(s) left); rebuilt.");
+                        Build(b.Cannon, b.Model, b.Cannon.Blueprint);
+                    }
+                    catch (Exception e) { LauncherLog.Error($"Art rebuild failed: {e.Message}"); }
+                }
         }
+
+        private static int repairs;
+        private static readonly Dictionary<IntPtr, float> nextRepair = new();
     }
 }

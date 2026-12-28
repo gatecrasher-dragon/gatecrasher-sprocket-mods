@@ -142,6 +142,39 @@ namespace AmmoOverhaul
         /// <summary>Battle: makes a mechanical loader this gun's feed (null removes it).</summary>
         public static void Attach(Cannon cannon, AutoloaderFeed feed) => AutoloaderFeeds.Set(cannon, feed);
 
+        /// <summary>A Launcher (rockets, missiles): autoloader devices never link to one.</summary>
+        public static bool IsLauncher(Cannon cannon) { try { return cannon != null && Launchers.Is(cannon); } catch { return false; } }
+
+        /// <summary>Whether an autoloader device may link to this gun: a cannon, not a Launcher and not an autocannon (it has its magazine).</summary>
+        public static bool TakesAutoloader(Cannon cannon)
+        {
+            try { return cannon != null && !Launchers.Is(cannon) && !Autocannons.Is(cannon); } catch { return false; }
+        }
+
+        /// <summary>The gun's name and calibre, for a device's cannon list.</summary>
+        public static string Describe(Cannon cannon)
+        {
+            try { var bp = cannon.Blueprint; return $"{LauncherData.SafeName(bp)} ({bp.Caliber:0} mm)"; } catch { return "Cannon"; }
+        }
+
+        /// <summary>The design connects its autoloader to this gun by hand (saved with the cannon).</summary>
+        public static bool Connected(Cannon cannon)
+        {
+            try { var bp = cannon?.Blueprint; return bp != null && AutoloaderLoadout.Pinned.Contains(bp.Pointer); } catch { return false; }
+        }
+
+        public static void SetConnected(Cannon cannon, bool on)
+        {
+            try
+            {
+                var bp = cannon?.Blueprint;
+                if (bp == null || on == AutoloaderLoadout.Pinned.Contains(bp.Pointer)) return;
+                if (on) AutoloaderLoadout.Pinned.Add(bp.Pointer); else AutoloaderLoadout.Pinned.Remove(bp.Pointer);
+                try { bp.MarkModified(); } catch { }
+            }
+            catch { }
+        }
+
         public static void SetLoadout(Cannon cannon, int[] counts)
         {
             try
@@ -162,6 +195,9 @@ namespace AmmoOverhaul
     {
         internal const string SaveKey = "ammoOverhaulCarousel";
         internal static readonly Dictionary<IntPtr, int[]> Saved = new();
+        internal const string PinKey = "ammoOverhaulAutoloaderConnected";
+        /// <summary>Cannon blueprints an autoloader is connected to by hand.</summary>
+        internal static readonly HashSet<IntPtr> Pinned = new();
 
         internal static string Serialize(int[] c)
         {
@@ -193,6 +229,7 @@ namespace AmmoOverhaul
         {
             try
             {
+                if (AutoloaderLoadout.Pinned.Contains(__instance.Pointer)) info.AddValue(AutoloaderLoadout.PinKey, "1");
                 if (!AutoloaderLoadout.Saved.TryGetValue(__instance.Pointer, out var c)) return;
                 string text = AutoloaderLoadout.Serialize(c);
                 if (text.Length > 0) info.AddValue(AutoloaderLoadout.SaveKey, text);
@@ -208,6 +245,7 @@ namespace AmmoOverhaul
         {
             try
             {
+                if (LauncherData.ReadOptionalString(info, AutoloaderLoadout.PinKey) == "1") AutoloaderLoadout.Pinned.Add(__instance.Pointer); else AutoloaderLoadout.Pinned.Remove(__instance.Pointer);
                 string text = LauncherData.ReadOptionalString(info, AutoloaderLoadout.SaveKey);
                 if (text != null) AutoloaderLoadout.Saved[__instance.Pointer] = AutoloaderLoadout.Parse(text);
                 else AutoloaderLoadout.Saved.Remove(__instance.Pointer);

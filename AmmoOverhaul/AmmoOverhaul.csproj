@@ -20,6 +20,7 @@
   <!-- Part definitions are embedded so the mod ships as a single DLL. -->
   <ItemGroup>
     <Compile Include="..\Shared\TechDates.cs" Link="Shared\TechDates.cs" />
+    <Compile Include="..\Shared\ModKeys.cs" Link="Shared\ModKeys.cs" />
     <EmbeddedResource Include="Resources\*.json" LogicalName="AmmoOverhaul.Resources.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Resources\*.png" LogicalName="AmmoOverhaul.Resources.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Resources\*.wav" LogicalName="AmmoOverhaul.Resources.%(Filename)%(Extension)" />

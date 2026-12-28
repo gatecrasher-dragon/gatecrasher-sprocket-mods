@@ -18,6 +18,7 @@ namespace ModuleOverhaul
     internal static class Repair
     {
         internal static ConfigEntry<string> Key;
+        internal static ConfigEntry<string> Binding;
         internal static ConfigEntry<float> RatePerCrew, DestroyedRateFactor;
         private static InputAction action;
         private static VehicleController controller;
@@ -35,7 +36,8 @@ namespace ModuleOverhaul
         internal static void Bind(ConfigFile cfg)
         {
             const string s = "Repair";
-            Key = cfg.Bind(s, "Repair key", "<Keyboard>/r", "Input System path of the key that starts / cancels a repair.");
+            Key = cfg.Bind(s, "Repair key", "<Keyboard>/r", "Default Input System path of the key that starts / cancels a repair.");
+            Binding = cfg.Bind(s, "Repair key binding overrides", "", "Saved by the mod when the Repair key is rebound under Options > Controls. Clear it to go back to the default.");
             RatePerCrew = cfg.Bind(s, "Rate per crew member", 0.02f, "Fraction of a module's max HP repaired per second by each repairing crew member.");
             DestroyedRateFactor = cfg.Bind(s, "Destroyed rate factor", 0.25f, "Repair speed on Destroyed modules (Full repair only), relative to Damaged.");
         }
@@ -65,18 +67,40 @@ namespace ModuleOverhaul
 
         // ---- per frame ----
 
+        internal static InputAction Action => action;
+        private static string savedJson;
+
+        /// <summary>The repair key's action, rebound under Options > Controls (the override is kept in the config).</summary>
+        internal static void EnsureAction()
+        {
+            if (action != null) return;
+            try
+            {
+                action = ModKeys.Make("Repair", Key.Value, m => Plugin.Logger.LogWarning(m));
+                if (!string.IsNullOrEmpty(Binding.Value))
+                {
+                    try { action.LoadBindingOverridesFromJson(Binding.Value, true); }
+                    catch (Exception e) { Plugin.Logger.LogWarning($"Repair key binding could not be loaded ({e.Message}); using the default."); }
+                }
+                action.Enable();
+                savedJson = Binding.Value;
+            }
+            catch (Exception e) { Plugin.Logger.LogWarning($"Repair key unavailable: {e.Message}"); action = null; }
+        }
+
+        internal static string KeyName() => action != null ? ModKeys.Name(action, "R") : "R";
+
         /// <summary>Player key, from the HUD's Update.</summary>
         internal static void PollInput()
         {
-            if (action == null)
+            EnsureAction();
+            if (action == null) return;
+            try
             {
-                try
-                {
-                    action = new InputAction("Module Repair", InputActionType.Button, Key.Value, null, null, null);
-                    action.Enable();
-                }
-                catch (Exception e) { Plugin.Logger.LogWarning($"Repair key unavailable: {e.Message}"); action = null; return; }
+                string json = action.SaveBindingOverridesAsJson();
+                if (json != null && json != savedJson) { savedJson = json; Binding.Value = json; }
             }
+            catch { }
             if (!action.WasPressedThisFrame()) return;
             var v = PlayerVehicle();
             if (v == null) return;
@@ -237,7 +261,7 @@ namespace ModuleOverhaul
                 var lines = new List<string>();
                 if (v != null && v.Repairing)
                 {
-                    lines.Add($"Repairing ({Time.time - v.RepairStarted:0} s) - press {Repair.Key.Value.Replace("<Keyboard>/", "").ToUpperInvariant()} to stop");
+                    lines.Add($"Repairing ({Time.time - v.RepairStarted:0} s) - press {Repair.KeyName()} to stop");
                 }
                 if (v != null && !Power.Has(v)) lines.Add("No electrical power");
                 if (Repair.Message != null && Time.unscaledTime < Repair.MessageUntil) lines.Add(Repair.Message);

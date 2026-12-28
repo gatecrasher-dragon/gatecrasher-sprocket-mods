@@ -42,6 +42,7 @@ namespace ModuleOverhaul
             public Extra Problem;
             public Vector3 FrameO; public Quaternion FrameRot; public N.Vector3 PivotAt, BreechAt; // the check's frame, for the overlay
             public Cannon Cannon;
+            public List<Cannon> Guns = new();   // the turret's cannons an autoloader may link to
             public AL.Round Round;
             public N.Vector3 Size;
             public Rules.Result Result;
@@ -210,13 +211,16 @@ namespace ModuleOverhaul
             if (ring == null) { e.Problem = Extra.NotOnTurret; return; }
             // The gun on the same turret whose breech is nearest the front of the box.
             var front = origin + rot * new Vector3(0f, e.Size.Y * 0.3f, e.Size.Z * 0.5f);
+            e.Guns.Clear();
             Cannon best = null; CannonBreech bestBreech = null; float bestD = float.MaxValue;
             foreach (var c in root.GetComponentsInChildren<Cannon>(true))
             {
-                if (c == null || AutoloaderLook.RingOf(c.transform, motors) != ring) continue;
+                if (c == null || AutoloaderLook.IsLauncher(c) || AutoloaderLook.RingOf(c.transform, motors) != ring) continue;
                 var br = c.GetComponentInChildren<CannonBreech>(true);
                 if (br == null) continue;
                 float d = (br.transform.position - front).magnitude;
+                e.Guns.Add(c);
+                if (!AutoloaderLook.Connected(c)) d += 1e6f;   // a gun connected by hand wins
                 if (d < bestD) { bestD = d; best = c; bestBreech = br; }
             }
             if (best == null) { e.Problem = Extra.NoGun; return; }
@@ -670,6 +674,7 @@ namespace ModuleOverhaul
                 var drawer = new IGUIElementDrawer(layout.Pointer);
                 drawer.Header("Bustle Autoloader");
                 if (e == null) return;
+                AutoloaderLook.GunPick.Draw(drawer, e.Guns, () => { e.NextCheck = 0f; try { shown?.RequestRedraw(); } catch { } });
                 var r = e.Result;
                 if (e.Cannon != null) drawer.InfoField($"Gun: {e.Round.Cal * 1000f:0} mm", 1);
                 if (r != null)

@@ -45,7 +45,7 @@ namespace AmmoOverhaul
             savedKeys = new string[MaxTypes];
             for (int i = 0; i < MaxTypes; i++)
             {
-                var a = new InputAction($"Ammo selection {i + 1}", InputActionType.Button, $"<Keyboard>/{i + 1}", null, null, null);
+                var a = ModKeys.Make($"Ammo selection {i + 1}", $"<Keyboard>/{i + 1}", m => Plugin.Logger.LogWarning(m));
                 string json = keyOverrides?[i].Value;
                 if (!string.IsNullOrEmpty(json))
                 {

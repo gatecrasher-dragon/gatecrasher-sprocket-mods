@@ -356,7 +356,7 @@ namespace AmmoOverhaul
     /// <summary>[Launcher] config section.</summary>
     internal static class LauncherConfig
     {
-        internal static ConfigEntry<UnityEngine.InputSystem.Key> FireMissileKey;
+        internal static ConfigEntry<string> FireMissileBinding;
         internal static ConfigEntry<float> CrewDistanceMultiplier;
         internal static ConfigEntry<float> RocketDispersion, TvCruiseHeight;
         internal static ConfigEntry<float> ArmingDistance, TvArmingDistance;
@@ -378,8 +378,8 @@ namespace AmmoOverhaul
             TvCruiseHeight = config.Bind("Launcher", "TV cruise height", 60f, "Height (m) a TV missile cruises above the higher of its launch point and lock point.");
             ArmingDistance = config.Bind("Launcher", "Arming distance", 100f, "Distance (m) rockets and guided missiles travel before their warhead arms.");
             TvArmingDistance = config.Bind("Launcher", "TV arming distance", 300f, "Distance (m) a TV missile travels before its warhead arms.");
-            FireMissileKey = config.Bind("Launcher", "Fire missile key", UnityEngine.InputSystem.Key.Digit6,
-                "Key that fires Launchers on a vehicle that also has a cannon (with no cannon, Launchers use the normal fire input).");
+            FireMissileBinding = config.Bind("Launcher", "Fire missile key binding overrides", "",
+                "Saved by the mod when the Fire Missile key is rebound under Options > Controls (default: 6). Clear it to go back to 6.");
             CrewDistanceMultiplier = config.Bind("Launcher", "Launcher crew distance multiplier", 2f,
                 "Multiplier on how far the loader and gunner can be from a Launcher, over the vanilla cannon distances.");
         }

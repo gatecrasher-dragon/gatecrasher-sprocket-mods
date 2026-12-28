@@ -57,11 +57,13 @@ namespace ModuleOverhaul
             internal VehicleRecord Vehicle;
             internal Transform Centre;                       // the control unit: inside the vehicle
             internal readonly List<ModuleInfo> Radars = new(), Launchers = new();
+            internal bool HasTurret; internal Vector3 TrackAt; internal float TrackD2;   // turret launchers follow the nearest closing round
         }
 
         private static readonly List<Unit> units = new();
         private static readonly Dictionary<IntPtr, float> readyAt = new();   // launcher component -> time it can fire again
         private static float nextRefresh;
+        private static readonly Dictionary<int, string> stateOf = new();   // vehicle -> last logged state
 
         private static void Refresh()
         {
@@ -77,7 +79,19 @@ namespace ModuleOverhaul
                     u ??= new Unit { Vehicle = v };
                     if (m.Kind == ModuleKind.ApsControl) u.Centre ??= m.Component.transform;
                     else if (m.Kind == ModuleKind.ApsRadar) u.Radars.Add(m);
-                    else if (ShotsLeft(m) > 0) u.Launchers.Add(m);
+                    else if (ShotsLeft(m) > 0) { u.Launchers.Add(m); if (Parts.Of(m.Component)?.Turreted ?? false) u.HasTurret = true; }
+                }
+                string off = u == null ? null : u.Centre == null ? "no working control unit" : u.Radars.Count == 0 ? "no working radar"
+                    : u.Launchers.Count == 0 ? "no launcher with a charge" : !Power.Has(v) ? "no electrical power" : !Fcs.Available(v) ? "no working fire control system" : "";
+                if (off != null && v.Root != null)
+                {
+                    int rid = v.Root.GetInstanceID();
+                    if (stateOf.Count > 256) stateOf.Clear();
+                    if (!stateOf.TryGetValue(rid, out var was) || was != off)
+                    {
+                        stateOf[rid] = off;
+                        Plugin.Logger.LogInfo($"APS on '{v.Root.name}': {(off.Length == 0 ? $"active, {u.Radars.Count} radar(s), {u.Launchers.Count} launcher(s)" : "off, " + off)}.");
+                    }
                 }
                 if (u == null || u.Centre == null || u.Radars.Count == 0 || u.Launchers.Count == 0) continue;
                 if (!Power.Has(v) || !Fcs.Available(v)) continue;
@@ -101,7 +115,7 @@ namespace ModuleOverhaul
         private const byte ActiveFlag = 1, ReleaseFlag = 2;
         private static bool layoutTried;
         private static int stride, flagsOff, posOff, velOff, spawnOff, idOff;
-        private static readonly HashSet<int> engaged = new();   // rounds a launcher has already fired at (one charge per round)
+        private static readonly Dictionary<int, float> engaged = new();   // rounds a launcher has already fired at (one charge per round)
 
         private static bool Layout()
         {
@@ -142,11 +156,13 @@ namespace ModuleOverhaul
             float now = Time.time;
             if (now >= nextRefresh || now < nextRefresh - 1f) { nextRefresh = now + 0.5f; Refresh(); }
             if (units.Count == 0 || !Layout()) return;
+            if (register.Pointer != lastRegister) { lastRegister = register.Pointer; engaged.Clear(); missed.Clear(); }   // a new battle
             var pool = register.pool;
             if (pool == null) return;
             IntPtr array = pool.Pointer;
             long length = *(long*)((byte*)array + 0x18);
             float dt = Time.fixedDeltaTime, reach = InterceptDistance.Value, guard = ProtectRadius.Value, minTravel = MinTravel.Value;
+            foreach (var u in units) u.TrackD2 = float.MaxValue;
             for (long i = 0; i < length; i++)
             {
                 byte* slot = (byte*)array + 0x20 + i * stride;
@@ -161,17 +177,30 @@ namespace ModuleOverhaul
                     if (u.Centre == null) continue;
                     Vector3 c = u.Centre.position, rel = c - p;
                     float d2 = rel.sqrMagnitude;
+                    if (u.HasTurret && d2 < u.TrackD2 && d2 < TrackRange * TrackRange && speed >= TurretMin.Value && speed <= TurretMax.Value)
+                    {
+                        Vector3 td = vel / speed;
+                        float ta = Vector3.Dot(rel, td);
+                        if (ta > 0f && (rel - td * ta).sqrMagnitude < guard * guard * 4f
+                            && (*(Vector3*)(slot + spawnOff) - c).sqrMagnitude >= minTravel * minTravel) { u.TrackD2 = d2; u.TrackAt = p; }
+                    }
                     if (d2 > (trigger + guard) * (trigger + guard) || d2 < 4f) continue;
                     Vector3 dir = vel / speed;
                     float along = Vector3.Dot(rel, dir);
                     if (along <= 0f || along > trigger) continue;                       // not closing, or not there yet
-                    if ((rel - dir * along).sqrMagnitude > guard * guard) continue;      // would pass clear
-                    if ((*(Vector3*)(slot + spawnOff) - c).sqrMagnitude < minTravel * minTravel) continue;
+                    Vector3 sp = *(Vector3*)(slot + spawnOff);
                     int id = *(int*)(slot + idOff);
-                    if (engaged.Contains(id)) break;
-                    if (!Seen(u, p)) continue;
-                    var launcher = Pick(u, p, speed, now);
-                    if (launcher == null) continue;
+                    // One charge per round. A new battle hands the ids out again: the register check above clears the set.
+                    long key = ((long)id << 32) ^ (uint)u.Centre.GetInstanceID();
+                    float side = (rel - dir * along).magnitude;
+                    if (side > guard) { if (side < guard + 6f) Missed(key, speed, $"its line passes {side:0.0} m from the control unit (protected radius {guard:0.0} m)"); continue; }   // would pass clear
+                    if ((sp - c).sqrMagnitude < minTravel * minTravel) { Missed(key, speed, $"fired from under {minTravel:0} m away"); continue; }
+                    // The game hands projectile ids out again (a respawn or new battle starts over), so an entry only counts
+                    // for the few seconds its round can still be flying past.
+                    if (engaged.TryGetValue(id, out float when) && now - when >= 0f && now - when < 3f) break;
+                    if (!Seen(u, p)) { Missed(key, speed, "no working radar has it in view with a clear line"); continue; }
+                    var launcher = Pick(u, p, speed, now, out string why);
+                    if (launcher == null) { Missed(key, speed, why); continue; }
                     // 0: no filler, the charge is spent for nothing; 1: destroyed; 2: its filler is set off and the solid
                     // slug flies on (the plugin that answered keeps track of it). With no one to ask, every round has filler.
                     int outcome = 1;
@@ -183,11 +212,28 @@ namespace ModuleOverhaul
                         slot[flagsOff] = (byte)(flags | ReleaseFlag);
                     }
                     if (engaged.Count > 2048) engaged.Clear();
-                    engaged.Add(id);
+                    engaged[id] = now;
                     Fired(u, launcher, p, dir, speed, now, outcome);
                     break;
                 }
             }
+            foreach (var u in units)
+            {
+                if (!u.HasTurret || u.TrackD2 == float.MaxValue) continue;
+                foreach (var l in u.Launchers)
+                    if (l.Component != null && l.Fraction > 0f && (Parts.Of(l.Component)?.Turreted ?? false)) Aim(l, u.TrackAt);
+            }
+        }
+
+        private const float TrackRange = 150f;   // turret launchers turn to a closing round inside this
+        private static readonly HashSet<long> missed = new();
+        private static IntPtr lastRegister;
+
+        /// <summary>Logs, once per round, why a round inside the engagement zone was not fired at.</summary>
+        private static void Missed(long key, float speed, string why)
+        {
+            if (missed.Count > 512) missed.Clear();
+            if (missed.Add(key)) Plugin.Logger.LogInfo($"APS: round at {speed:0} m/s not engaged: {why}.");
         }
 
         private static bool Seen(Unit u, Vector3 p)
@@ -256,17 +302,20 @@ namespace ModuleOverhaul
             return m.Component.transform.rotation;
         }
 
-        private static ModuleInfo Pick(Unit u, Vector3 p, float speed, float now)
+        private static ModuleInfo Pick(Unit u, Vector3 p, float speed, float now, out string why)
         {
+            why = "no launcher has a charge left";
             foreach (var l in u.Launchers)
             {
                 if (l.Component == null || l.Fraction <= 0f || ShotsLeft(l) <= 0) continue;
-                if (readyAt.TryGetValue(l.Component.Pointer, out float t) && now < t) continue;
+                if (readyAt.TryGetValue(l.Component.Pointer, out float t) && now < t) { why = "launcher still cycling"; continue; }
                 bool turret = Parts.Of(l.Component)?.Turreted ?? false;
-                if (speed < (turret ? TurretMin.Value : FixedMin.Value) || speed > (turret ? TurretMax.Value : FixedMax.Value)) continue;
+                float lo = turret ? TurretMin.Value : FixedMin.Value, hi = turret ? TurretMax.Value : FixedMax.Value;
+                if (speed < lo || speed > hi) { why = $"outside the launcher's {lo:0}-{hi:0} m/s window"; continue; }
                 Vector3 mouth = Origin(l);
-                if (!turret && Vector3.Angle(Facing(l), p - mouth) > FixedCone.Value * 0.5f) continue;
-                if (!Clear(mouth, p)) continue;      // the charge needs a clear path to the round
+                float off = turret ? 0f : Vector3.Angle(Facing(l), p - mouth);
+                if (off > FixedCone.Value * 0.5f) { why = $"{off:0} deg off the nearest fixed launcher's facing (covers {FixedCone.Value * 0.5f:0} deg each side)"; continue; }
+                if (!Clear(mouth, p)) { why = "the launcher's path to it is blocked"; continue; }      // the charge needs a clear path to the round
                 return l;
             }
             return null;

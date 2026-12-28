@@ -74,7 +74,7 @@ namespace ModuleOverhaul
             if (action != null || failed) return;
             try
             {
-                action = new InputAction("Smoke Grenades", InputActionType.Button, DefaultPath, null, null, null);
+                action = ModKeys.Make("Smoke Grenades", DefaultPath, m => Plugin.Logger.LogWarning(m));
                 if (!string.IsNullOrEmpty(Binding.Value))
                 {
                     try { action.LoadBindingOverridesFromJson(Binding.Value, true); }
@@ -217,34 +217,19 @@ namespace ModuleOverhaul
     [HarmonyLib.HarmonyPatch(typeof(Sprocket.SettingConfiguration.KeymappingSettingMenu), nameof(Sprocket.SettingConfiguration.KeymappingSettingMenu.DisplayGUI))]
     internal static class SmokeKeymapPatch
     {
-        private static UnityEngine.InputSystem.InputActionReference reference;
+        private static readonly System.Collections.Generic.HashSet<string> failed = new();
 
         private static void Postfix(Sprocket.SettingConfiguration.KeymappingSettingMenu __instance)
         {
-            try
-            {
-                SmokeLaunchers.EnsureAction();
-                var action = SmokeLaunchers.Action;
-                var root = __instance.contentRoot;
-                if (action == null || root == null) return;
-                const string label = "Smoke Grenades", rowName = "ModuleOverhaul " + label;
-                var rows = root.GetComponentsInChildren<Sprocket.SettingConfiguration.RebindActionUI>(true);
-                if (rows == null || rows.Length == 0) return;
-                foreach (var r in rows) if (r != null && r.gameObject.name == rowName) return;
-                var template = rows[rows.Length - 1];
-                var copy = UnityEngine.Object.Instantiate(template.gameObject, template.transform.parent);
-                copy.name = rowName;
-                copy.transform.SetAsLastSibling();
-                var ui = copy.GetComponent<Sprocket.SettingConfiguration.RebindActionUI>() ?? copy.GetComponentInChildren<Sprocket.SettingConfiguration.RebindActionUI>(true);
-                if (ui == null) { UnityEngine.Object.Destroy(copy); return; }
-                if (reference == null || reference.WasCollected) reference = UnityEngine.InputSystem.InputActionReference.Create(action);
-                ui.action = reference;
-                ui.bindingId = action.bindings[0].id.ToString();
-                try { ui.UpdateActionLabel(); } catch { }
-                try { if (ui.actionLabel != null) ui.actionLabel.text = label; } catch { }
-                try { ui.UpdateBindingDisplay(); } catch { }
-            }
-            catch (System.Exception e) { Plugin.Logger.LogError($"Smoke key row failed: {e.Message}"); }
+            Add(__instance, () => { SmokeLaunchers.EnsureAction(); return SmokeLaunchers.Action; }, "Smoke Grenades");
+            Add(__instance, () => { Repair.EnsureAction(); return Repair.Action; }, "Repair");
+        }
+
+        /// <summary>One row; a failure is logged once and does not stop the others.</summary>
+        private static void Add(Sprocket.SettingConfiguration.KeymappingSettingMenu menu, System.Func<UnityEngine.InputSystem.InputAction> action, string label)
+        {
+            try { ModKeys.Row(menu, action(), label, "ModuleOverhaul", m => Plugin.Verb(m)); }
+            catch (System.Exception e) { if (failed.Add(label)) Plugin.Logger.LogError($"Key row '{label}' failed: {e.Message}"); }
         }
     }
 }

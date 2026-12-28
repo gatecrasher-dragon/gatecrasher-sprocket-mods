@@ -97,6 +97,7 @@ namespace AmmoOverhaul
         internal static void Set(Cannon cannon, AutoloaderFeed feed)
         {
             if (cannon == null) return;
+            if (feed != null && !AutoloaderApi.TakesAutoloader(cannon)) { Plugin.Logger.LogInfo($"Autoloader feed: {feed.Name} refused on Launcher or autocannon '{cannon.name}'."); return; }
             if (feed == null) { byCannon.Remove(cannon.Pointer); cannonObj.Remove(cannon.Pointer); }
             else { byCannon[cannon.Pointer] = feed; cannonObj[cannon.Pointer] = cannon; }
             if (feed != null) Plugin.Logger.LogInfo($"Autoloader feed: {feed.Name} on cannon {cannon.Pointer.ToInt64():X} '{cannon.name}'.");
@@ -193,7 +194,7 @@ namespace AmmoOverhaul
                 try
                 {
                     var c = LauncherRuntime.CannonOf(LauncherRuntime.BehaviourOf(task));
-                    if (c != null)
+                    if (c != null && AutoloaderApi.TakesAutoloader(c))   // a Launcher or autocannon never takes a feed, even mounted on the gun that has one
                     {
                         cp = c.Pointer;
                         // A gun has more than one Cannon object (the mount and its model): a feed linked to one of its

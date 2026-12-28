@@ -47,6 +47,7 @@ namespace ModuleOverhaul
             public Extra Problem;
             public Vector3 FrameO, FrameS, FrameU, FrameZ; public System.Numerics.Vector3 BreechAt; // the check's frame, for the overlay
             public Cannon Cannon;
+            public List<Cannon> Guns = new();   // the turret's cannons an autoloader may link to
             public AL.Round Round;
             public Rules.Result Result;
             public float Radius, Yaw;
@@ -243,6 +244,47 @@ namespace ModuleOverhaul
             catch { }
         }
 
+        /// <summary>A gun no autoloader device links to: a Launcher or an autocannon (Ammunition Overhaul).</summary>
+        internal static bool IsLauncher(Cannon c) { try { return !AmmoOverhaul.AutoloaderApi.TakesAutoloader(c); } catch { return false; } }
+
+        /// <summary>The design connects its autoloader to this gun by hand: it wins over the nearest gun.</summary>
+        internal static bool Connected(Cannon c) { try { return AmmoOverhaul.AutoloaderApi.Connected(c); } catch { return false; } }
+
+        /// <summary>The "Cannon" dropdown of an autoloader panel: Automatic (the nearest gun) or one of the turret's cannons.</summary>
+        internal static class GunPick
+        {
+            private static List<Cannon> guns;
+            private static Action changed;
+            private static UnityEngine.Events.UnityAction<int> pick;
+
+            internal static void Draw(Sprocket.UI.IGUIElementDrawer drawer, List<Cannon> list, Action onChange)
+            {
+                if (list == null || list.Count == 0) return;
+                guns = list; changed = onChange;
+                pick ??= Il2CppInterop.Runtime.DelegateSupport.ConvertDelegate<UnityEngine.Events.UnityAction<int>>(new Action<int>(i =>
+                {
+                    try
+                    {
+                        if (guns == null) return;
+                        for (int k = 0; k < guns.Count; k++)
+                            if (guns[k] != null) AmmoOverhaul.AutoloaderApi.SetConnected(guns[k], k == i - 1);
+                        Plugin.Logger.LogInfo($"Autoloader cannon: {(i <= 0 || i - 1 >= guns.Count ? "automatic" : AmmoOverhaul.AutoloaderApi.Describe(guns[i - 1]))}.");
+                        changed?.Invoke();
+                    }
+                    catch (Exception ex) { Plugin.Logger.LogError($"Autoloader cannon pick failed: {ex.Message}"); }
+                }));
+                var names = new Il2CppSystem.Collections.Generic.List<string>();
+                names.Add("Automatic");
+                int index = 0;
+                for (int k = 0; k < list.Count; k++)
+                {
+                    names.Add(AmmoOverhaul.AutoloaderApi.Describe(list[k]));
+                    if (index == 0 && Connected(list[k])) index = k + 1;
+                }
+                drawer.Dropdown("Cannon", new Il2CppSystem.Collections.Generic.IReadOnlyList<string>(names.Pointer), index, pick, null);
+            }
+        }
+
         /// <summary>The round a carousel for this gun must hold: its calibre, longest projectile in the loadout, and charge.</summary>
         private static Extra RoundOf(Cannon gun, out AL.Round round)
         {
@@ -276,11 +318,12 @@ namespace ModuleOverhaul
             Cannon gun = null; CannonBreech breech = null; float bestD = float.MaxValue;
             foreach (var c in root.GetComponentsInChildren<Cannon>(true))
             {
-                if (c == null || RingOf(c.transform, motors) != ring) continue;
+                if (c == null || IsLauncher(c) || RingOf(c.transform, motors) != ring) continue;
                 var br = c.GetComponentInChildren<CannonBreech>(true);
                 if (br == null) continue;
                 var off = br.transform.position - origin;
                 float d = (off - Vector3.Dot(off, up) * up).magnitude;
+                if (!Connected(c)) d += 1e6f;   // a gun connected by hand wins
                 if (d < bestD) { bestD = d; gun = c; breech = br; }
             }
             if (gun == null) { why = "no gun on this turret"; return 0f; }
@@ -336,14 +379,17 @@ namespace ModuleOverhaul
                 if (bestOff > 0.05f) { e.Problem = Extra.NotCentred; return; }
             }
             // The gun on the same turret (not on a nested one) whose breech is nearest the carousel's axis.
+            e.Guns.Clear();
             Cannon best = null; CannonBreech bestBreech = null; float bestD = float.MaxValue;
             foreach (var c in root.GetComponentsInChildren<Cannon>(true))
             {
-                if (c == null || RingOf(c.transform, motors) != ring) continue;
+                if (c == null || IsLauncher(c) || RingOf(c.transform, motors) != ring) continue;
                 var br = c.GetComponentInChildren<CannonBreech>(true);
                 if (br == null) continue;
                 var off = br.transform.position - origin;
                 float d = (off - Vector3.Dot(off, up) * up).magnitude;
+                e.Guns.Add(c);
+                if (!Connected(c)) d += 1e6f;   // a gun connected by hand wins
                 if (d < bestD) { bestD = d; best = c; bestBreech = br; }
             }
             if (best == null) { e.Problem = Extra.NoGun; return; }
@@ -955,6 +1001,7 @@ namespace ModuleOverhaul
                 var drawer = new IGUIElementDrawer(layout.Pointer);
                 drawer.Header("Carousel Autoloader");
                 if (e == null) return;
+                AutoloaderLook.GunPick.Draw(drawer, e.Guns, () => { e.NextCheck = 0f; try { shown?.RequestRedraw(); } catch { } });
                 var r = e.Result;
                 if (e.Cannon != null) drawer.InfoField($"Gun: {e.Round.Cal * 1000f:0} mm", 1);
                 if (r != null)
