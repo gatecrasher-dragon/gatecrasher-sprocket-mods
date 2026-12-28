@@ -355,7 +355,7 @@ namespace AmmoOverhaul
             if (slot == null) return;
             if (!entries.TryGetValue(slot.Pointer, out var e)) entries[slot.Pointer] = e = new Entry { KeepAlive = slot };
             e.Lengths ??= new Dictionary<int, float>();
-            ratio = ShellLength.Clamp(ratio);
+            ratio = ShellLength.Clamp(ratio, kind);
             if (Math.Abs(ratio - 1f) < 1e-4f) e.Lengths.Remove(kind); else e.Lengths[kind] = ratio;
         }
 

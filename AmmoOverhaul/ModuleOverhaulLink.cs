@@ -13,6 +13,23 @@ namespace AmmoOverhaul
     {
         private static bool resolved;
         private static MethodInfo isDecoration, eraBox, rangefinder, eraSetOff, eraReset;
+        private static Func<GameObject, Vector3, Vector3, int> laserFired, saclosAimed;
+
+        /// <summary>Module Overhaul's hook for a rangefinder activation along a line (it decides whether it was a laser).</summary>
+        internal static void LaserRangefinderActivated(GameObject vehicle, Vector3 origin, Vector3 direction)
+        {
+            Resolve();
+            if (laserFired == null || vehicle == null) return;
+            try { laserFired(vehicle, origin, direction); } catch { }
+        }
+
+        /// <summary>Module Overhaul's hook for a SACLOS missile guided along an aim line.</summary>
+        internal static void SaclosAimed(GameObject vehicle, Vector3 origin, Vector3 direction)
+        {
+            Resolve();
+            if (saclosAimed == null || vehicle == null) return;
+            try { saclosAimed(vehicle, origin, direction); } catch { }
+        }
 
         internal static bool Present { get { Resolve(); return eraBox != null; } }
 
@@ -32,8 +49,22 @@ namespace AmmoOverhaul
                 rangefinder = api.GetMethod("Rangefinder");
                 eraSetOff = api.GetMethod("EraReplaySetOff");
                 eraReset = api.GetMethod("EraReplayReset");
+                try
+                {
+                    var lf = api.GetMethod("LaserRangefinderActivated");
+                    if (lf != null) laserFired = (Func<GameObject, Vector3, Vector3, int>)Delegate.CreateDelegate(typeof(Func<GameObject, Vector3, Vector3, int>), lf, false);
+                    var sa = api.GetMethod("SaclosAimed");
+                    if (sa != null) saclosAimed = (Func<GameObject, Vector3, Vector3, int>)Delegate.CreateDelegate(typeof(Func<GameObject, Vector3, Vector3, int>), sa, false);
+                }
+                catch { }
                 var setOff = api.GetEvent("EraSetOff");
                 if (setOff != null) setOff.AddEventHandler(null, new Action<Component>(OnBattleSetOff));
+                var query = api.GetField("ApsRoundQuery");
+                if (query != null) query.SetValue(null, new Func<int, int>(ApsRound));
+                var launched = api.GetEvent("ApsLaunched");
+                if (launched != null) launched.AddEventHandler(null, new Action<GameObject, Vector3, Vector3>(OnApsLaunched));
+                var aps = api.GetEvent("ApsIntercepted");
+                if (aps != null) aps.AddEventHandler(null, new Action<GameObject, Vector3, Vector3>(OnApsIntercepted));
                 Plugin.Verb($"Module Overhaul found: ERA {(eraBox != null ? "linked" : "not available")}.");
             }
             catch (Exception e) { Plugin.Verb($"Module Overhaul link failed: {e.Message}"); }
@@ -41,6 +72,57 @@ namespace AmmoOverhaul
 
         /// <summary>Hooks Module Overhaul's battle set-off event (once; called from the first shell event).</summary>
         internal static void Hook() => Resolve();
+
+        /// <summary>An active protection launcher fired: a small puff at its muzzle.</summary>
+        private static void OnApsLaunched(GameObject vehicle, Vector3 muzzle, Vector3 dir)
+        {
+            try
+            {
+                ImpactEffects.OnEvent(new ShellEventInfo
+                {
+                    Event = ShellEvent.Explosion, AmmoType = "HE",
+                    Position = muzzle, Normal = dir, Velocity = dir, Departure = dir, CalibreMm = 25f,
+                });
+            }
+            catch (Exception e) { Plugin.Verb($"APS launch effect failed: {e.Message}"); }
+        }
+
+        private static readonly System.Collections.Generic.HashSet<int> stripped = new();
+
+        /// <summary>An APHE round an active protection system has set off in flight: it arrives as its solid slug (once).</summary>
+        internal static bool TakeStripped(int projectileId) => stripped.Count > 0 && stripped.Remove(projectileId);
+
+        /// <summary>What an active protection interception does to this round: 0 no filler (not stopped), 1 destroyed,
+        /// 2 an APHE round: the filler is gone and the slug flies on.</summary>
+        private static int ApsRound(int projectileId)
+        {
+            try
+            {
+                int type = ProjectileKill.TypeIdOf(projectileId);
+                if (type < 0) return 1;
+                int kind = LauncherWarheads.IsTandemTypeId(type) ? AmmoKinds.HEAT : AmmoKinds.OfTypeId(type);
+                if (!ShellFiller.HasFiller(kind)) return 0;
+                if (!ApheDetonation.HasSlug(kind)) return 1;
+                if (stripped.Count > 256) stripped.Clear();
+                stripped.Add(projectileId);
+                return 2;
+            }
+            catch { return 1; }
+        }
+
+        /// <summary>Module Overhaul's active protection destroyed a round in flight: a small explosion where it was.</summary>
+        private static void OnApsIntercepted(GameObject vehicle, Vector3 at, Vector3 dir)
+        {
+            try
+            {
+                ImpactEffects.OnEvent(new ShellEventInfo
+                {
+                    Event = ShellEvent.Explosion, AmmoType = "HE",
+                    Position = at, Normal = -dir, Velocity = dir, Departure = dir, CalibreMm = 75f,
+                });
+            }
+            catch (Exception e) { Plugin.Verb($"APS interception effect failed: {e.Message}"); }
+        }
 
         private static void OnBattleSetOff(Component c)
         {

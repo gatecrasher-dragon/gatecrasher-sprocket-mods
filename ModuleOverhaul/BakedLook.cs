@@ -41,12 +41,22 @@ namespace ModuleOverhaul
         internal static void SyncHighlight(Renderer look, Sprocket.Vehicles.Radios.Radio radio)
         {
             if (look == null || radio == null) return;
+            Renderer src = null;
             try
             {
                 var grp = radio.model?.TryCast<Sprocket.Vehicles.VehicleObjectModel>()?.model?.TryCast<Sprocket.Vehicles.VehicleRendererGroup>();
-                Renderer src = null;
                 if (grp?.lods != null) foreach (var lod in grp.lods) if (lod?.renderer != null) { src = lod.renderer; break; }
-                if (src == null) return;
+            }
+            catch { }
+            SyncHighlight(look, src);
+        }
+
+        /// <summary>The same, from the game's own (hidden) renderer of any part.</summary>
+        internal static void SyncHighlight(Renderer look, Renderer src)
+        {
+            if (look == null || src == null) return;
+            try
+            {
                 int srcLayer = src.gameObject.layer;
                 bool lit = IsHighlight(srcLayer);
                 // The look's own layer and mask, as first seen; a look made while the part was highlighted (a rebuild while

@@ -31,6 +31,8 @@ namespace ModuleOverhaul
             public Material Painted;      // painted parts: the copy of the vehicle material
             public float NextPaint;
             public Models.BatteryModel.Variant Bat;   // Battery: the model its current size shows
+            public float Yaw;             // APS turret launcher: the head yaw the mesh shows
+            public int Loaded = 3;        // APS fixed launcher: the tubes the mesh shows loaded
         }
 
         private const int Size = 1024;
@@ -40,7 +42,7 @@ namespace ModuleOverhaul
         /// <summary>The drawn model of a part, if it has one (battle: the smoke launcher muzzle).</summary>
         internal static Transform LookOf(Radio radio) => radio != null && entries.TryGetValue(radio.Pointer, out var e) && e.Look != null ? e.Look.transform : null;
 
-        internal static bool Has(Parts.Def def) => def != null && (def.Kind == ModuleKind.Battery || def.Kind == ModuleKind.DriverControls || def.Kind == ModuleKind.Radio || def.Kind == ModuleKind.SmokeLauncher || def.Kind == ModuleKind.Extinguisher || def.Fcs == FcsType.Mechanical || def.Fcs == FcsType.Electronic || def.Fcs == FcsType.Digital || def.Kind == ModuleKind.Stabiliser || def.Kind == ModuleKind.Radiator || def.Kind == ModuleKind.Recuperator);
+        internal static bool Has(Parts.Def def) => def != null && (def.Kind == ModuleKind.Battery || def.Kind == ModuleKind.DriverControls || def.Kind == ModuleKind.Radio || def.Kind == ModuleKind.SmokeLauncher || def.Kind == ModuleKind.Extinguisher || def.Fcs == FcsType.Mechanical || def.Fcs == FcsType.Electronic || def.Fcs == FcsType.Digital || def.Kind == ModuleKind.Stabiliser || def.Kind == ModuleKind.Radiator || def.Kind == ModuleKind.Recuperator || def.Kind == ModuleKind.Turbo || def.Kind == ModuleKind.Intercooler || def.Kind == ModuleKind.AirFilter || def.Kind == ModuleKind.LaserWarning || def.Kind is ModuleKind.ApsRadar or ModuleKind.ApsControl or ModuleKind.ApsLauncher);
 
         internal static void Track(Radio radio, Parts.Def def)
         {
@@ -74,6 +76,21 @@ namespace ModuleOverhaul
             if (def.Kind == ModuleKind.Radio) { var v = def.Rdo; return ("radio " + v, () => Models.RadioModel.Build(v), Bake.Radio); }
             if (def.Kind == ModuleKind.Radiator) { var v = def.Rad; return ("radiator " + v, () => Models.RadiatorModel.Build(v), Bake.Radiator); }
             if (def.Kind == ModuleKind.Recuperator) return ("recuperator", Models.RecuperatorModel.Build, Bake.Recuperator);
+            if (def.Kind == ModuleKind.Turbo) return ("turbocharger", Models.TurboModel.Build, Bake.Turbo);
+            if (def.Kind == ModuleKind.Intercooler) return ("intercooler", Models.IntercoolerModel.Build, Bake.Intercooler);
+            if (def.Kind == ModuleKind.ApsRadar)
+                return def.ViewDeg >= 360f ? ("aps radar mast", Models.ApsModel.BuildMast, Bake.ApsOuter) : ("aps radar panel", Models.ApsModel.BuildPanel, Bake.ApsOuter);
+            if (def.Kind == ModuleKind.ApsControl) return ("aps control", Models.ApsModel.BuildControl, Bake.ApsControl);
+            if (def.Kind == ModuleKind.ApsLauncher)
+            {
+                if (def.Turreted) return ("aps launcher turret", Models.ApsModel.BuildTurret, Bake.ApsOuter);
+                bool painted = def.PaintedRounds;
+                return ("aps launcher fixed" + (painted ? " painted" : ""), () => Models.ApsModel.BuildFixed(3, painted), Bake.ApsOuter);
+            }
+            if (def.Kind == ModuleKind.LaserWarning)
+                return def.Variant == "Box" ? ("laser warning box", Models.LwsModel.BuildBox, Bake.LaserWarning) : ("laser warning sensor", Models.LwsModel.Build, Bake.LaserWarning);
+            if (def.Kind == ModuleKind.AirFilter)
+                return def.Variant == "Panel" ? ("air filter panel", Models.AirFilterModel.BuildPanel, Bake.AirFilter) : ("air filter", Models.AirFilterModel.Build, Bake.AirFilter);
             if (def.Fcs == FcsType.Digital) { var v = def.Dig; return ("digital FCS " + v, () => Models.DigitalModel.Build(v), Bake.FcsDigital); }
             if (def.Fcs == FcsType.Electronic) return ("electronic FCS", Models.FcsModel.Build, Bake.FcsElectronic);
             return ("mechanical FCS", Models.FcsModel.BuildMechanical, Bake.FcsMechanical);
@@ -84,6 +101,7 @@ namespace ModuleOverhaul
         {
             TurbineModel.Prewarm();
             PistonModel.Prewarm();
+            FuelTankLook.Prewarm();
             foreach (var d in Parts.All)
             {
                 if (!Has(d)) continue;
@@ -153,7 +171,7 @@ namespace ModuleOverhaul
             if (Mathf.Abs(ls.x) < 1e-5f || Mathf.Abs(ls.y) < 1e-5f || Mathf.Abs(ls.z) < 1e-5f) return;
             if (e.Look == null) Create(e);
             BakedLook.PlaceLook(e.Look.transform, e.Radio); // world scale 1 (the model is in metres), turned and mirrored as the game's own model
-            if (e.Def.Kind is ModuleKind.Radiator or ModuleKind.Recuperator || e.Def.Kind == ModuleKind.Battery && e.Def.MaxSize != Vector3.zero) Stretch(e.Look.transform, e.Radio, e.Def, e.Bat);   // resizable: the model follows the part
+            if (e.Def.Kind is ModuleKind.Radiator or ModuleKind.Recuperator or ModuleKind.Turbo or ModuleKind.Intercooler || e.Def.Kind == ModuleKind.Battery && e.Def.MaxSize != Vector3.zero) Stretch(e.Look.transform, e.Radio, e.Def, e.Bat);   // resizable: the model follows the part
             BakedLook.SyncHighlight(e.Renderer, e.Radio);
             if (!e.Built)
             {
@@ -163,8 +181,31 @@ namespace ModuleOverhaul
                 e.Built = true;
                 e.NextPaint = 0f;
                 Plugin.Verb($"{e.Key}: model built, {e.Mesh.vertexCount} vertices.");
+                e.Yaw = 0f;
+                e.Loaded = 3;
             }
-            if (e.Def.Kind == ModuleKind.SmokeLauncher && Time.unscaledTime >= e.NextPaint)
+            if (e.Def.Kind == ModuleKind.ApsLauncher && !e.Def.Turreted)
+            {
+                // A spent tube loses its round: the left one first.
+                int left = Math.Max(0, e.Def.Shots - Aps.Used(e.Radio.Pointer));
+                int mask = left >= 2 ? 3 : left == 1 ? 2 : 0;
+                if (mask != e.Loaded)
+                {
+                    e.Loaded = mask;
+                    BakedLook.Fill(e.Mesh, Models.ApsModel.BuildFixed(mask, e.Def.PaintedRounds), baked.Maps.UV);
+                }
+            }
+            if (e.Def.Kind == ModuleKind.ApsLauncher && e.Def.Turreted)
+            {
+                // The head turns to the last threat and stays there. Same vertices at every yaw: the baked maps are reused.
+                float want = Aps.TurretYaw(e.Radio.Pointer);
+                if (Mathf.Abs(Mathf.DeltaAngle(e.Yaw, want)) > 0.05f)
+                {
+                    e.Yaw = Mathf.MoveTowardsAngle(e.Yaw, want, Aps.TurretRate.Value * Time.deltaTime);
+                    BakedLook.Fill(e.Mesh, Models.ApsModel.BuildTurret(e.Yaw), baked.Maps.UV);
+                }
+            }
+            if (e.Def.Kind is ModuleKind.SmokeLauncher or ModuleKind.AirFilter or ModuleKind.LaserWarning or ModuleKind.ApsRadar or ModuleKind.ApsLauncher or ModuleKind.ApsControl && Time.unscaledTime >= e.NextPaint)
             {
                 e.NextPaint = Time.unscaledTime + 1f;   // copied again this often: paint changes in the designer
                 var m = PaintedMaterial(e, baked);
@@ -217,8 +258,16 @@ namespace ModuleOverhaul
         private static void Stretch(Transform look, Radio radio, Parts.Def def, Models.BatteryModel.Variant bat)
         {
             var w = Era.WorldSize(radio);
-            var s = def.Kind == ModuleKind.Recuperator ? Models.RecuperatorModel.ModelSize() : def.Kind == ModuleKind.Battery ? Bat.Size(bat) : Models.RadiatorModel.ModelSize(def.Rad);
+            var s = def.Kind == ModuleKind.Recuperator ? Models.RecuperatorModel.ModelSize() : def.Kind == ModuleKind.Battery ? Bat.Size(bat)
+                  : def.Kind == ModuleKind.Turbo ? Models.TurboModel.ModelSize() : def.Kind == ModuleKind.Intercooler ? Models.IntercoolerModel.ModelSize() : Models.RadiatorModel.ModelSize(def.Rad);
             if (s.X <= 0f || s.Y <= 0f || s.Z <= 0f) return;
+            if (def.Kind == ModuleKind.Turbo)
+            {
+                // Round: scaled evenly to fit the part, never stretched.
+                float k = Mathf.Min(w.x / (s.X + 0.002f), Mathf.Min(w.y / (s.Y + 0.002f), w.z / (s.Z + 0.002f)));
+                look.localScale = look.localScale * k;
+                return;
+            }
             look.localScale = Vector3.Scale(look.localScale, new Vector3(w.x / (s.X + 0.002f), w.y / (s.Y + 0.002f), w.z / (s.Z + 0.002f)));
         }
 

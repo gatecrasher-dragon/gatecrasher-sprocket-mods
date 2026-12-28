@@ -55,6 +55,8 @@ namespace ModuleOverhaul
         {
             try
             {
+                var tank = __instance.TryCast<Sprocket.Vehicles.FuelTanks.FuelTank>();
+                if (tank != null) { FuelTankLook.Track(tank); return; }
                 var radio = __instance.TryCast<Sprocket.Vehicles.Radios.Radio>();
                 var def = Parts.Of(__instance);
                 if (radio == null || def == null) return;

@@ -416,7 +416,7 @@ namespace AmmoOverhaul
             public MissileSpec Spec;
             public Cannon Cannon;
             public bool Player;
-            public float Age, Travel, CmdUntil;
+            public float Age, Travel, CmdUntil, NextAimHook;
             public Vector3 Cmd, Applied, LastPos;
             public bool Powered = true;
             // TV
@@ -609,6 +609,11 @@ namespace AmmoOverhaul
                     r.Applied = r.Cmd;
                     break;
                 case Guidance.Saclos:
+                    if (r.Age >= r.NextAimHook && r.Cannon != null && !r.Cannon.WasCollected)
+                    {
+                        r.NextAimHook = r.Age + 0.25f;   // Module Overhaul: laser warning sensors on the aim line
+                        ModuleOverhaulLink.SaclosAimed(r.Cannon.transform.root.gameObject, origin, u);
+                    }
                     if (r.Age >= r.CmdUntil)
                     {
                         r.CmdUntil = r.Age + 0.1f;

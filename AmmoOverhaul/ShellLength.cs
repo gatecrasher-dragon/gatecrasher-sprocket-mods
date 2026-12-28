@@ -21,8 +21,33 @@ namespace AmmoOverhaul
 
         internal static float Clamp(float ratio) => Math.Clamp((float)Math.Round(ratio, 2), MinRatio, MaxRatio);
 
+        /// <summary>
+        /// The longest projectile of a type (calibres), as the longest real rounds of its kind run: the slider stops where the
+        /// round reaches it. A spun full-bore shell is unstable past about 5.5 calibres; only fin-stabilised HEAT-FS goes longer.
+        /// </summary>
+        internal static float MaxCal(int kind) => kind switch
+        {
+            AmmoKinds.AP => 3.8f,        // BR-412: about 3.6
+            AmmoKinds.APHE => 4.3f,
+            AmmoKinds.APC => 3.5f,
+            AmmoKinds.APCHE => 4.0f,
+            AmmoKinds.APCR => 4.4f,      // M93 HVAP: about 4.3
+            AmmoKinds.APCBC => 4.8f,     // M62: 4.7
+            AmmoKinds.APCBCHE => 5.0f,
+            AmmoKinds.HE => 5.5f,
+            AmmoKinds.HEAT => 4.0f,      // Hl.Gr 38: about 3.7
+            AmmoKinds.HEATFS => 7.0f,    // M830: about 6.5
+            _ => 4.5f,
+        };
+
+        /// <summary>The largest length ratio of a round type.</summary>
+        internal static float MaxOf(int kind) =>
+            Math.Max(1f, Math.Min(MaxRatio, MathF.Floor(MaxCal(kind) / BaseCal(kind) * 100f + 0.001f) / 100f));
+
+        internal static float Clamp(float ratio, int kind) => Math.Clamp((float)Math.Round(ratio, 2), MinRatio, MaxOf(kind));
+
         /// <summary>Length over the usual: the factor on mass and filler.</summary>
-        internal static float Factor(ShellSlotBlueprint slot, int kind) => Applies(kind) ? RodData.Length(slot, kind) : 1f;
+        internal static float Factor(ShellSlotBlueprint slot, int kind) => Applies(kind) ? Math.Min(RodData.Length(slot, kind), MaxOf(kind)) : 1f;
 
         /// <summary>Projectile length (calibres) of this round type on the slot.</summary>
         internal static float Cal(ShellSlotBlueprint slot, int kind) => BaseCal(kind) * Factor(slot, kind);

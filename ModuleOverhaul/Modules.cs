@@ -11,7 +11,7 @@ namespace ModuleOverhaul
     internal enum ModuleKind
     {
         Other, Crew, Radio, Cannon, LayingDrive, TraverseMotor, AmmoRack, Engine, Transmission, FuelTank, Tracks,
-        Battery, Fcs, Stabiliser, ElevationBooster, Era, DriverControls, Recuperator, Rangefinder, Radiator, SmokeLauncher, Extinguisher, Autoloader, BustleAutoloader,
+        Battery, Fcs, Stabiliser, ElevationBooster, Era, DriverControls, Recuperator, Rangefinder, Radiator, SmokeLauncher, Extinguisher, Autoloader, BustleAutoloader, Turbo, Intercooler, AirFilter, LaserWarning, ApsRadar, ApsControl, ApsLauncher,
     }
 
     internal enum ModuleState { Working, Damaged, Destroyed }
@@ -24,7 +24,7 @@ namespace ModuleOverhaul
         internal ModuleKind Kind;
         internal VehicleRecord Vehicle;
         internal float VanillaMax;
-        internal bool Spent;                // Extinguisher: used its one shot
+        internal int ShotsUsed;             // Extinguisher: bottles discharged this battle
         internal StabType Stab;
         internal float SizeFactor = 1f;
         internal float Cells;               // Battery: batteries in the part (by volume for the resizable Battery)
@@ -190,6 +190,9 @@ namespace ModuleOverhaul
                 }
                 Stabilisers.Forget(Vehicles[k]);
                 ElevationBooster.Forget(Vehicles[k]);
+                Turbochargers.Forget(Vehicles[k]);
+                AirFilters.Forget(Vehicles[k]);
+                LaserWarning.Forget(Vehicles[k]);
                 Era.Prune();
                 Drivetrain.Prune();
                 Turbine.Prune();
@@ -333,6 +336,8 @@ namespace ModuleOverhaul
                 Power.Tick(v, dt);
                 Repair.Tick(v, dt);
                 FuelTypes.Tick(v);
+                Turbochargers.Tick(v);
+                AirFilters.Link(v);
                 Cooling.Tick(v, dt);
             }
             catch (Exception e)

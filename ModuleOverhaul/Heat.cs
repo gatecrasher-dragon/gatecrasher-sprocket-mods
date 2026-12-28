@@ -77,7 +77,7 @@ namespace ModuleOverhaul
                 case ModuleKind.Engine:
                     if (!engines.TryGetValue(m.Behaviour, out var e)) return 0f;
                     float h = e.PeakKw * e.Waste;
-                    return e.Turbine ? h * Recuperator.HeatScale(Recuperator.Effect(m.Behaviour)) : h;
+                    return e.Turbine ? h * Recuperator.HeatScale(Recuperator.Effect(m.Behaviour)) : h * Turbochargers.HeatFactor(m);
                 case ModuleKind.Radio: return Power.RadioKw.Value;
                 case ModuleKind.Fcs: return Power.FcsKw.Value;
                 case ModuleKind.TraverseMotor: return Power.TraverseKw.Value;

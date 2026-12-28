@@ -84,7 +84,7 @@ namespace AmmoOverhaul
 
         /// <summary>Projectile length over the usual (1 for rods and missiles).</summary>
         internal static float LengthOf(int kind) =>
-            ShellOf(kind) && ShellLength.Applies(kind) ? Math.Clamp(T.Length[kind], ShellLength.MinRatio, ShellLength.MaxRatio) : 1f;
+            ShellOf(kind) && ShellLength.Applies(kind) ? Math.Clamp(T.Length[kind], ShellLength.MinRatio, ShellLength.MaxOf(kind)) : 1f;
 
         /// <summary>The threat's APCR core.</summary>
         internal static Penetrator Core()

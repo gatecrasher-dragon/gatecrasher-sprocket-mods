@@ -12,14 +12,15 @@ namespace ModuleOverhaul
     /// <summary>
     /// Our own spawn-list folders in the designer's existing tabs. A tab's folders are the asset pickers its editor
     /// modules add in GetSelection, each listing the parts that carry its tag:
-    /// Powertrain (engine designer): Engine Modules; Firepower (cannons module): Fire Control, Ammunition;
+    /// Powertrain (engine designer): Engine Modules; Firepower (cannons module): Fire Control, Ammunition, Smoke
+    /// Launchers, Protection (ERA and the active protection system);
     /// Crew (crew designer, beside Seats): Crew Equipment.
     /// Parts join a folder by tag (Parts.Tags); the vanilla ammo rack, and any part tagged ammoRack, is moved from the
     /// cannon folder into Ammunition (other plugins' ammunition parts can carry AmmunitionTag instead).
     /// </summary>
     internal static class DesignerFolders
     {
-        internal const string EngineModulesTag = "moEngineModule", FireControlTag = "moFireControl", AmmunitionTag = "moAmmunition", CrewEquipmentTag = "moCrewEquipment", SmokeTag = "moSmoke";
+        internal const string EngineModulesTag = "moEngineModule", FireControlTag = "moFireControl", AmmunitionTag = "moAmmunition", CrewEquipmentTag = "moCrewEquipment", SmokeTag = "moSmoke", ProtectionTag = "moProtection";
 
         private static readonly Dictionary<IntPtr, List<IAssetOptionGroup>> groups = new();
 
@@ -58,7 +59,7 @@ namespace ModuleOverhaul
         {
             private static void Postfix(CannonsEditorModule __instance, ISelectionBuffer buffer)
             {
-                try { Add(__instance, buffer, ("Fire Control", FireControlTag), ("Ammunition", AmmunitionTag), ("Smoke Launchers", SmokeTag)); }
+                try { Add(__instance, buffer, ("Fire Control", FireControlTag), ("Ammunition", AmmunitionTag), ("Smoke Launchers", SmokeTag), ("Protection", ProtectionTag)); }
                 catch (Exception e) { Plugin.Logger.LogError($"Fire Control and Ammunition folders failed: {e.Message}"); }
             }
         }

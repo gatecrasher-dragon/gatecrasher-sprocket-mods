@@ -80,6 +80,7 @@ namespace PlateFixes
     internal static class MirrorSplitButtonPatch
     {
         private static readonly Dictionary<IntPtr, UnityAction> actions = new();
+        private static UITooltip noTip;   // a wrapped game object here: a default one is null
 
         private static void Postfix(PlateStructureEditor __instance, IGUILayout layout)
         {
@@ -94,8 +95,8 @@ namespace PlateFixes
                     onClick = DelegateSupport.ConvertDelegate<UnityAction>(new Action(() => MirrorSplit.Split(editor)));
                     actions[__instance.Pointer] = onClick;
                 }
-                var tip = default(UITooltip);
-                new IGUIElementDrawer(layout.Pointer).Button("Split mirror", onClick, ref tip);
+                noTip ??= new UITooltip("", "");
+                new IGUIElementDrawer(layout.Pointer).Button("Split mirror", onClick, ref noTip);
             }
             catch (Exception e) { Plugin.Logger.LogError($"Split mirror button failed: {e.Message}"); }
         }

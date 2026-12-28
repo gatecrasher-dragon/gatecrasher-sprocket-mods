@@ -492,6 +492,7 @@ namespace AmmoOverhaul
         private static bool Prefix(Property prop) => !LauncherPanel.Hides(prop);
         private static void Postfix(DynamicGUILayout __instance, Property prop)
         {
+            MaterialFactorRow.After(__instance, prop, "Readonly");
             try { foreach (var row in FillerRow.After(prop)) __instance.Readonly(row); if (FillerRow.IsProjectileMassRow(prop)) { RodUi.DrawLength(__instance); ShellFiller.Draw(__instance); RodUi.Draw(__instance); } }
             catch (Exception e) { Plugin.Logger.LogError($"Extra cannon row failed: {e.Message}"); }
         }
@@ -503,6 +504,7 @@ namespace AmmoOverhaul
         private static bool Prefix(Property prop) => !LauncherPanel.Hides(prop);
         private static void Postfix(DynamicGUILayout __instance, Property prop, Sprite icon)
         {
+            MaterialFactorRow.After(__instance, prop, "Readonly");
             try { foreach (var row in FillerRow.After(prop)) __instance.Readonly(row, icon); if (FillerRow.IsProjectileMassRow(prop)) { RodUi.DrawLength(__instance); ShellFiller.Draw(__instance); RodUi.Draw(__instance); } }
             catch (Exception e) { Plugin.Logger.LogError($"Extra cannon row failed: {e.Message}"); }
         }
@@ -514,6 +516,7 @@ namespace AmmoOverhaul
         private static bool Prefix(Property prop) => !LauncherPanel.Hides(prop);
         private static void Postfix(DynamicGUILayout __instance, Property prop, Color color)
         {
+            MaterialFactorRow.After(__instance, prop, "Readonly");
             try { foreach (var row in FillerRow.After(prop)) __instance.Readonly(row, color); if (FillerRow.IsProjectileMassRow(prop)) { RodUi.DrawLength(__instance); ShellFiller.Draw(__instance); RodUi.Draw(__instance); } }
             catch (Exception e) { Plugin.Logger.LogError($"Extra cannon row failed: {e.Message}"); }
         }
@@ -525,6 +528,7 @@ namespace AmmoOverhaul
         private static bool Prefix(Property prop) => !LauncherPanel.Hides(prop);
         private static void Postfix(DynamicGUILayout __instance, Property prop, Color color, Sprite icon)
         {
+            MaterialFactorRow.After(__instance, prop, "Readonly");
             try { foreach (var row in FillerRow.After(prop)) __instance.Readonly(row, color, icon); if (FillerRow.IsProjectileMassRow(prop)) { RodUi.DrawLength(__instance); ShellFiller.Draw(__instance); RodUi.Draw(__instance); } }
             catch (Exception e) { Plugin.Logger.LogError($"Extra cannon row failed: {e.Message}"); }
         }

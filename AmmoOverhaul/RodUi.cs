@@ -107,15 +107,15 @@ namespace AmmoOverhaul
             Plugin.Verb($"{what}: {rebuilt} rack(s) of this shell size rebuilt.");
         }
 
-        private static FloatProperty lengthProp;
+        private static readonly System.Collections.Generic.Dictionary<int, FloatProperty> lengthProps = new();   // one per round type: each has its own range
 
         private static void SetLength(float v)
         {
             var slot = Slot();
             int kind = CannonUi.Mode;
             if (slot == null || !ShellLength.Applies(kind)) return;
-            float ratio = ShellLength.Clamp((float)Math.Round(v) / 100f);
-            if (Math.Abs(ratio - RodData.Length(slot, kind)) < 1e-4f) return;
+            float ratio = ShellLength.Clamp((float)Math.Round(v) / 100f, kind);
+            if (Math.Abs(ratio - ShellLength.Factor(slot, kind)) < 1e-4f && Math.Abs(ratio - RodData.Length(slot, kind)) < 1e-4f) return;
             RodData.SetLength(slot, kind, ratio);
             try { slot.MarkModified(); } catch { }
             try { (CannonUi.Current ?? CannonUi.LastDrawn)?.Component?.Blueprint?.MarkModified(); } catch { }
@@ -129,10 +129,10 @@ namespace AmmoOverhaul
             int kind = CannonUi.Mode;
             var slot = Slot();
             if (slot == null || !ShellLength.Applies(kind)) return;
-            lengthProp ??= new FloatProperty("Length (%)",
+            if (!lengthProps.TryGetValue(kind, out var lengthProp)) lengthProps[kind] = lengthProp = new FloatProperty("Length (%)",
                 DelegateSupport.ConvertDelegate<Il2CppSystem.Func<float>>(new Func<float>(() => ShellLength.Factor(Slot(), CannonUi.Mode) * 100f)),
                 DelegateSupport.ConvertDelegate<Il2CppSystem.Action<float>>(new Action<float>(SetLength)),
-                ShellLength.MinRatio * 100f, ShellLength.MaxRatio * 100f, 1f, "0", null, "");
+                ShellLength.MinRatio * 100f, ShellLength.MaxOf(kind) * 100f, 1f, "0", null, "");
             gui.Float(lengthProp);
             if (kind == AmmoKinds.APCR)
             {

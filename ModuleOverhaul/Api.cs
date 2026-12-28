@@ -10,6 +10,31 @@ namespace ModuleOverhaul
     /// </summary>
     public static class Api
     {
+        /// <summary>An active protection system destroyed an incoming round: the defended vehicle, where the round was,
+        /// and the way it was flying. A subscriber draws the explosion (without one the mod plays its own flash and pop).</summary>
+        /// <summary>An active protection launcher fired: the vehicle, the muzzle, the way it fired. The mod plays its own
+        /// flash and sound; a subscriber may add smoke.</summary>
+        public static event System.Action<GameObject, Vector3, Vector3> ApsLaunched;
+
+        internal static void RaiseApsLaunched(GameObject vehicle, Vector3 muzzle, Vector3 direction)
+        {
+            try { ApsLaunched?.Invoke(vehicle, muzzle, direction); } catch (System.Exception e) { Plugin.Logger.LogError($"ApsLaunched handler failed: {e.Message}"); }
+        }
+
+        public static event System.Action<GameObject, Vector3, Vector3> ApsIntercepted;
+
+        /// <summary>Set by the plugin that knows the rounds: what an interception does to the projectile with this ID.
+        /// 0: it has no filler, nothing happens to it (the launcher still spends its charge). 1: it is destroyed.
+        /// 2: its filler goes off and its solid slug flies on (the answering plugin handles the slug). Unset: 1.</summary>
+        public static System.Func<int, int> ApsRoundQuery;
+
+        internal static bool RaiseApsIntercepted(GameObject vehicle, Vector3 at, Vector3 direction)
+        {
+            var h = ApsIntercepted;
+            if (h == null) return false;
+            try { h.Invoke(vehicle, at, direction); } catch (System.Exception e) { Plugin.Logger.LogError($"ApsIntercepted handler failed: {e.Message}"); }
+            return true;
+        }
         public static bool IsTracked(GameObject vehicle) => Find(vehicle) != null;
 
         /// <summary>A working FCS with power. Vehicles not tracked by this mod count as having one.</summary>
@@ -36,6 +61,73 @@ namespace ModuleOverhaul
             type = null; delay = 0f; errorFraction = 0f; errorMetres = 0f;
             if (Find(vehicle) is not VehicleRecord v || !Rangefinders.Best(v, out var r)) return false;
             type = r.Type.ToString(); delay = r.Delay; errorFraction = r.ErrorFraction; errorMetres = r.ErrorMetres;
+            return true;
+        }
+
+        /// <summary>
+        /// Hook: a rangefinder was activated along a line (world origin and direction). Call it for every ranging; it only
+        /// counts when the vehicle's working rangefinder is a laser (the Laser Rangefinder part, or a Digital FCS ranging
+        /// on its own). It raises LaserRangefinderFired, then sends a narrow cone along the line: every laser warning
+        /// sensor it reaches warns its vehicle. Returns the number of vehicles warned.
+        /// </summary>
+        public static int LaserRangefinderActivated(GameObject shooter, Vector3 origin, Vector3 direction)
+        {
+            try
+            {
+                if (Find(shooter) is not VehicleRecord v || !Rangefinders.Best(v, out var r)) return 0;
+                if (r.Type != RangefinderType.Laser && r.Type != RangefinderType.Digital) return 0;
+                try { LaserRangefinderFired?.Invoke(shooter, origin, direction); }
+                catch (System.Exception e) { Plugin.Logger.LogError($"Laser rangefinder listener failed: {e.Message}"); }
+                return LaserWarning.Emit(shooter, origin, direction, LaserWarning.Threat.Rangefinder);
+            }
+            catch (System.Exception e) { Plugin.Logger.LogError($"Laser rangefinder hook failed: {e.Message}"); return 0; }
+        }
+
+        /// <summary>
+        /// Hook: a SACLOS missile is being guided along this aim line (the launcher's sight line, player or AI). Call it
+        /// a few times a second while the missile flies. Laser warning sensors inside the cone warn their vehicle for as
+        /// long as the calls keep coming: the repeated calls extend one warning, they do not raise new ones. Returns the
+        /// number of vehicles inside the cone on this call.
+        /// </summary>
+        public static int SaclosAimed(GameObject shooter, Vector3 origin, Vector3 direction)
+        {
+            try { return LaserWarning.Emit(shooter, origin, direction, LaserWarning.Threat.Missile); }
+            catch (System.Exception e) { Plugin.Logger.LogError($"SACLOS hook failed: {e.Message}"); return 0; }
+        }
+
+        /// <summary>Raised for each laser rangefinder activation (shooter, world origin, direction), before any sensor reacts.</summary>
+        public static event System.Action<GameObject, Vector3, Vector3> LaserRangefinderFired;
+
+        /// <summary>
+        /// Raised ONCE when a vehicle's laser warning sensor starts warning: (warned vehicle, source vehicle,
+        /// "Rangefinder" or "Missile"). Further hooks of the same kind from the same source only keep that warning
+        /// alive; nothing is raised again until it has ended (LaserWarningEnded) and a new one starts. A second source,
+        /// or the other kind, is its own warning with its own pair of events.
+        /// </summary>
+        public static event System.Action<GameObject, GameObject, string> LaserWarningRaised;
+
+        /// <summary>Raised once when a warning ends: (warned vehicle, kind). A rangefinder warning ends a few seconds
+        /// after the lase; a missile warning ends about a second after its guidance stops pointing at the vehicle.</summary>
+        public static event System.Action<GameObject, string> LaserWarningEnded;
+
+        internal static void RaiseLaserWarningEnded(GameObject victim, string kind)
+        {
+            try { LaserWarningEnded?.Invoke(victim, kind); }
+            catch (System.Exception e) { Plugin.Logger.LogError($"Laser warning listener failed: {e.Message}"); }
+        }
+
+        internal static void RaiseLaserWarning(GameObject victim, GameObject source, string kind)
+        {
+            try { LaserWarningRaised?.Invoke(victim, source, kind); }
+            catch (System.Exception e) { Plugin.Logger.LogError($"Laser warning listener failed: {e.Message}"); }
+        }
+
+        /// <summary>Whether the vehicle's laser warning sensor is warning right now, of what, and where from.</summary>
+        public static bool LaserWarningActive(GameObject vehicle, out string kind, out Vector3 source)
+        {
+            kind = null; source = default;
+            if (Find(vehicle) is not VehicleRecord v || !LaserWarning.Active(v, out var k, out source)) return false;
+            kind = k.ToString();
             return true;
         }
 

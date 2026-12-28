@@ -109,7 +109,7 @@ namespace ModuleOverhaul
             {
                 if (from == null || to == null || from.Pointer == to.Pointer) return;
                 var ft = to.TryCast<FuelTankBlueprint>();
-                if (ft != null) { Set(ft, Get(from.Pointer)); return; }
+                if (ft != null) { Set(ft, Get(from.Pointer)); FuelShape.Set(ft, FuelShape.Get(from.Pointer)); return; }
                 var et = to.TryCast<EngineBlueprint>();
                 if (et != null)
                 {
@@ -123,6 +123,8 @@ namespace ModuleOverhaul
         // ---- tank panel ---------------------------------------------------------------------------------
 
         private static readonly Dictionary<IntPtr, FuelTankEditor> editorOf = new();   // properties -> editor
+        internal static FuelTankEditor EditorOf(FuelTankProperties p) =>
+            p != null && editorOf.TryGetValue(p.Pointer, out var ed) && ed != null && !ed.WasCollected ? ed : null;
         private static readonly string[] TypeLabels = { "Gasoline", "High octane", "Diesel" };
         private static readonly string[] TypeKeys = { "fuel.gasoline", "fuel.highOctane", "fuel.diesel" };
         private static readonly Dictionary<IntPtr, EraOptions.Options> shownOptions = new();   // properties -> last drawn options

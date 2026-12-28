@@ -40,6 +40,15 @@ namespace ModuleOverhaul.Models
             internal Func<Vector2, Vector3, Vector3, (Vector3 Colour, float Smooth, float Height)> Surface;
             /// <summary>Optional extra wear (position, normal) added to the wear order: parts that rub wear through first.</summary>
             internal Func<Vector3, Vector3, float> WearBoost;
+            /// <summary>Optional extra grime (position, normal) added to the grime map: places dirt collects first.</summary>
+            internal Func<Vector3, Vector3, float> GrimeBoost;
+            /// <summary>A copy with the wear and grime hooks set (null keeps this finish's own).</summary>
+            internal Finish With(Func<Vector3, Vector3, float> wear, Func<Vector3, Vector3, float> grime)
+            {
+                var c = (Finish)MemberwiseClone();
+                c.WearBoost = wear ?? WearBoost; c.GrimeBoost = grime ?? GrimeBoost;
+                return c;
+            }
             /// <summary>Optional shading on top of the finish, by chart uv (metres): colour multiplier, smoothness added,
             /// height added. Metallic is kept (weld beads).</summary>
             internal Func<Vector2, (float Mul, float Smooth, float Height)> Pattern;
@@ -142,11 +151,18 @@ namespace ModuleOverhaul.Models
         internal static readonly Finish[] Turbine = { EngineGrey, Steel, DuctDark, Steel, HeatTint, Brass, Rubber, CastAlu, Polished, Bakelite };
         /// <summary>Gasoline piston engines share the turbines' finishes, so every engine in a bay reads as one family.</summary>
         internal static readonly Finish[] Piston = Turbine;
+        internal static readonly Finish CastIron = new() { Name = "cast iron", Colour = new(0.40f, 0.385f, 0.37f), Metal = 0.7f, Smooth = 0.32f, Wear = Wear.Metal };
+        internal static readonly Finish[] Turbo = { CastIron, CastAlu, Steel, DuctDark, Polished, HeatTint, BlackPaint };
+        internal static readonly Finish FilterMedia = new() { Name = "filter paper", Colour = new(0.80f, 0.76f, 0.62f), Smooth = 0.12f, Wear = Wear.Plastic };
+        internal static readonly Finish[] AirFilter = { TankPaint, Steel, DuctDark, TankPaint, Polished, RadiatorAlu, FilterMedia };
+        internal static readonly Finish IntercoolerCore = new() { Name = "intercooler core", Colour = new(0.06f, 0.06f, 0.065f), Metal = 0.3f, Smooth = 0.45f, Wear = Wear.PaintChip, Under = new(0.62f, 0.63f, 0.64f) };
+        internal static readonly Finish[] Intercooler = { RadiatorAlu, IntercoolerCore, WeldBead, Brass, Rubber, Polished, Charcoal };
         internal static readonly Finish[] Radiator ={ RadiatorAlu, RadiatorCore, WeldBead, Brass, Rubber, Polished, Charcoal };
         internal static readonly Finish[] Battery = { GreyPlastic, BlackPaint, Steel, Aluminium, RedPlastic };
         internal static readonly Finish[] FcsMechanical = { GreyPlastic, Bakelite, Steel, Aluminium, LampRed, LampGreen, LampAmber, WhitePaint, Brass };
         internal static readonly Finish[] FcsElectronic = { GreyPaint, Bakelite, Steel, Aluminium, LampRed, LampGreen, LampAmber, WhitePaint, Brass };
-        internal static readonly Finish[] Era = { EraPaint, EraSeam, Soot, EraBare, Scorch1, Scorch2, Scorch3 };
+        internal static readonly Finish[] Era = { EraPaint, EraSeam, Soot, EraBare, Scorch1, Scorch2, Scorch3, EraWeldSeam() };
+        private static Finish EraWeldSeam() { var w = EraPaint.With(null, null); w.Name = "ERA weld seam"; w.Pattern = WeldPattern; return w; }
         internal static readonly Finish[] FcsDigital = Panel(Ivory);
         internal static readonly Finish[] DriverConsole = Panel(OlivePaint);
         internal static readonly Finish[] DriverPanel = Panel(PanelGrey);
@@ -154,6 +170,15 @@ namespace ModuleOverhaul.Models
         /// <summary>Outside the hull: the body takes the vehicle's paint, camo and grime (ModelLook paints it).</summary>
         internal static readonly Finish[] Smoke = Panel(EraPaint);
         internal static readonly Finish[] Extinguisher = Panel(OlivePaint);
+        internal static readonly Finish[] LaserWarning = Panel(TankPaint);
+        /// <summary>The APS rounds: a glossy red sampled from a photo of loaded Drozd launchers.</summary>
+        internal static readonly Finish ApsRoundRed = new() { Name = "APS round red", Colour = new(0.69f, 0.18f, 0.22f), Smooth = 0.88f, Wear = Wear.PaintChip };
+        internal static readonly Finish[] ApsOuter = ApsPanel();
+        private static Finish[] ApsPanel() { var f = ApsControlFinishes(); f[Models.PanelKit.RedPaint] = ApsRoundRed; return f; }
+        /// <summary>The APS control unit: the panel layout on tank paint; sub 12 is a painted weld seam (weld strip uv).</summary>
+        internal static readonly Finish[] ApsControl = ApsControlFinishes();
+        private static Finish[] ApsControlFinishes() { var f = Panel(TankPaint); var w = TankPaint.With(null, null); w.Name = "painted weld"; w.Pattern = WeldPattern; f[Models.PanelKit.Yellow] = w; return f; }
+        internal static readonly Finish[] FuelTank = { Aluminium, Polished, Bakelite, WeldBead };
         // Autoloader: interior green-grey paint, red-oxide gear, dark shell green, grey plastic, copper bands, cream charge cases.
         internal static readonly Finish AutoloaderPaint = new() { Name = "interior green-grey", Colour = new(0.42f, 0.47f, 0.42f), Smooth = 0.45f, Wear = Wear.PaintChip };
         internal static readonly Finish RedOxide = new() { Name = "red oxide primer", Colour = new(0.38f, 0.12f, 0.07f), Smooth = 0.35f, Wear = Wear.PaintChip };
@@ -416,7 +441,8 @@ namespace ModuleOverhaul.Models
                     if (f.Surface != null) { var su = f.Surface(muv, p, nrm); col = Linear(su.Colour) * (0.9f + 0.1f * occ); sm = su.Smooth; me = 0f; h = su.Height; }
                     baseC[i] = col; rough[i] = 1f - Math.Clamp(sm, 0.02f, 0.98f); metal[i] = Math.Clamp(me, 0f, 1f);
                     ao[i] = occ; height[i] = h; wearG[i] = f.TankPaint ? s : 0f; paint[i] = f.TankPaint ? f.PaintMask : 0f;
-                    grime[i] = f.Grime ? Math.Clamp(1.2f * (1f - occ) + 0.25f * (broad - 0.5f) + 0.1f * (fine - 0.5f) - 0.02f, 0f, 1f) : 0f;
+                    float settled = f.GrimeBoost != null ? f.GrimeBoost(p, nrm) * (0.8f + 0.4f * broad) : 0f;   // where dirt settles first
+                    grime[i] = f.Grime ? Math.Clamp(1.2f * (1f - occ) + 0.25f * (broad - 0.5f) + 0.1f * (fine - 0.5f) - 0.02f + settled, 0f, 1f) : 0f;
                     have[i] = true;
                 }
             });

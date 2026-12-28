@@ -1011,6 +1011,9 @@ namespace AmmoOverhaul
                 if (def == null) return true;
                 int kind = AmmoKinds.OfTypeId(def.ID.Value);
                 bool aphe = !AmmoKinds.IsKinetic(kind); // any explosive shell
+                // Set off in flight by an active protection system: only the solid slug arrives (no fuze, no burst).
+                bool slugOnly = ModuleOverhaulLink.TakeStripped(projectile.ID);
+                if (slugOnly) aphe = false;
                 SimRules.Begin(kind, RodShells.ById.TryGetValue(def.ID.Value, out var rodType) ? rodType.Spec : null);
                 ShellEffects.CurrentKind = kind;
                 ShellEffects.CurrentPenetratorCal = kind == AmmoKinds.APCR ? (ApcrSlot.OfType(def.ID.Value) ?? ApcrConfig.Round).CoreDiameter
@@ -1031,6 +1034,7 @@ namespace AmmoOverhaul
                 try { constant = __instance.PenetratorConstant; } catch { }
                 // Edge contact (volumetric shells): edge bonus for this hit, or a tumble penalty after a glance.
                 float edgeMult = EdgeContact.TakePenetrationMultiplier(projectile.ID);
+                if (slugOnly) edgeMult *= ApheDetonation.SlugPenetration;
                 ApcrSlot.Current = kind == AmmoKinds.APCR ? ApcrSlot.OfType(def.ID.Value) : null;
                 // APHE family: the constant holds the default filler's penetration loss; this shell's Filler % changes it.
                 if ((kind == AmmoKinds.APHE || kind == AmmoKinds.APCHE || kind == AmmoKinds.APCBCHE) && def.Mass > 0f)

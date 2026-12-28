@@ -193,6 +193,7 @@ namespace ModuleOverhaul
         {
             cooling = 0f; required = 0f;
             float recup = Recuperation(any);
+            var turbos = Turbochargers.Design(any);
             foreach (var c in Components(any))
             {
                 var r = c.TryCast<Radio>();
@@ -204,7 +205,7 @@ namespace ModuleOverhaul
                 var ce = c.TryCast<CombustionEngine>();
                 if (ce == null) continue;
                 var bp = FuelTypes.EngineBp(ce);
-                float req = Required(bp, recup);
+                float req = Required(bp, recup) * Turbochargers.DesignHeat(turbos, ce);
                 required += req;
                 engines?.Add((FuelTypes.EngineName(bp), req, IsRadial(bp)));
             }
@@ -272,7 +273,9 @@ namespace ModuleOverhaul
                     var d = new IGUIElementDrawer(layout.Pointer);
                     if (IsRadial(bp)) { d.InfoField("Air cooled", 1); return; }
                     var veh = Turbine.EditorOf(__instance)?.Component?.VehicleObject;
-                    d.InfoField($"Required cooling: {Required(bp, Recuperation(veh)):F0} kW", 1);
+                    var ce = Turbine.EditorOf(__instance)?.Component?.TryCast<CombustionEngine>();
+                    float turbo = veh != null ? Turbochargers.DesignHeat(Turbochargers.Design(veh), ce) : 1f;
+                    d.InfoField($"Required cooling: {Required(bp, Recuperation(veh)) * turbo:F0} kW", 1);
                     if (veh == null) return;
                     Totals(veh, out float cooling, out float required, null);
                     Line(d, $"Vehicle cooling: {cooling:F0} / {required:F0} kW", cooling < required);

@@ -61,6 +61,13 @@ namespace ModuleOverhaul
                     case ModuleKind.Extinguisher:
                     case ModuleKind.Autoloader:
                     case ModuleKind.BustleAutoloader:
+                    case ModuleKind.Turbo:
+                    case ModuleKind.Intercooler:
+                    case ModuleKind.AirFilter:
+                    case ModuleKind.LaserWarning:
+                    case ModuleKind.ApsRadar:
+                    case ModuleKind.ApsControl:
+                    case ModuleKind.ApsLauncher:
                         // Mod parts built on the radio component never act as radios.
                         Raw.B(m.Behaviour, RbFunctional, 0);
                         break;
@@ -251,7 +258,7 @@ namespace ModuleOverhaul
         private static void Prefix(EngineBehaviour __instance)
         {
             if (!Registry.ByBehaviour.TryGetValue(__instance.Pointer, out var m)) return;
-            Raw.F(m.Behaviour, ModuleEffects.EbHealth, m.Performance * Cooling.PowerFactor(m));
+            Raw.F(m.Behaviour, ModuleEffects.EbHealth, m.Performance * Cooling.PowerFactor(m) * Turbochargers.PowerFactor(m) * AirFilters.PowerFactor(m));
             Power.EngineGate(m);
         }
     }

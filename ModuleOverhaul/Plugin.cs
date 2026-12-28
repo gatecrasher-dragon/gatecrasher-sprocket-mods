@@ -20,7 +20,7 @@ namespace ModuleOverhaul
     {
         public const string Guid = "sprocket.moduleoverhaul";
         public const string Name = "Module Overhaul";
-        public const string Version = "0.2.3";
+        public const string Version = "0.2.9";
 
         internal static ManualLogSource Logger;
         internal static ConfigEntry<bool> Verbose;
@@ -65,6 +65,11 @@ namespace ModuleOverhaul
             DestroyedLooks.RegisterDefaults();
             ModuleOverhaul.Repair.Bind(Config);
             SmokeLaunchers.Bind(Config);
+            Extinguishers.Bind(Config);
+            Turbochargers.Bind(Config);
+            AirFilters.Bind(Config);
+            LaserWarning.Bind(Config);
+            Aps.Bind(Config);
 
             var harmony = new Harmony(Guid);
             int ok = 0, failed = 0;

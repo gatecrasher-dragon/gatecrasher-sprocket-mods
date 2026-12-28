@@ -36,6 +36,11 @@ namespace ModuleOverhaul
             internal Models.DigitalModel.Variant Dig; // Digital FCS: which model
             internal Models.RadioModel.Variant Rdo; // Radios: which model
             internal Models.RadiatorModel.Variant Rad; // Radiators: which model
+            internal float ViewSide, ViewUp, ViewDown, Range;   // APS radar sector: degrees each side, up and down of its facing, and reach in metres (0 = use ViewDeg, no limit)
+            internal float ViewDeg = 360f; // Laser warning sensors: view angle about the part's forward (360 = all round)
+            internal int Shots; // APS launchers: charges it spawns with
+            internal bool PaintedRounds; // fixed APS launcher: its rounds take tank paint (else red)
+            internal bool Turreted; // APS launchers: slews to any direction (else a cone along its facing)
             internal int Salvo; // Smoke launchers: salvo 1 to 10, 0 for none
             internal Models.AutoloaderModel.Variant Al; // Autoloaders: which carousel
             internal Vector3 MinSize, MaxSize; // resizable parts only (zero = fixed size)
@@ -143,6 +148,30 @@ namespace ModuleOverhaul
             Smoke(0), Smoke(1), Smoke(2), Smoke(3), Smoke(4), Smoke(5), Smoke(6), Smoke(7), Smoke(8), Smoke(9), Smoke(10),
             Autoloader("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1ca0", "moAutoloaderT72", Models.AutoloaderModel.Variant.T72, "AZ carousel", false),
             Autoloader("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1ca1", "moAutoloaderT64", Models.AutoloaderModel.Variant.T64, "MZ carousel", true),
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1cb0", Name = "moTurbocharger", Title = "Turbocharger", Description = "Turbocharger.",
+                Kind = ModuleKind.Turbo, Size = TurboSize(), MinSize = TurboSize() * 0.5f, MaxSize = TurboSize() * 2.2f },
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1cb1", Name = "moIntercooler", Title = "Intercooler", Description = "Intercooler.",
+                Kind = ModuleKind.Intercooler, Size = IcSize(), MinSize = new Vector3(0.25f, 0.10f, 0.05f), MaxSize = new Vector3(1.6f, 0.8f, 0.3f) },
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1cc0", Name = "moLaserWarning", Title = "Laser Warning Sensor", Description = "Laser warning sensor.",
+                Kind = ModuleKind.LaserWarning, Variant = "Mast", Size = LwsSize() },
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1cc1", Name = "moLaserWarningBox", Title = "Laser Warning Sensor", Description = "Laser warning sensor.",
+                Kind = ModuleKind.LaserWarning, Variant = "Box", Hidden = true, ViewDeg = 120f, Size = LwsBoxSize() },
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1cd0", Name = "moApsRadar", Title = "APS Radar", Description = "APS radar.",
+                Kind = ModuleKind.ApsRadar, Variant = "Panel", ViewDeg = 80f, ViewSide = 40f, ViewUp = 20f, ViewDown = 6f, Range = 130f, Size = Pad(Models.ApsModel.PanelSize()) },
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1cd1", Name = "moApsRadarMast", Title = "APS Radar", Description = "APS radar.",
+                Kind = ModuleKind.ApsRadar, Variant = "Mast", Hidden = true, Size = Pad(Models.ApsModel.MastSize()) },
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1cd2", Name = "moApsControl", Title = "APS Control Unit", Description = "APS control unit.",
+                Kind = ModuleKind.ApsControl, Size = Pad(Models.ApsModel.ControlSize()) },
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1cd3", Name = "moApsLauncher", Title = "APS Launcher", Description = "APS launcher.",
+                Kind = ModuleKind.ApsLauncher, Variant = "Fixed, red rounds", Shots = 2, Size = Pad(Models.ApsModel.FixedSize(2)) },
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1cd6", Name = "moApsLauncherPainted", Title = "APS Launcher", Description = "APS launcher.",
+                Kind = ModuleKind.ApsLauncher, Variant = "Fixed, painted rounds", Hidden = true, Shots = 2, PaintedRounds = true, Size = Pad(Models.ApsModel.FixedSize(2)) },
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1cd5", Name = "moApsLauncherTurret", Title = "APS Launcher", Description = "APS launcher.",
+                Kind = ModuleKind.ApsLauncher, Variant = "Turret, 2 tubes", Hidden = true, Shots = 2, Turreted = true, Size = Pad(Models.ApsModel.TurretSize()) },
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1cb2", Name = "moAirFilter", Title = "Air Filter", Description = "Air filter.",
+                Kind = ModuleKind.AirFilter, Variant = "Canister", Size = AfSize() },
+            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1cb3", Name = "moAirFilterPanel", Title = "Air Filter", Description = "Air filter.",
+                Kind = ModuleKind.AirFilter, Variant = "Panel", Hidden = true, Size = AfPanelSize() },
             new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1ca2", Name = "moAutoloaderBustle", Title = "Bustle Autoloader", Description = "Bustle autoloader.",
                 Kind = ModuleKind.BustleAutoloader, Size = new Vector3(1.6f, 0.45f, 1.05f), MinSize = new Vector3(0.4f, 0.2f, 0.4f), MaxSize = new Vector3(3.2f, 1.2f, 2.6f) },
         };
@@ -192,6 +221,13 @@ namespace ModuleOverhaul
             ["moPoweredElevation"] = "Speeds up gun elevation. Uses power while moving.",
             ["moDriverControls"] = "Power-assisted steering and brakes: quicker driver response. Variants: Console, Panel.",
             ["moRecuperator"] = "Turbine exhaust heat exchanger: more power and efficiency, less heat. Resizable.",
+            ["moTurbocharger"] = "Turbocharger for the nearest piston engine: more power, heat and fuel use. Resizable.",
+            ["moIntercooler"] = "Cools the charge air of the nearest turbocharger: removes its extra heat. Resizable.",
+            ["moApsRadar"] = "Detects incoming rounds for the active protection system. Variants: Panel (looks along its radome), Mast (360).",
+            ["moApsControl"] = "Runs the active protection system. The system needs a radar, this unit and a loaded launcher, all working, plus an FCS and power.",
+            ["moApsLauncher"] = "Destroys incoming rounds inside its speed window. Spawns loaded; one charge per interception. Variants: Fixed (a cone along its tubes), Turret (any direction).",
+            ["moLaserWarning"] ="Warns of laser rangefinders and SACLOS missiles aimed at the tank. Needs an FCS and power. Variants: Mast (360), Box (120, looks out of its window face).",
+            ["moAirFilter"] = "Air filter for the nearest engine: +5% power. Variants: Canister, Panel.",
             ["moGyroStabilizer"] = "Early vertical gun stabiliser, for slow movement. Works without an FCS.",
             ["moElecVertStabilizer"] = "Electrical stabiliser for gun elevation. Needs an FCS and power.",
             ["moHydVertStabilizer"] = "Hydraulic stabiliser for gun elevation. Needs an FCS and power.",
@@ -205,7 +241,7 @@ namespace ModuleOverhaul
             ["moLaserRangefinder"] = "Fast, precise rangefinder. Needs an FCS and power.",
             ["moRadiator"] = "Engine coolant radiator. Size it to the engine. Variants: Square, Rectangle.",
             ["moRadio"] = "Vehicle radio. Variants: Single set, Receiver and transmitter.",
-            ["moExtinguisher"] = "Automatic fire extinguishing for the whole vehicle. Needs power. One shot per fire.",
+            ["moExtinguisher"] = "Automatic fire extinguisher. Two bottles, one per fire. Manual release without power.",
             ["moSmokeLauncher"] = "Smoke grenade launcher. Salvo size 1 to 10, set in its panel.",
             ["moAutoloaderT72"] = "Carousel on the turret floor: loads the gun without a loader. Needs an FCS. Variants: AZ carousel, MZ carousel.",
             ["moAutoloaderBustle"] = "Belt magazine in the turret bustle: loads the gun without a loader. Resizable. Needs an FCS.",
@@ -222,6 +258,13 @@ namespace ModuleOverhaul
             foreach (var d in All) if (!Descriptions.ContainsKey(d.Name) && shown.TryGetValue(d.Title + "|" + d.Kind, out var t)) d.Description = t;
         }
 
+        private static Vector3 Pad(System.Numerics.Vector3 s) => new(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f);
+        private static Vector3 TurboSize() { var s = Models.TurboModel.ModelSize(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
+        private static Vector3 IcSize() { var s = Models.IntercoolerModel.ModelSize(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
+        private static Vector3 AfPanelSize() { var s = Models.AirFilterModel.PanelSize(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
+        private static Vector3 LwsBoxSize() { var s = Models.LwsModel.BoxSize(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
+        private static Vector3 LwsSize() { var s = Models.LwsModel.Size(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
+        private static Vector3 AfSize() { var s = Models.AirFilterModel.Size(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
         private static Vector3 RecSize() { var s = Models.RecuperatorModel.ModelSize(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
         private static Vector3 FcsSize() { var s = Models.FcsModel.MechanicalSize(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
         private static Vector3 ElecSize() { var s = Models.FcsModel.ElectronicSize(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
@@ -274,7 +317,7 @@ namespace ModuleOverhaul
                    "]," +
                    "\"transform\":{\"mirroring\":true,\"duplication\":true,\"pickup\":true,\"snapToCentre\":true,\"autoRotate\":false," +
                    "\"airPlacement\":true,\"translation\":true,\"rotation\":" + (d.Rf != RangefinderType.None ? "false" : "true") + ",\"scaling\":" + scaling + ",\"dynamic\":false," +
-                   $"\"placementMode\":\"{(d.Kind is ModuleKind.Era or ModuleKind.SmokeLauncher ? "upFaceNormal" : "upright")}\",\"scale\":{scale},\"maxScale\":{maxScale},\"minScale\":{minScale},\"objects\":[]}}}}";
+                   $"\"placementMode\":\"{((d.Kind is ModuleKind.Era or ModuleKind.SmokeLauncher or ModuleKind.ApsControl || (d.Kind is ModuleKind.LaserWarning or ModuleKind.ApsRadar && d.ViewDeg >= 360f)) ? "upFaceNormal" : "upright")}\",\"scale\":{scale},\"maxScale\":{maxScale},\"minScale\":{minScale},\"objects\":[]}}}}";
         }
 
         /// <summary>The designer tab whose spawn list a part goes in, by the tags of the vanilla parts in that list:
@@ -282,13 +325,14 @@ namespace ModuleOverhaul
         /// in its structure list (DesignerFolders). TagProbe logs the tags each list asks for.</summary>
         private static string Tags(Def d) => d.Hidden ? "[]" : d.Kind switch
         {
-            ModuleKind.Battery or ModuleKind.Recuperator or ModuleKind.Radiator => "[\"" + DesignerFolders.EngineModulesTag + "\",\"internal\"]",
+            ModuleKind.Battery or ModuleKind.Recuperator or ModuleKind.Radiator or ModuleKind.Turbo or ModuleKind.Intercooler or ModuleKind.AirFilter => "[\"" + DesignerFolders.EngineModulesTag + "\",\"internal\"]",
             ModuleKind.DriverControls or ModuleKind.Radio or ModuleKind.Extinguisher => "[\"" + DesignerFolders.CrewEquipmentTag + "\",\"internal\"]",
-            ModuleKind.Era => "[\"structure\",\"external\"]",
+            ModuleKind.Era or ModuleKind.ApsRadar or ModuleKind.ApsLauncher or ModuleKind.ApsControl => "[\"" + DesignerFolders.ProtectionTag + "\",\"external\"]",
             ModuleKind.SmokeLauncher => "[\"" + DesignerFolders.SmokeTag + "\",\"external\"]",
             ModuleKind.Autoloader => "[\"" + DesignerFolders.AmmunitionTag + "\",\"internal\"]",
             ModuleKind.BustleAutoloader => "[\"" + DesignerFolders.AmmunitionTag + "\",\"internal\"]",
             ModuleKind.Rangefinder => "[\"" + DesignerFolders.FireControlTag + "\"]",
+            ModuleKind.LaserWarning => "[\"" + DesignerFolders.FireControlTag + "\",\"external\"]",
             _ => "[\"" + DesignerFolders.FireControlTag + "\",\"internal\"]", // FCS, stabilisers, powered elevation
         };
 
@@ -337,6 +381,8 @@ namespace ModuleOverhaul
                 foreach (var d in All)
                     if (!lookup.ContainsKey(d.Name))
                         lookup[d.Name] = new Sprocket.GameIcons.Icon { identifier = d.Name, sprite = IconSprite(d.Name) ?? radio?.sprite };
+                if (!lookup.ContainsKey(FuelShape.PartName))
+                    lookup[FuelShape.PartName] = new Sprocket.GameIcons.Icon { identifier = FuelShape.PartName, sprite = IconSprite(FuelShape.PartName) ?? radio?.sprite };
                 return true;
             }
             catch (Exception e)
@@ -376,6 +422,12 @@ namespace ModuleOverhaul
                     parts.Add(def);
                     added++;
                 }
+                if (!known.Contains(FuelShape.PartGuid) && FuelShape.PartJson() is string wedgeJson)
+                {
+                    var wedge = PartDefinitionIO.DeserializePartDefinitionJSON(wedgeJson, componentDefinitionSource);
+                    if (wedge == null) Plugin.Logger.LogError("Wedge fuel tank part deserialized to null.");
+                    else { parts.Add(wedge); added++; }
+                }
                 DesignerFolders.Retag(parts);
                 try { ModelLook.Prewarm(); RangefinderLook.Prewarm(); EraTileLook.Prewarm(); }
                 catch (Exception e) { Plugin.Logger.LogError($"Model bakes could not start: {e.Message}"); }
@@ -396,6 +448,11 @@ namespace ModuleOverhaul
         {
             if (string.IsNullOrEmpty(localizationID)) return true;
             var id = System.IO.Path.GetFileNameWithoutExtension(localizationID.Replace('\\', '/'));
+            if (id.Equals(FuelShape.PartName, StringComparison.OrdinalIgnoreCase))
+            {
+                __result = new PartLocalization { name = FuelShape.PartTitle, description = FuelShape.PartDescription };
+                return false;
+            }
             foreach (var d in Parts.All)
             {
                 if (!id.Equals(d.Name, StringComparison.OrdinalIgnoreCase)) continue;

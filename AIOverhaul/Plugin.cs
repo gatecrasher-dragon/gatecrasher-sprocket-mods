@@ -13,7 +13,7 @@ namespace AIOverhaul
     {
         public const string Guid = "sprocket.aioverhaul";
         public const string Name = "AI Overhaul";
-        public const string Version = "0.4.0";
+        public const string Version = "0.4.1";
 
         internal static ManualLogSource Logger;
 

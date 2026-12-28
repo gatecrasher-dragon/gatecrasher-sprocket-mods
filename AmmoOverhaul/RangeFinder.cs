@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
 using HarmonyLib;
@@ -151,6 +151,7 @@ namespace AmmoOverhaul
             if (!Measuring && Action.WasPressedThisFrame())
             {
                 Current = Choose();
+                Lase();
                 Measuring = true;
                 Started = Time.time;
                 Duration = Math.Max(0f, Current.Delay);
@@ -160,6 +161,22 @@ namespace AmmoOverhaul
 
             Measuring = false;
             Complete(sc);
+        }
+
+        /// <summary>Tells Module Overhaul a rangefinder was activated, from the gun towards the aim point (its laser
+        /// warning sensors react when the instrument is a laser).</summary>
+        private static void Lase()
+        {
+            try
+            {
+                if (!ModuleOverhaulLink.HasRangefinders || !AimRay(out Ray ray)) return;
+                var weapon = GunSight.ActiveWeapon();
+                if (weapon == null) return;
+                Vector3 from = weapon.position;
+                Vector3 dir = TryMeasure(out _, out Vector3 point) ? point - from : ray.direction;
+                ModuleOverhaulLink.LaserRangefinderActivated(weapon.root.gameObject, from, dir);
+            }
+            catch { }
         }
 
         private static void Complete(ScopeController sc)
@@ -186,16 +203,17 @@ namespace AmmoOverhaul
         /// Distance from the gun to what the gunner is aiming at: the game's aim ray (the sight's centre
         /// when scoped), ignoring the player's own vehicle.
         /// </summary>
-        private static bool TryMeasure(out float distance)
+        private static bool TryMeasure(out float distance) => TryMeasure(out distance, out _);
+
+        private static bool TryMeasure(out float distance, out Vector3 point)
         {
-            distance = 0f;
+            distance = 0f; point = default;
             if (!AimRay(out Ray ray)) return false;
             var weapon = GunSight.ActiveWeapon();
             Transform own = weapon != null ? weapon.root : null;
 
             var hits = Physics.RaycastAll(ray, 20000f);
             float best = float.MaxValue;
-            Vector3 point = default;
             bool found = false;
             foreach (var h in hits)
             {

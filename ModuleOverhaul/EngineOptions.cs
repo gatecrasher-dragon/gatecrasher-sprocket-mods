@@ -170,6 +170,9 @@ namespace ModuleOverhaul
         // The engine EngineRules.CalculatePowerAtRPM is being asked about (it gets no blueprint): the power preview
         // (UpdatePowerDisplay) and the power category (UpdateContextMass) are its only callers.
         [ThreadStatic] private static EngineBlueprint previewTarget;
+        // Power factor of the engine's modules (turbochargers, air filter), for the power preview only; 0 = none.
+        // Never set while PeakKw runs: that is the engine's own power, which the modules are sized against.
+        [ThreadStatic] private static float previewBoost;
 
         /// <summary>Peak power (kW) of an engine blueprint, from the same curves as the power preview.</summary>
         internal static float PeakKw(EngineBlueprint bp)
@@ -178,7 +181,9 @@ namespace ModuleOverhaul
             var t = Turbine.Get(bp);
             if (t != null) return t.PowerKw;
             var prev = previewTarget;
+            float prevBoost = previewBoost;
             previewTarget = bp;
+            previewBoost = 0f;
             try
             {
                 float max = bp.MaxRPM, tq = bp.MaxTorque, best = 0f;
@@ -186,14 +191,14 @@ namespace ModuleOverhaul
                 for (int i = 1; i <= 40; i++) best = Math.Max(best, EngineRules.CalculatePowerAtRPM(tq, max * i / 40f, max));
                 return best;
             }
-            finally { previewTarget = prev; }
+            finally { previewTarget = prev; previewBoost = prevBoost; }
         }
 
         [HarmonyPatch(typeof(EngineProperties), nameof(EngineProperties.UpdatePowerDisplay))]
         internal static class PowerDisplayPatch
         {
-            private static void Prefix(EngineBlueprint target) => previewTarget = target;
-            private static Exception Finalizer(Exception __exception) { previewTarget = null; return __exception; }
+            private static void Prefix(EngineBlueprint target) { previewTarget = target; previewBoost = EnginePower.Boost(target); }
+            private static Exception Finalizer(Exception __exception) { previewTarget = null; previewBoost = 0f; return __exception; }
         }
 
         [HarmonyPatch(typeof(Sprocket.Vehicles.Engines.Editor.CombustionEngineComponentEditor),
@@ -218,6 +223,7 @@ namespace ModuleOverhaul
                         __result = Turbine.Curve(x) * maxEngineTorque * RPM / 9.5488f * 0.001f;   // kW, as the game's
                     else
                         __result *= Factor(Get(bp.Pointer), x);
+                    if (previewBoost > 0f) __result *= previewBoost;
                 }
                 catch (Exception e) { Plugin.Verb($"Power preview failed: {e.Message}"); }
             }

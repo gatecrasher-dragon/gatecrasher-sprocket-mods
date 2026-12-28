@@ -12,6 +12,16 @@ namespace AIOverhaul
     {
         private static bool resolved;
         private static Func<GameObject, bool> radioWorking;
+        private static Func<GameObject, Vector3, Vector3, int> laserFired;
+
+        /// <summary>Module Overhaul's rangefinder hook: the tank ranges along a line (it only counts with a working
+        /// laser rangefinder or Digital FCS; laser warning sensors on the line then warn their tank).</summary>
+        internal static void LaserRangefinderActivated(GameObject vehicle, Vector3 origin, Vector3 direction)
+        {
+            Resolve();
+            if (laserFired == null || vehicle == null) return;
+            try { laserFired(vehicle, origin, direction); } catch { }
+        }
 
         private static void Resolve()
         {
@@ -25,6 +35,8 @@ namespace AIOverhaul
                     if (api == null) continue;
                     var m = api.GetMethod("RadioWorking", BindingFlags.Public | BindingFlags.Static, null, new[] { typeof(GameObject) }, null);
                     if (m != null) radioWorking = (Func<GameObject, bool>)Delegate.CreateDelegate(typeof(Func<GameObject, bool>), m, false);
+                    var lf = api.GetMethod("LaserRangefinderActivated", BindingFlags.Public | BindingFlags.Static);
+                    if (lf != null) laserFired = (Func<GameObject, Vector3, Vector3, int>)Delegate.CreateDelegate(typeof(Func<GameObject, Vector3, Vector3, int>), lf, false);
                     break;
                 }
             }

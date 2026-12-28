@@ -166,7 +166,7 @@ namespace ModuleOverhaul.Models
         /// The core's two faces, each one corrugated sheet: flat tubes standing proud of the fins, vertical for a downflow
         /// radiator, horizontal for a crossflow one. The core's edges are hidden by the headers and channels or rails.
         /// </summary>
-        private static void CoreSheets(Mesh m, float x0, float x1, float y0, float y1, float cz, bool vertical)
+        internal static void CoreSheets(Mesh m, float x0, float x1, float y0, float y1, float cz, bool vertical)
         {
             const float pitch = 0.011f, w = 0.0034f, rise = 0.0025f;
             float a0 = vertical ? x0 : y0, a1 = vertical ? x1 : y1, b0 = vertical ? y0 : x0, b1 = vertical ? y1 : x1;
@@ -276,7 +276,7 @@ namespace ModuleOverhaul.Models
             }
         }
 
-        private static void Rivet(Mesh m, Vector3 at, Vector3 n)
+        internal static void Rivet(Mesh m, Vector3 at, Vector3 n)
         {
             m.Current = Alu;
             B.Tube(m, at - n * 0.0005f, at + n * 0.0012f, 0.0032f, 12, 0.0024f);

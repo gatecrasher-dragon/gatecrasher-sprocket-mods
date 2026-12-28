@@ -75,6 +75,7 @@ namespace AIOverhaul
         public readonly Dictionary<int, TargetRecord> Targets = new();
         public int TargetId = int.MinValue;
         public float TargetDistance = -1f;
+        public float LasedRange = -1f;   // range at the last rangefinder activation on the current target
 
         public sealed class Gun
         {
@@ -569,6 +570,15 @@ namespace AIOverhaul
                                    $"{(old != int.MinValue ? $" (was {old:X8})" : "")}.");
                     UseKnownAmmo(rec);
                     ApplyAmmoFor(rec, "target changed");
+                    LasedRange = -1f;
+                }
+                // Ranging: once on a new target, again when its range has changed by more than 15 %.
+                if (!IsPlayer && Root != null && rec.Body != null && Body != null &&
+                    (LasedRange < 0f || Math.Abs(t.Distance - LasedRange) > 0.15f * LasedRange))
+                {
+                    LasedRange = Math.Max(1f, t.Distance);
+                    Vector3 from = Body.position + Vector3.up * 2f;
+                    ModuleBridge.LaserRangefinderActivated(Root, from, rec.Body.worldCenterOfMass - from);
                 }
             }
             else if (TargetId != int.MinValue)

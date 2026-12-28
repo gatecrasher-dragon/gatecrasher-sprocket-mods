@@ -98,6 +98,10 @@ namespace ModuleOverhaul
                 else if (m.Kind == ModuleKind.TraverseMotor) draw += TraverseIdleKw.Value;
                 else if (m.Kind == ModuleKind.Fcs && Fcs.Powered(Fcs.TypeOf(m))) draw += FcsKw.Value; // mechanical: none
                 else if (m.Kind == ModuleKind.Rangefinder) draw += Rangefinders.DrawKw(m);
+                else if (m.Kind == ModuleKind.LaserWarning) draw += LaserWarning.DrawKw.Value;
+                else if (m.Kind == ModuleKind.ApsRadar) draw += Aps.RadarKw.Value;
+                else if (m.Kind == ModuleKind.ApsControl) draw += Aps.ControlKw.Value;
+                else if (m.Kind == ModuleKind.ApsLauncher) draw += Aps.LauncherKw.Value;
                 else if (m.Kind == ModuleKind.Autoloader) draw += AutoloaderLook.DrawKw(m);
                 else if (m.Kind == ModuleKind.BustleAutoloader) draw += BustleLook.DrawKw(m);
             }
