@@ -15,7 +15,7 @@ namespace Prerender;
 static class ReliefPreview
 {
     static readonly V Top = V.Hex("9a9fa6"), Bottom = V.Hex("62666c");
-    const float Tile = 1f;   // metres per texture tile (the in-game value is measured on the first plate)
+    const float Tile = 0.594f;   // metres per texture tile, as measured on the plates in game
 
     static LitMaterial Painted(string name, SurfaceRelief.Kind? kind, float smoothness)
     {
@@ -69,6 +69,6 @@ static class ReliefPreview
             cells.Add((names[k], "close-up, 25 cm", LitRenderer.Render(mesh, mats, new LitView(new Vector3(1.2f, 0.2f, 1f), 1f, new Vector3(0.15f, 0.45f, -0.01f)), 560, 460, Top, Bottom, 0.14f)));
             Console.WriteLine("rendered " + names[k]);
         }
-        LitRenderer.Sheet(Path.Combine(o, "material_relief.png"), "Material relief under paint (1 m tile)", cells, 3);
+        LitRenderer.Sheet(Path.Combine(o, "material_relief.png"), "Material relief under paint (0.594 m tile, as in game)", cells, 3);
     }
 }

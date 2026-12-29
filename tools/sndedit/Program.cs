@@ -10,6 +10,14 @@ static class Program
     {
         switch (a[0])
         {
+            case "engine": Engine.Info(a[1]); return 0;
+            case "variant": Variant.Run(a[1], a[2], a[3], a.Length > 4 ? double.Parse(a[4]) : 1); return 0;
+            case "bands": BandsCmd.Run(a[1]); return 0;
+            case "turbine": TurbineSynth.Run(a[1]); return 0;
+            case "corr": Corr.Run(a[1], a[2]); return 0;
+            case "rebuild": LineModel.Rebuild(a[1], a[2]); return 0;
+            case "lines": EnginePeaks.Run(a[1], double.Parse(a[2]), int.Parse(a[3])); return 0;
+            case "resynth": Engine.Resynth(a[1], a[2]); return 0;
             case "spec": Spec(a[1], a[2], a.Length > 3 ? float.Parse(a[3]) : 24000f, a.Length > 4 ? float.Parse(a[4]) : 40f, a.Length > 5 && a[5] == "w"); return 0;
             case "profile": Profile(a[1]); return 0;
             case "dehiss":

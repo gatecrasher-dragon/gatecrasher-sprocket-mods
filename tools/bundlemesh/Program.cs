@@ -191,6 +191,8 @@ static class P
         Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
         for (int v = 0; v < vCount; v++) { var q = Get(0, v); lo = Vector3.Min(lo, q); hi = Vector3.Max(hi, q); sb.AppendLine(string.Format(ci, "v {0} {1} {2}", q.X, q.Y, q.Z)); }
         bool hasN = chN > 1 && ch[1].dim > 0;
+        bool hasT = chN > 4 && ch[4].dim > 0;   // channel 4: the first UV set
+        if (hasT) for (int v = 0; v < vCount; v++) { var q = Get(4, v); sb.AppendLine(string.Format(ci, "vt {0} {1}", q.X, q.Y)); }
         if (hasN) for (int v = 0; v < vCount; v++) { var q = Get(1, v); sb.AppendLine(string.Format(ci, "vn {0} {1} {2}", q.X, q.Y, q.Z)); }
         int tris = 0;
         for (int s = 0; s < subs.Count; s++)
@@ -202,7 +204,7 @@ static class P
             {
                 int Ix(int k) => (isz == 2 ? BitConverter.ToUInt16(ib, first + k * 2) : BitConverter.ToInt32(ib, first + k * 4)) + bv + 1;
                 int a = Ix(i), b2 = Ix(i + 1), c2 = Ix(i + 2);
-                sb.AppendLine(hasN ? $"f {a}//{a} {b2}//{b2} {c2}//{c2}" : $"f {a} {b2} {c2}");
+                sb.AppendLine(hasN && hasT ? $"f {a}/{a}/{a} {b2}/{b2}/{b2} {c2}/{c2}/{c2}" : hasN ? $"f {a}//{a} {b2}//{b2} {c2}//{c2}" : $"f {a} {b2} {c2}");
                 tris++;
             }
         }
@@ -215,33 +217,15 @@ static class P
     static void Tex(byte[] o, int q, string name, Dictionary<string, byte[]> files, string outDir)
     {
         int w = BitConverter.ToInt32(o, q + 4), h = BitConverter.ToInt32(o, q + 8), fmt = BitConverter.ToInt32(o, q + 20);
-        if (fmt != 10 && fmt != 12) return;
+        if (fmt != 10 && fmt != 12 && fmt != 25) { Console.WriteLine($"    {name}: {w}x{h} fmt {fmt} not decoded"); return; }
         var px = StreamData(o, files, name);
+        // BC1 (10), BC3 (12) and BC7 (25), the top mip only, decoded with BCnEncoder.Net.
         int bs = fmt == 10 ? 8 : 16;
+        var top = px[..((w / 4) * (h / 4) * bs)];
+        var fmtB = fmt switch { 10 => BCnEncoder.Shared.CompressionFormat.Bc1, 12 => BCnEncoder.Shared.CompressionFormat.Bc3, _ => BCnEncoder.Shared.CompressionFormat.Bc7 };
+        var dec = new BCnEncoder.Decoder.BcDecoder().DecodeRaw(top, w, h, fmtB);
         var rgba = new byte[w * h * 4];
-        int bi = 0;
-        for (int by = 0; by < h / 4; by++)
-            for (int bx = 0; bx < w / 4; bx++, bi += bs)
-            {
-                int c = bi + (fmt == 12 ? 8 : 0);
-                ushort c0 = BitConverter.ToUInt16(px, c), c1 = BitConverter.ToUInt16(px, c + 2);
-                uint bits = BitConverter.ToUInt32(px, c + 4);
-                var col = new int[4, 3];
-                void Rgb(int i, ushort v) { col[i, 0] = (v >> 11) * 255 / 31; col[i, 1] = ((v >> 5) & 63) * 255 / 63; col[i, 2] = (v & 31) * 255 / 31; }
-                Rgb(0, c0); Rgb(1, c1);
-                for (int k = 0; k < 3; k++)
-                {
-                    if (c0 > c1 || fmt == 12) { col[2, k] = (2 * col[0, k] + col[1, k]) / 3; col[3, k] = (col[0, k] + 2 * col[1, k]) / 3; }
-                    else { col[2, k] = (col[0, k] + col[1, k]) / 2; col[3, k] = 0; }
-                }
-                for (int y = 0; y < 4; y++)
-                    for (int x = 0; x < 4; x++)
-                    {
-                        int sel = (int)((bits >> (2 * (4 * y + x))) & 3);
-                        int d = 4 * ((by * 4 + y) * w + bx * 4 + x);
-                        rgba[d] = (byte)col[sel, 0]; rgba[d + 1] = (byte)col[sel, 1]; rgba[d + 2] = (byte)col[sel, 2]; rgba[d + 3] = 255;
-                    }
-            }
+        for (int i = 0; i < dec.Length; i++) { rgba[4 * i] = dec[i].r; rgba[4 * i + 1] = dec[i].g; rgba[4 * i + 2] = dec[i].b; rgba[4 * i + 3] = dec[i].a; }
         using var f = File.Create(Path.Combine(outDir, name + ".bmp"));
         var bw = new BinaryWriter(f);
         bw.Write((ushort)0x4D42); bw.Write(54 + rgba.Length); bw.Write(0); bw.Write(54);

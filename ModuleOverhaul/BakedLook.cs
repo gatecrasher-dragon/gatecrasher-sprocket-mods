@@ -216,6 +216,8 @@ namespace ModuleOverhaul
                         string id = BakeCache.Id(key, model, finishes, size);   // the model's content, not the mod's build
                         var cached = BakeCache.Load(id, size);
                         if (cached != null) return cached;
+                        baking = key;   // a cache miss: the slow path, named on the loading screen
+                        System.Threading.Interlocked.Increment(ref bakedNow);
                         var m = Bake.Run(model, finishes, size);
                         var p = new Prepared
                         {
@@ -228,6 +230,7 @@ namespace ModuleOverhaul
                         m.Base = m.Arm = m.Normal = m.Dpm = null;
                         p.Maps = m;
                         BakeCache.Save(id, p);
+                        if (baking == key) baking = null;
                         return p;
                     }
                     finally { gate.Release(); }
@@ -257,7 +260,10 @@ namespace ModuleOverhaul
             return b;
         }
 
-        private static bool startupStarted;
+        private static bool startupStarted, launchDone;
+        private static volatile string baking;
+        private static int bakedNow;
+        private static readonly Stopwatch pumpClock = new();
 
         /// <summary>Starts every model's bakes at their default sizes, from the plugin's load (the game is still loading).
         /// Again at the part database load is harmless: started bakes are not repeated.</summary>
@@ -275,12 +281,26 @@ namespace ModuleOverhaul
         /// set off in battle would otherwise upload its spent models' maps all in that frame).</summary>
         internal static void Pump()
         {
+            if (startupStarted && !launchDone)
+            {
+                if (ready.Count >= jobs.Count)
+                {
+                    launchDone = true; LaunchProgress.Done("Module Overhaul");
+                    Plugin.Logger.LogInfo($"Launch: {jobs.Count} models ready {UnityEngine.Time.realtimeSinceStartup:0.0} s after start ({bakedNow} baked now, the rest from the cache).");
+                }
+                else
+                {
+                    string b = baking;
+                    LaunchProgress.Report("Module Overhaul", b != null ? $"Baking and caching models (first launch): {b}" : "Loading models", ready.Count, jobs.Count);
+                }
+            }
             if (jobs.Count == ready.Count) return;
+            pumpClock.Restart();
             foreach (var kv in jobs)
             {
                 if (ready.ContainsKey(kv.Key) || !kv.Value.IsCompleted) continue;
                 try { Get(kv.Key, null, null, 0); } catch (Exception e) { Plugin.Logger.LogError($"Bake upload of {kv.Key} failed: {e.Message}"); ready[kv.Key] = null; }
-                return;   // one per frame
+                if (launchDone || pumpClock.ElapsedMilliseconds > 60) return;   // one per frame; several behind the loading screen
             }
         }
 

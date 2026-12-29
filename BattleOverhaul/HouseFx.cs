@@ -60,13 +60,9 @@ namespace BattleOverhaul
                 }
                 if (smoke == null)
                 {
-                    using var s = typeof(HouseFx).Assembly.GetManifestResourceStream("BattleOverhaul.impactfx.bundle");
-                    if (s != null)
+                    string file = Path.Combine(AssetFolder.Root, "Bundles", "impactfx.bundle");
+                    if (File.Exists(file))
                     {
-                        var bytes = new byte[s.Length]; int read = 0;
-                        while (read < bytes.Length) { int n = s.Read(bytes, read, bytes.Length - read); if (n <= 0) break; read += n; }
-                        string file = Path.Combine(Path.GetTempPath(), $"BattleOverhaul-impactfx-{bytes.Length}.bundle");
-                        if (!File.Exists(file) || new FileInfo(file).Length != bytes.Length) File.WriteAllBytes(file, bytes);
                         var ab = AssetFolder.OpenBundle(file);
                         if (ab != null) smoke = AssetFolder.LoadBundleAsset<VisualEffectAsset>(ab, "Smoke");
                         Note = smoke != null ? "dust: own bundle" : "dust: bundle failed " + AssetFolder.LastBundleError;

@@ -166,8 +166,9 @@ namespace AmmoOverhaul
             if (files != null) return;
             files = new List<string>[Prefix.Length];
             for (int b = 0; b < Prefix.Length; b++) files[b] = new List<string>();
-            const string root = "AmmoOverhaul.Resources.";
-            var names = typeof(ShellSounds).Assembly.GetManifestResourceNames();
+            const string root = "";
+            string sounds = System.IO.Path.Combine(ModFiles.Root, "Sounds");
+            var names = System.IO.Directory.Exists(sounds) ? Array.ConvertAll(System.IO.Directory.GetFiles(sounds, "sfx_*.ulw"), System.IO.Path.GetFileName) : Array.Empty<string>();
             Array.Sort(names, StringComparer.Ordinal);
             foreach (var full in names)
             {
@@ -199,7 +200,7 @@ namespace AmmoOverhaul
 
         internal static AudioClip Clip(string name)
         {
-            using var s = typeof(ShellSounds).Assembly.GetManifestResourceStream("AmmoOverhaul.Resources." + name)
+            using var s = ModFiles.Open(name)
                           ?? throw new FileNotFoundException(name);
             using var r = new BinaryReader(s);
             if (new string(r.ReadChars(4)) != "ULW1") throw new InvalidDataException(name + ": not a mu-law sound");

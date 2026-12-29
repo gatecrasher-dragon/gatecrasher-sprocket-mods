@@ -20,6 +20,8 @@ namespace ModuleOverhaul
         public float PitchMin = 0.6f, PitchMax = 1.25f;
         /// <summary>Pitch and running blend follow the turbine's gas generator, not the output shaft.</summary>
         public bool FollowSpool;
+        /// <summary>Leave the controller's own pitch mapping alone (sets made to sit beside the vanilla loops).</summary>
+        public bool KeepPitch;
     }
 
     /// <summary>
@@ -38,10 +40,10 @@ namespace ModuleOverhaul
 
         private static string[] BuildKnown()
         {
-            var list = new List<string> { "turbine/transaxial", "turbine/coaxial" };
+            var list = new List<string> { "turbine/coaxial" };
             foreach (var f in new[] { "gasoline", "high-octane", "diesel" })
                 foreach (var s in new[] { "four-stroke", "two-stroke" })
-                    foreach (var l in new[] { "inline", "v", "radial" })
+                    foreach (var l in new[] { "inline", "v", "radial", "flat" })
                         list.Add($"piston/{f}/{s}/{l}");
             return list.ToArray();
         }
@@ -51,11 +53,11 @@ namespace ModuleOverhaul
         {
             if (bp == null) return "piston/gasoline/four-stroke/inline";
             var t = Turbine.Get(bp);
-            if (t != null) return t.Arrangement == TurbineArrangement.Coaxial ? "turbine/coaxial" : "turbine/transaxial";
+            if (t != null) return "turbine/coaxial";
             var o = EngineOptions.Get(bp.Pointer);
             string fuel = EngineOptions.FuelOf(bp) switch { FuelType.Diesel => "diesel", FuelType.HighOctane => "high-octane", _ => "gasoline" };
             string stroke = o?.TwoStroke == true ? "two-stroke" : "four-stroke";
-            string layout = (int)bp.EngineLayout switch { 1 => "v", 3 => "radial", _ => "inline" };
+            string layout = (int)bp.EngineLayout switch { 1 => o?.Flat == true ? "flat" : "v", 3 => "radial", _ => "inline" };
             return $"piston/{fuel}/{stroke}/{layout}";
         }
 
@@ -103,7 +105,6 @@ namespace ModuleOverhaul
                     if (typeOfBehaviour.Count > 1024) typeOfBehaviour.Clear();
                     var bp = blueprint?.TryCast<EngineBlueprint>();
                     typeOfBehaviour[__instance.Pointer] = TypeOf(bp);
-                    EngineSoundChoice.Track(__instance.Pointer, bp);
                 }
                 catch (Exception e) { Plugin.Logger.LogError($"Engine sound type failed: {e.Message}"); }
             }
@@ -148,7 +149,6 @@ namespace ModuleOverhaul
                     pending.Remove(__instance.Pointer);
                     var set = Resolve(key);
                     if (set != null) Apply(__instance, engine, set, key);
-                    EngineSoundPlayer.Attach(__instance, engine);
                 }
                 catch (Exception e) { Plugin.Logger.LogError($"Engine sound failed: {e.Message}"); pending.Remove(__instance.Pointer); }
             }
@@ -180,10 +180,13 @@ namespace ModuleOverhaul
             if (set.Start != null && c.startup != null) { c.startup.requestedClip = set.Start; c.startup.loop = false; }
             if (set.Stop != null && c.shutdown != null) { c.shutdown.requestedClip = set.Stop; c.shutdown.loop = false; }
             if (set.Rev != null && c.accelerate != null) { c.accelerate.requestedClip = set.Rev; c.accelerate.loop = true; }
+            if (!set.KeepPitch)
+            {
             float max = Math.Max(100f, new EngineBehaviour(engine).MaxRPM);
             c.pitchRPMMapping = new Sprocket.Range(max * 0.2f, max);
             c.pitchRange = new Sprocket.Range(set.PitchMin, set.PitchMax);
             c.pitchMultiplier = 1f;
+            }
             if (set.FollowSpool) spoolControllers.Add(c.Pointer);
             Plugin.Verb($"Engine sound: {key}.");
         }

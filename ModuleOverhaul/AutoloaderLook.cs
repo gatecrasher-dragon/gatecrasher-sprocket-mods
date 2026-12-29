@@ -52,7 +52,7 @@ namespace ModuleOverhaul
             public Rules.Result Result;
             public float Radius, Yaw;
             public float LastWidth;      // the carousel's width (x = z) last seen, to tell which handle the player dragged
-            public Vector3 LastScale; public float ScaleSince;
+            public float NextFit;       // next basket fit
             public bool Unlinked;        // in battle and not linked to its gun (said once)
             public string PanelSig;      // what the panel last showed: redrawn when it changes
             public bool NoFcs;           // no fire control system on the vehicle: it links, but will not run
@@ -217,32 +217,79 @@ namespace ModuleOverhaul
         }
 
         /// <summary>
-        /// A carousel is round: dragging its width or its depth resizes both. The game's resize handle sets the other axis
-        /// back to its start value every frame, so nothing is changed while the scale is still moving: once it has held
-        /// still, the other axis takes the dragged one's size.
+        /// A carousel is never resized by hand: in the designer it takes its basket's width by itself (BasketWidth).
         /// </summary>
         private static void KeepRound(Entry e)
         {
             try
             {
+                float now = Time.unscaledTime;
+                if (now < e.NextFit || MouseHeld() || Live(e.Radio)) return;
+                e.NextFit = now + CheckEvery;
                 var vt = e.Radio.VehicleTransform;
                 if (vt == null) return;
+                float w = BasketWidth(e);
+                if (w <= 0f) return;   // no turret under or over it: left as it is (it is invalid there anyway)
+                w = Mathf.Clamp(w, e.Def.MinSize.x, e.Def.MaxSize.x);
+                // The handles do nothing: the size is the basket's.
+                var want = new Vector3(w / RadioSize.x, Parts.AutoloaderSizeY / RadioSize.y, w / RadioSize.z);
+                if ((vt.minScale - want).sqrMagnitude > 1e-8f) vt.minScale = want;
+                if ((vt.maxScale - want).sqrMagnitude > 1e-8f) vt.maxScale = want;
                 var s = vt.Scale;
-                float now = Time.unscaledTime;
-                if ((s - e.LastScale).sqrMagnitude > 1e-10f) { e.LastScale = s; e.ScaleSince = now; return; }
-                float wx = Mathf.Abs(s.x) * RadioSize.x, wz = Mathf.Abs(s.z) * RadioSize.z;
-                if (Mathf.Abs(wx - wz) < 0.001f) { e.LastWidth = wx; return; }
-                if (now - e.ScaleSince < 0.3f) return;
-                float w = e.LastWidth <= 0f ? Mathf.Max(wx, wz) : Mathf.Abs(wx - e.LastWidth) >= Mathf.Abs(wz - e.LastWidth) ? wx : wz;
-                vt.Scale = new Vector3(Mathf.Sign(s.x) * w / RadioSize.x, s.y, Mathf.Sign(s.z) * w / RadioSize.z);
+                e.LastWidth = w;
+                if (Mathf.Abs(Mathf.Abs(s.x) - want.x) < 1e-4f && Mathf.Abs(Mathf.Abs(s.z) - want.z) < 1e-4f && Mathf.Abs(Mathf.Abs(s.y) - want.y) < 1e-4f) return;
+                vt.Scale = new Vector3(Mathf.Sign(s.x) * want.x, Mathf.Sign(s.y) * want.y, Mathf.Sign(s.z) * want.z);
                 vt.ReclampScale();
-                var c = vt.Scale;
-                e.LastScale = c;
-                e.LastWidth = Mathf.Min(Mathf.Abs(c.x) * RadioSize.x, Mathf.Abs(c.z) * RadioSize.z);
                 e.NextCheck = 0f;
+                Plugin.Logger.LogInfo($"Autoloader: carousel sized to its basket, {w:0.00} m.");
             }
-            catch { }
+            catch (Exception ex) { Plugin.Logger.LogWarning($"Autoloader: basket fit failed ({ex.Message})."); }
         }
+
+        /// <summary>
+        /// The width a carousel takes by itself: its turret's basket floor (the ring where there is no basket), made smaller
+        /// only as far as its lift needs to reach the breech. 0 when it is on no turret's axis.
+        /// </summary>
+        private static float BasketWidth(Entry e)
+        {
+            var root = e.Radio.transform.root;
+            var motors = root.GetComponentsInChildren<TraverseMotor>(true);
+            BakedLook.Anchor(e.Radio, out var origin, out var rot, out _);
+            var up = rot * Vector3.up;
+            var ring = RingOf(e.Radio.transform, motors);
+            if (ring == null)
+            {
+                // On the hull: the turret whose ring is above it.
+                float bestOff = float.MaxValue;
+                foreach (var m in motors)
+                {
+                    var ct = m?.ControlledTransform;
+                    if (ct == null) continue;
+                    var d = ct.transform.position - origin;
+                    if (Vector3.Dot(d, up) <= 0f) continue;
+                    float off = (d - Vector3.Dot(d, up) * up).magnitude, rr = 0f;
+                    try { rr = m.RingRadius; } catch { }
+                    if (off < bestOff && (rr <= 0f || off < rr)) { bestOff = off; ring = m; }
+                }
+                if (ring == null) return 0f;
+            }
+            TurretRing turretRing = null;
+            foreach (var tr in root.GetComponentsInChildren<TurretRing>(true))
+            {
+                var m = tr?.motor;
+                if (m != null && m.Pointer == ring.Pointer) { turretRing = tr; break; }
+            }
+            float width = 0f;
+            if (turretRing != null) AutoloaderPlace.Floor(turretRing, out _, out _, out width);
+            if (width <= 0f) try { width = ring.RingRadius * 2f; } catch { }
+            if (width <= 0f) return 0f;
+            width = Mathf.Clamp(width, e.Def.MinSize.x, e.Def.MaxSize.x);
+            float fit = FitRadius(e.Def.Al, ring, origin, up, width * 0.5f, out _);
+            return fit > 0f ? Mathf.Max(e.Def.MinSize.x, fit * 2f) : width;
+        }
+
+        private static readonly Dictionary<string, float> fitCache = new();
+        private static readonly Dictionary<string, string> fitWhy = new();
 
         /// <summary>A gun no autoloader device links to: a Launcher or an autocannon (Ammunition Overhaul).</summary>
         internal static bool IsLauncher(Cannon c) { try { return !AmmoOverhaul.AutoloaderApi.TakesAutoloader(c); } catch { return false; } }
@@ -339,14 +386,19 @@ namespace ModuleOverhaul
             var at = new System.Numerics.Vector3(Vector3.Dot(b, side), Vector3.Dot(b, up), Vector3.Dot(b, station));
             float ringY = Vector3.Dot(ring.ControlledTransform.transform.position - origin, up), ringR = 0f;
             try { ringR = ring.RingRadius; } catch { }
+            // The same question comes every check while nothing moves: answered once.
+            string key = $"{v}|{maxRadius:0.00}|{ringY:0.000}|{ringR:0.000}|{at.X:0.000},{at.Y:0.000},{at.Z:0.000}|{round.Cal:0.0000}|{round.Proj:0.000}|{round.Charge:0.000}|{round.Necked}|{round.BodyCal:0.000}|{round.ShoulderCal:0.000}|{round.NeckCal:0.000}";
+            if (fitCache.TryGetValue(key, out float known)) { if (known <= 0f) fitWhy.TryGetValue(key, out why); return known; }
             Rules.Result first = null;
+            if (fitCache.Count > 64) { fitCache.Clear(); fitWhy.Clear(); }
             for (float r = Mathf.Floor(maxRadius * 100f) / 100f; r >= 0.4f - 1e-4f; r -= 0.01f)
             {
                 var res = Rules.Check(v, round, r, ringY, ringR, at, 0f);
                 first ??= res;
-                if (res.Valid) return r;
+                if (res.Valid) { fitCache[key] = r; return r; }
             }
             why = first != null ? string.Join(", ", first.Issues) : "too small";
+            fitCache[key] = 0f; fitWhy[key] = why;
             return 0f;
         }
 
@@ -377,6 +429,12 @@ namespace ModuleOverhaul
                 }
                 if (ring == null) { e.Problem = Extra.NotOnTurret; return; }
                 if (bestOff > 0.05f) { e.Problem = Extra.NotCentred; return; }
+            }
+            else
+            {
+                // Carried by the turret but off its ring axis: put there by hand.
+                var rd0 = ring.ControlledTransform.transform.position - origin;
+                if ((rd0 - Vector3.Dot(rd0, up) * up).magnitude > 0.05f) { e.Problem = Extra.NotCentred; return; }
             }
             // The gun on the same turret (not on a nested one) whose breech is nearest the carousel's axis.
             e.Guns.Clear();
@@ -911,8 +969,8 @@ namespace ModuleOverhaul
             var list = new List<string>();
             switch (e.Problem)
             {
-                case Extra.NotOnTurret: list.Add("not on or under a turret"); return list;
-                case Extra.NotCentred: list.Add("not centred under the turret ring"); return list;
+                case Extra.NotOnTurret: list.Add("carousel must be placed using turret UI"); return list;
+                case Extra.NotCentred: list.Add("carousel must be placed using turret UI"); return list;
                 case Extra.NoGun: list.Add("no gun on its turret"); return list;
                 case Extra.NoRound: list.Add("gun has no round"); return list;
                 case Extra.NoBagCharge: list.Add("gun needs combustible cases"); return list;

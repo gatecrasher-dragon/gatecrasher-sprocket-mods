@@ -104,9 +104,8 @@ namespace AmmoOverhaul
 
         private static byte[] ReadBytes(string fileName)
         {
-            var asm = Assembly.GetExecutingAssembly();
-            using var stream = asm.GetManifestResourceStream("AmmoOverhaul.Resources." + fileName)
-                ?? throw new FileNotFoundException("Embedded resource missing: " + fileName);
+            using var stream = ModFiles.Open(fileName)
+                ?? throw new FileNotFoundException("Asset file missing: " + fileName);
             using var ms = new MemoryStream();
             stream.CopyTo(ms);
             return ms.ToArray();

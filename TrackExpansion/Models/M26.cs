@@ -39,56 +39,75 @@ namespace TrackExpansion.Models
             tyre.Add(new(0.070f, Bed));
             Gear.Lathe(m, tyre, Seg);
 
-            m.Current = Paint;
-            // Outer face. A deep cup (photos 11, 12): two steps down from the rim lip, then a straight conical wall and
-            // a hard-edged bevel into the flat bottom where the 10 wheel nuts sit (no raised flange); the bottom is only
-            // just wider than the nut circle. In its middle, a sharp step down into a round recess the hub rises from.
-            Gear.Lathe(m, new List<Vector2>
-            {
-                new(0.070f, 0.298f), new(H, 0.298f),             // lip top
-                new(H, 0.290f), new(0.074f, 0.288f),             // lip face, small chamfer
-                new(0.068f, 0.288f), new(0.068f, 0.272f),         // step 1
-                new(0.060f, 0.272f), new(0.060f, 0.256f),         // step 2: the cup starts here
-                new(0.060f, 0.256f),                              // (repeated point: hard edge)
-                new(-0.028f, 0.180f), new(-0.028f, 0.180f),       // the cup wall, a straight cone; hard edge
-                new(-0.040f, 0.164f), new(-0.040f, 0.164f),       // the bevel into the bottom; hard edge
-                new(-0.040f, 0.100f),                             // flat bottom: the 10 wheel nuts sit here
-                new(-0.050f, 0.100f),                             // the recess: a sharp step down
-                new(-0.050f, 0f),                                 // recess floor: the hub rises from it
-            }, Seg);
-            // The hub (photos 05, 10, 12): round, with six bulges along it that carry the cap bolts. Near its top a
-            // small bevelled groove runs right round, bulges included: the joint of the removable cap. Above it the
-            // bulges end in flat seats for the cap bolts and the cap rounds over into a dome.
-            const double Core = 0.064, BossAt = 0.079, Boss = 0.013, Fillet = 0.002; // bulges reach 92 mm, 8 mm short of the step
-            Gear.LobedLathe(m, new List<Vector3>
-            {
-                new(-0.050f, 0.064f, 1f),                         // foot, on the recess floor
-                new(0.020f, 0.064f, 1f), new(0.020f, 0.064f, 1f), // hub body; hard edge
-                new(0.0225f, 0.0615f, 1f), new(0.0225f, 0.0615f, 1f), // the groove: bevel down, bevel up; hard edges
-                new(0.025f, 0.064f, 1f), new(0.025f, 0.064f, 1f),
-                new(0.036f, 0.064f, 1f), new(0.036f, 0.064f, 1f), // cap side, bulges included; hard edge
-                new(0.036f, 0.064f, 0f), new(0.036f, 0.064f, 0f), // the bulges' flat tops (bolt seats); hard edge
-                new(0.042f, 0.062f, 0f), new(0.048f, 0.057f, 0f), new(0.053f, 0.049f, 0f), new(0.057f, 0.039f, 0f), // the domed cap
-                new(0.060f, 0.027f, 0f), new(0.062f, 0.013f, 0f), new(0.0625f, 0f, 0f),
-            }, a => Gear.LobedRadius(a, Core, 6, BossAt, Boss, Fillet), Core, Seg);
-            // Back: the hub boss, the back of the recess and the bottom, of the cup wall, the inside of the rim, the inner lip.
-            Gear.Lathe(m, new List<Vector2>
-            {
-                new(-0.070f, 0f), new(-0.070f, 0.055f), new(-0.066f, 0.062f), // boss end, chamfer
-                new(-0.060f, 0.062f),                                          // boss side
-                new(-0.060f, 0.110f), new(-0.050f, 0.110f),                    // back of the recess
-                new(-0.050f, 0.168f), new(-0.050f, 0.168f),                    // back of the bottom; hard edge
-                new(-0.041f, 0.180f), new(-0.041f, 0.180f),                    // back of the bevel; hard edge
-                new(0.046f, 0.256f), new(0.049f, 0.264f), new(0.050f, 0.282f), // back of the cup wall, behind the steps
-                new(-0.068f, 0.282f),                                          // inside of the rim
-                new(-H, 0.286f), new(-H, 0.298f), new(-0.070f, 0.298f),        // inner lip
-            }, Seg);
+            // The disc and hub, cast (user, 2026-12-28: recast with the cast modeller): one painted casting meshed from a
+            // distance field, so the cup, the bottom, the recess and the six-bulged hub flow into each other through
+            // fillets and every edge is rounded; only the machined faces (lip faces, nut seats, bulge tops) stay flat.
+            // Meshed as a quarter between two planes through the axle (the pattern of 10 nuts and 6 bulges is symmetric
+            // across both), turned so the axle is the mesher's z.
+            var turn = Matrix4x4.CreateRotationY(-MathF.PI / 2f);
+            float F(Vector3 q) => WheelField(new Vector3(-q.Z, q.Y, q.X));
+            var disc = Cast.Quartered(F, new Vector3(0f, 0f, -0.082f), new Vector3(0.300f, 0.300f, 0.082f), light ? 0.0030f : 0.0014f,
+                                     light ? 2500 : 30000, Paint, light ? 0.0004f : 0.00005f, light ? 0.90f : 0.99f, light ? 0.030f : 0.012f);
+            m.Append(disc, turn);
 
             // Wheel nuts (1 5/16 in across flats) with stud ends, on the flat bottom.
             Gear.BoltCircle(m, 10, 0.128f, -0.040f, across: 0.033f, headH: 0.019f, washerR: 0.022f, washerH: light ? 0f : 0.003f, studR: 0.009f, studH: light ? 0f : 0.009f);
             // Cap bolts: one on each bulge's flat top.
-            Gear.BoltCircle(m, 6, (float)BossAt, 0.036f, across: 0.018f, headH: 0.011f, washerR: 0.0110f, washerH: light ? 0f : 0.0015f, studR: 0.0045f, studH: light ? 0f : 0.005f);
+            Gear.BoltCircle(m, 6, 0.079f, 0.036f, across: 0.018f, headH: 0.011f, washerR: 0.0110f, washerH: light ? 0f : 0.0015f, studR: 0.0045f, studH: light ? 0f : 0.005f);
             return m;
+        }
+
+        private static float Seg2(Vector2 q, Vector2 a, Vector2 b)
+        {
+            var ab = b - a; float t = Math.Clamp(Vector2.Dot(q - a, ab) / ab.LengthSquared(), 0f, 1f);
+            return (q - a - ab * t).Length();
+        }
+
+        private static float Rect2(Vector2 q, float a0, float a1, float r0, float r1, float rad)
+        {
+            float dx = MathF.Abs(q.X - (a0 + a1) / 2) - (a1 - a0) / 2 + rad, dy = MathF.Abs(q.Y - (r0 + r1) / 2) - (r1 - r0) / 2 + rad;
+            return new Vector2(MathF.Max(dx, 0f), MathF.Max(dy, 0f)).Length() + MathF.Min(MathF.Max(dx, dy), 0f) - rad;
+        }
+
+        /// <summary>The road wheel's disc and hub as a distance field, axle on x (a = axial, r = radius). The section
+        /// (photos 05, 10-12): the rim band under the tyre with a lip each side; on the outer face two steps down from the
+        /// lip into a deep cup, its straight conical wall running down into a flat bottom where the 10 wheel nuts sit; in the
+        /// bottom's middle a step down into a round recess the hub rises from; behind, the hub boss. The hub: round, six
+        /// bulges along it carrying the cap bolts on flat seats, a groove round it at the cap's joint, a domed cap.</summary>
+        private static float WheelField(Vector3 w)
+        {
+            const float mm = 0.001f;
+            float r = MathF.Sqrt(w.Y * w.Y + w.Z * w.Z);
+            var q = new Vector2(w.X, r);
+            // The rim band and its lips.
+            float s = Rect2(q, -0.070f, 0.070f, 0.282f, 0.292f, 1.5f * mm);
+            // The outer lip runs down into the cup in one rounded step (user: one step, no creases).
+            // A balanced step (user): a 16 mm riser from the lip, an 18 mm flat shelf, then the cone.
+            s = Cast.Union(s, Rect2(q, 0.050f, 0.076f, 0.280f, 0.298f, 4f * mm), 3f * mm);
+            s = Cast.Union(s, Rect2(q, 0.040f, 0.060f, 0.256f, 0.290f, 4f * mm), 4f * mm);
+            s = MathF.Min(s, Rect2(q, -0.076f, -0.068f, 0.282f, 0.298f, 1.5f * mm));
+            // The cup wall, a straight cone from that step down to the bottom.
+            s = Cast.Union(s, Seg2(q, new Vector2(0.050f, 0.262f), new Vector2(-0.035f, 0.177f)) - 0.0050f, 8f * mm);
+            // The flat bottom (the nut seats), and the recess wall stepping down to the hub.
+            s = Cast.Union(s, Rect2(q, -0.050f, -0.040f, 0.104f, 0.180f, 2f * mm), 7f * mm);
+            s = Cast.Union(s, Rect2(q, -0.060f, -0.046f, 0.058f, 0.112f, 2.5f * mm), 5f * mm);
+            // The hub boss behind, chamfered at its end.
+            s = Cast.Union(s, Rect2(q, -0.070f, -0.052f, 0f, 0.062f, 4f * mm), 4f * mm);
+            // The hub: the round core with six bulges to the bolt seats, rising from the recess floor.
+            float th = MathF.Atan2(w.Z, w.Y);
+            float R = (float)Gear.LobedRadius(th, 0.064, 6, 0.079, 0.013, 0.004);
+            float side = (r - R) * 0.9f;
+            float hub = MathF.Max(side, MathF.Abs(w.X + 0.010f) - 0.046f);
+            hub = new Vector2(MathF.Max(side + 2f * mm, 0f), MathF.Max(MathF.Abs(w.X + 0.010f) - 0.046f + 2f * mm, 0f)).Length()
+                  + MathF.Min(MathF.Max(side, MathF.Abs(w.X + 0.010f) - 0.046f) + 2f * mm, 0f) - 2f * mm;
+            // The domed cap over the core, from the bulges' flat tops.
+            float dome = (new Vector2(r / 0.064f, MathF.Max(w.X - 0.034f, 0f) / 0.0285f).Length() - 1f) * 0.0285f;
+            dome = MathF.Max(dome, 0.030f - w.X);
+            hub = Cast.Union(hub, dome, 3f * mm);
+            // The cap's joint: a small groove right round, bulges included.
+            hub = Cast.Cut(hub, new Vector2(w.X - 0.0225f, MathF.Max(side, 0f) * 0f + (r - R)).Length() - 0.0022f, 0.6f * mm);
+            s = Cast.Union(s, hub, 6f * mm);
+            return s;
         }
 
         /// <summary>A flat quad (a, b, c, d in order around it), facing along `outward`.</summary>

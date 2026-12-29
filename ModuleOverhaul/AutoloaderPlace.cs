@@ -53,7 +53,7 @@ namespace ModuleOverhaul
         }
 
         /// <summary>The basket floor of a ring: its centre (on the ring axis) and diameter; the ring itself when there is no basket.</summary>
-        private static void Floor(TurretRing turretRing, out Vector3 centre, out Vector3 up, out float diameter)
+        internal static void Floor(TurretRing turretRing, out Vector3 centre, out Vector3 up, out float diameter)
         {
             var ring = turretRing.transform;
             var motor = turretRing.motor;

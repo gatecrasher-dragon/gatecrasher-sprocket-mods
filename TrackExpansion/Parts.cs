@@ -26,6 +26,7 @@ namespace TrackExpansion
             internal string StandInMesh, StandInMaterial;
             internal string Fields;                                  // the component's own JSON fields
             internal float Diameter, Width;                          // wheels: metres, as the mesh is built
+            internal string VanillaName, AltAsset, Template;          // a vanilla overhaul: the vanilla name, alternating mesh, part file
         }
 
         // Stand-ins: US parts of the same kind (vvssRoadwheel, m4SprocketWheel, shermanTrackSegment).
@@ -68,6 +69,11 @@ namespace TrackExpansion
                 StandInMesh = LinkMesh, StandInMaterial = LinkMat,
                 Fields = "\"width\":482,\"thickness\":62,\"length\":175,\"pitch\":125,\"toothLength\":85,\"pinHeight\":24," +
                          "\"sprocketWidthFraction\":1.123,\"sprocketAxleOffsetWidthScale\":-0.017,\"sprocketAxleOffset\":0.0,\"sprocketOffsetThicknessMultiplier\":0.0" },
+            new Def { Guid = "7e1a3c52-9d40-4b8e-a6f1-2c0d5e8b4a11", Name = "teT72Track", Title = "T-72 Track",
+                Description = "T-72 cast single-pin track link.", Asset = "t72-link", Kind = Kind.Link,
+                StandInMesh = LinkMesh, StandInMaterial = LinkMat,
+                Fields = "\"width\":580,\"thickness\":56,\"length\":187,\"pitch\":137,\"toothLength\":92,\"pinHeight\":25," +
+                         "\"sprocketWidthFraction\":1.123,\"sprocketAxleOffsetWidthScale\":-0.017,\"sprocketAxleOffset\":0.0,\"sprocketOffsetThicknessMultiplier\":0.0" },
             new Def { Guid = "7e1a3c52-9d40-4b8e-a6f1-2c0d5e8b4a09", Name = "teBmpTrack", Title = "BMP-1 Track",
                 Description = "BMP-1 double-pin track link.", Asset = "bmp-link", Kind = Kind.Link,
                 StandInMesh = LinkMesh, StandInMaterial = LinkMat,
@@ -103,56 +109,123 @@ namespace TrackExpansion
         };
 
         /// <summary>
-        /// The vanilla running gear our overhauls replace (design\vanilla\plan.md): each entry takes over the vanilla
-        /// part's own mesh and material GUIDs (read from its part file), so every vehicle using the part, saved ones
-        /// included, gets ours. Not registered as parts. The vanilla material is the stand-in (its slot, flags and shader
-        /// source); Width and Diameter come from the baked mesh, which is built to the vanilla mesh's size.
+        /// Our overhauls of the vanilla running gear (design\vanilla\plan.md), as parts of their own beside the vanilla
+        /// ones (user, 2026-12-28: vanilla parts stay as they are). Each is the vanilla part file with our GUID, name and
+        /// assets put in: same sizes, nation tag and icon setup. File: the vanilla part file in StreamingAssets\Parts.
+        /// AltAsset: our mesh for the vanilla alternating mesh (the BT's plain link).
         /// </summary>
-        internal static readonly (string Part, string Mesh, string Material, string Asset, Kind Kind)[] Vanilla =
+        internal static readonly (string File, string Asset, string AltAsset, Kind Kind)[] Vanilla =
         {
-            ("6HoleWheel", "87376f75b4ae293458f4537f0dd65d02", "e7880c9dec6728c489a15afb455494dc", "vanilla-6hole", Kind.Wheel),
-            ("airTyreWheel", "cfdda3c1c8490524f89f517142fa8e70", "fd37ae8396f0b994c82f4497f34306a0", "vanilla-airtyre", Kind.Wheel),
-            ("celeresaharianoRoadwheel", "bf7d5a31743014a448eb3801af4c6a09", "31730015457517147950f53bf3d4d9b7", "vanilla-celere", Kind.Wheel),
-            ("chiHeRoadwheel", "24f831de73d6c7d4b9c4e5ad9534027b", "5eef31bb69d9f944b86d5b94c808ad21", "vanilla-chihe", Kind.Wheel),
-            ("covenanterRoadwheel", "ca30b5443649ac346aa7d8b5b5f6a6a1", "510305fb696fb394aa5a96271fc0d35e", "vanilla-covenanter", Kind.Wheel),
-            ("italianPostWarRoadWheel", "c1a4337e28b9e67468f79154922a369d", "ef20717085be6f145ba5253df5f9496e", "vanilla-italianpostwar", Kind.Wheel),
-            ("pantherRoadwheel", "6a8679c49c353154d904cc2bafd4096c", "f8d95586f8613a641a60eed7118521b1", "vanilla-panther", Kind.Wheel),
-            ("spokedRoadwheel", "69336143c6459e64dae4d01129e0c673", "45277a2df8e30b64491385ced3400528", "vanilla-spoked", Kind.Wheel),
-            ("spokedWheel", "54270534fc3d7bd4fbaad72e81a01ba6", "bee61e9f1142ce9488eea1c0968168b3", "vanilla-ninespoke", Kind.Wheel),
-            ("t34Roadwheel", "1dc135497d6b67a4d8cbb80009a18787", "5bf8573ef3698c64f8075a070b10448c", "vanilla-t34", Kind.Wheel),
-            ("t55RoadwheelModel", "787b607097caff44aac162e9f2d8ca96", "f29642bf71ba96949b4421c91c17a1cf", "vanilla-t55", Kind.Wheel),
-            ("vvssRoadwheel", "cb6226c3037e6984ca57d92b1047df06", "8f03b0687d1a34841820566ec6198db2", "vanilla-vvss", Kind.Wheel),
-            ("wheel1", "8637b68ed3d5d5f4c89a76c63c5062e7", "642b98b74e16b9b4c8974b02b86a4be4", "vanilla-wheel1", Kind.Wheel),
-            ("wheel2", "575c6799eb976b94e8c5c6d66dd1ffef", "8cc93ed51c661aa4fa37387136cd4836", "vanilla-wheel2", Kind.Wheel),
-            ("wheel3", "739c19880ab79a74eb68c74be11863e9", "2c69bb2ffb30d0b40beb03e732a29b54", "vanilla-wheel3", Kind.Wheel),
-            ("cometSprocketWheel", "9011c1b59f078c9428370777afb2661d", "d65248251d6122f48a42f5e001a9f507", "vanilla-comet", Kind.Sprocket),
-            ("m4SprocketWheel", "718a4c0db17c7014b992894ec914cd5d", "e92d08400decfe54ebaf695312049077", "vanilla-m4sprocket", Kind.Sprocket),
-            ("smoothDriveSprocketWheel", "1dc09c9a3284a284888411284ce50974", "efbbf6ae7ab40aa42a094b50171e475b", "vanilla-smoothdrive", Kind.Sprocket),
-            ("strvM42SprocketWheel", "6b929a91931b77f41b4a2ac6261250dd", "262b2972e185d1c4f879ec1d9c542166", "vanilla-strvm42", Kind.Sprocket),
-            ("tigerISprocketWheel", "9723ec0df239be746acc57e3f81b175d", "1ce216867226a1a4f82a095a04434f0b", "vanilla-tigeri", Kind.Sprocket),
-            ("valentineSprocketWheel", "8bb75a994bb556843827ed29f33df8fa", "d60b9e9c45f20a44d841d7dbed6420ac", "vanilla-valentine", Kind.Sprocket),
-            ("amx13TrackBeltSegment", "d755e06e89df63949b229d841a5cf71c", "495b3b4269cdb3d4780ed01db481b26a", "vanilla-amx13", Kind.Link),
-            ("b1TrackBeltSegmentModel", "99d4712c85a9b004785a71006ce9068c", "7eb1d41eb26b0344e9fa4f4f1f0f745c", "vanilla-b1", Kind.Link),
-            ("bigCatTrackBeltSegment", "85855b9fa5fb1024ebb016c6aeba7c2e", "533e26fcf251c9a40b72ce336e0f3ba8", "vanilla-bigcat", Kind.Link),
-            ("btTrackBeltSegmentModel", "3c4bab67c426c1e429b2988698cb733d", "2670efd57c074734bbc903ce244600df", "vanilla-bthorn", Kind.Link),
-            // The alternating mesh: same material, its uv carried over from the horn link's atlas (the same maps).
-            ("btTrackBeltSegmentModel", "7458a78bd18bbf84ba49194da30d2f46", "2670efd57c074734bbc903ce244600df", "vanilla-btblank", Kind.Link),
-            ("centredTrackBeltSegment", "9518e84f864b2fe4685cff228d330d79", "e36b32b0fd0f82f43ac3fd76f925bee8", "vanilla-centred", Kind.Link),
-            // Centred on its pins (the vanilla mesh sits 50 mm off them).
-            ("markIVTrackSegment", "48bce037fe6633846ab247913b458aac", "dd431dfccac741b4c9e4176ed094f30d", "vanilla-markiv", Kind.Link),
-            ("reinforcedTrackBeltSegment", "86a0f9bf0b68cd949a03a540f7457bef", "a0e4552bc25d55d4ba5b591567b589ed", "vanilla-reinforced", Kind.Link),
-            ("shermanTrackSegment", "d892ee313e4b08d4d941d610437f002e", "45d3ffb6d5462f54cb6415e3738bcf75", "vanilla-sherman", Kind.Link),
-            ("sovietTrackSegment", "2e9f06c1d6a3c404a990a6396bd3dd1a", "b3b47d9f67a19b049bb13a8257bfcabb", "vanilla-soviet", Kind.Link),
-            ("t66TrackBeltSegment", "04be5b73062e32b4eab1250b086adc05", "aca2e67bee9e51a4983ac9291bbf2b46", "vanilla-t66", Kind.Link),
-            ("triplePadTrackBeltSegment", "8150d80c65a47a645a40d67e97eb2a86", "a52a2417ead58f0439628d5eeef75e5f", "vanilla-triplepad", Kind.Link),
+            ("6HoleWheel", "vanilla-6hole", null, Kind.Wheel),
+            ("airTyreWheel", "vanilla-airtyre", null, Kind.Wheel),
+            ("celeresaharianoRoadwheel", "vanilla-celere", null, Kind.Wheel),
+            ("chiHeRoadwheel", "vanilla-chihe", null, Kind.Wheel),
+            ("covenanterRoadwheel", "vanilla-covenanter", null, Kind.Wheel),
+            ("italianPostWarRoadWheel", "vanilla-italianpostwar", null, Kind.Wheel),
+            ("pantherRoadwheel", "vanilla-panther", null, Kind.Wheel),
+            ("spokedRoadwheel", "vanilla-spoked", null, Kind.Wheel),
+            ("spokedWheel", "vanilla-ninespoke", null, Kind.Wheel),
+            ("t34Roadwheel", "vanilla-t34", null, Kind.Wheel),
+            ("t55RoadwheelModel", "vanilla-t55", null, Kind.Wheel),
+            ("vvssRoadwheel", "vanilla-vvss", null, Kind.Wheel),
+            ("wheel1", "vanilla-wheel1", null, Kind.Wheel),
+            ("wheel2", "vanilla-wheel2", null, Kind.Wheel),
+            ("wheel3", "vanilla-wheel3", null, Kind.Wheel),
+            ("cometSprocketWheel", "vanilla-comet", null, Kind.Sprocket),
+            ("m4SprocketWheel", "vanilla-m4sprocket", null, Kind.Sprocket),
+            ("smoothDriveSprocketWheel", "vanilla-smoothdrive", null, Kind.Sprocket),
+            ("strvM42SprocketWheel", "vanilla-strvm42", null, Kind.Sprocket),
+            ("tigerISprocketWheel", "vanilla-tigeri", null, Kind.Sprocket),
+            ("valentineSprocketWheel", "vanilla-valentine", null, Kind.Sprocket),
+            ("amx13TrackBeltSegment", "vanilla-amx13", null, Kind.Link),
+            ("b1TrackBeltSegmentModel", "vanilla-b1", null, Kind.Link),
+            ("bigCatTrackBeltSegment", "vanilla-bigcat", null, Kind.Link),
+            ("btTrackBeltSegmentModel", "vanilla-bthorn", "vanilla-btblank", Kind.Link),
+            ("centredTrackBeltSegment", "vanilla-centred", null, Kind.Link),
+            ("markIVTrackBeltSegment", "vanilla-markiv", null, Kind.Link),
+            ("reinforcedTrackBeltSegmentModel", "vanilla-reinforced", null, Kind.Link),
+            ("shermanTrackBeltSegment", "vanilla-sherman", null, Kind.Link),
+            ("sovietTrackBeltSegment", "vanilla-soviet", "vanilla-soviet-plain", Kind.Link),   // the plain link alternates with the horned one, as the IS-2
+            ("t66TrackBeltSegment", "vanilla-t66", null, Kind.Link),
+            ("triplePadTrackBeltSegment", "vanilla-triplepad", null, Kind.Link),
         };
 
+        /// <summary>Every part we register: our own, then the vanilla overhauls (read from their vanilla part files).</summary>
+        internal static readonly List<Def> Every = new();
+
         private static readonly Dictionary<string, Def> byGuid = new(StringComparer.OrdinalIgnoreCase);
-        static Parts() { foreach (var d in All) byGuid[d.Guid] = d; }
+        static Parts()
+        {
+            Every.AddRange(All);
+            string dir = System.IO.Path.Combine(BepInEx.Paths.GameRootPath, "Sprocket_Data", "StreamingAssets", "Parts");
+            foreach (var v in Vanilla)
+            {
+                try { Every.Add(FromVanilla(v, System.IO.File.ReadAllText(System.IO.Path.Combine(dir, v.File + ".json")))); }
+                catch (Exception e) { Plugin.Logger.LogError($"Vanilla part file {v.File}: {e.Message}; its overhaul is not added."); }
+            }
+            foreach (var d in Every) byGuid[d.Guid] = d;
+        }
         internal static Def OfGuid(string guid) => guid != null && byGuid.TryGetValue(guid, out var d) ? d : null;
+
+        private static string Field(string json, string key)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(json, "\"" + key + "\"\\s*:\\s*\"([^\"]*)\"");
+            return m.Success ? m.Groups[1].Value : "";
+        }
+
+        /// <summary>A part GUID fixed for a name: the MD5 of it, as 8-4-4-4-12.</summary>
+        private static string PartGuid(string key)
+        {
+            using var md5 = System.Security.Cryptography.MD5.Create();
+            var h = md5.ComputeHash(System.Text.Encoding.UTF8.GetBytes("TrackExpansion/part/" + key));
+            var s = string.Concat(Array.ConvertAll(h, b => b.ToString("x2")));
+            return $"{s[..8]}-{s[8..12]}-{s[12..16]}-{s[16..20]}-{s[20..]}";
+        }
+
+        private static Def FromVanilla((string File, string Asset, string AltAsset, Kind Kind) v, string json)
+        {
+            string vName = Field(json, "name");
+            var d = new Def
+            {
+                Guid = PartGuid(v.File), Name = "te" + char.ToUpperInvariant(vName[0]) + vName[1..], VanillaName = vName,
+                Asset = v.Asset, AltAsset = v.AltAsset, Kind = v.Kind,
+                StandInMesh = Field(json, "meshGuid"), StandInMaterial = Field(json, "materialGuid"),
+            };
+            d.Template = json;
+            return d;
+        }
+
+        /// <summary>A vanilla part file made ours: our GUID and name, our assets wherever its own are named, and an icon
+        /// model if it had none.</summary>
+        private static string FromTemplate(Def d)
+        {
+            string j = d.Template, mesh = Injection.AssetGuid(d, "mesh"), mat = Injection.AssetGuid(d, "material");
+            string alt = Field(j, "alternatingMeshGuid");
+            j = System.Text.RegularExpressions.Regex.Replace(j, "\"guid\"\\s*:\\s*\"[^\"]*\"", "\"guid\": \"" + d.Guid + "\"");
+            j = System.Text.RegularExpressions.Regex.Replace(j, "\"name\"\\s*:\\s*\"[^\"]*\"", "\"name\": \"" + d.Name + "\"");
+            j = j.Replace(d.StandInMesh, mesh).Replace(d.StandInMaterial, mat);
+            if (alt.Length > 0) j = j.Replace(alt, d.AltAsset != null ? Injection.AltGuid(d) : "");
+            else if (d.AltAsset != null)   // ours alternates where the vanilla part does not
+                j = System.Text.RegularExpressions.Regex.Replace(j, "\"alternatingMeshGuid\"\\s*:\\s*\"\"", "\"alternatingMeshGuid\": \"" + Injection.AltGuid(d) + "\"");
+            if (!j.Contains("\"iconModel\""))
+                j = System.Text.RegularExpressions.Regex.Replace(j, "\\]\\s*,\\s*\"transform\"", "," + IconModel(mesh, mat) + "],\"transform\"");
+            return j;
+        }
+
+        private static string IconModel(string mesh, string mat) =>
+            "{\"fileID\":\"iconModel\",\"type\":\"iconModel\",\"info\":{\"v\":\"0.0\",\"meshGuid\":\"" + mesh + "\",\"materialGuids\":[\"" + mat + "\"]}}";
+
+        /// <summary>The icon view as the vanilla parts of each kind have it.</summary>
+        private static string IconView(Kind k) => k switch
+        {
+            Kind.Wheel => "\"iconOffset\":[0.1,-0.025],\"iconRotation\":[-45.0,0.0,0.0],\"iconScale\":3.5,",
+            Kind.Sprocket => "\"iconOffset\":[0.1,0.0],\"iconRotation\":[-45.0,0.0,0.0],\"iconScale\":2.5,",
+            _ => "\"iconOffset\":[0.0,0.0],\"iconRotation\":[],\"iconScale\":3.5,",
+        };
 
         internal static string Json(Def d)
         {
+            if (d.Template != null) return FromTemplate(d);
             string mesh = Injection.AssetGuid(d, "mesh"), mat = Injection.AssetGuid(d, "material");
             string tag = d.Kind switch { Kind.Wheel => "trackWheel", Kind.Sprocket => "sprocketWheel", _ => "trackBeltSegment" };
             string component = d.Kind == Kind.Link
@@ -160,8 +233,8 @@ namespace TrackExpansion
                   "\",\"alternatingMeshGuid\":\"\",\"materialGuid\":\"" + mat + "\"," + d.Fields + "}}"
                 : "{\"fileID\":\"trackWheel\",\"type\":\"trackWheel\",\"info\":{\"v\":\"0.0\",\"meshGuid\":\"" + mesh +
                   "\",\"materialGuid\":\"" + mat + "\"," + d.Fields + "}}";
-            return "{\"v\":\"0.0\",\"guid\":\"" + d.Guid + "\",\"name\":\"" + d.Name + "\",\"tags\":[\"" + tag + "\",\"us\"]," +
-                   "\"components\":[" + component + "],\"transform\":null}";
+            return "{\"v\":\"0.0\",\"guid\":\"" + d.Guid + "\",\"name\":\"" + d.Name + "\"," + IconView(d.Kind) + "\"tags\":[\"" + tag + "\",\"us\"]," +
+                   "\"components\":[" + component + "," + IconModel(mesh, mat) + "],\"transform\":null}";
         }
     }
 
@@ -180,7 +253,7 @@ namespace TrackExpansion
                     foreach (var p in __result) { parts.Add(p); if (p?.guid != null) known.Add(p.guid); }
                 if (!known.Contains(VanillaWheelGuid)) return;
                 int added = 0;
-                foreach (var d in Parts.All)
+                foreach (var d in Parts.Every)
                 {
                     if (known.Contains(d.Guid)) continue;
                     var def = PartDefinitionIO.DeserializePartDefinitionJSON(Parts.Json(d), componentDefinitionSource);
@@ -206,9 +279,17 @@ namespace TrackExpansion
         {
             if (string.IsNullOrEmpty(localizationID)) return true;
             var id = System.IO.Path.GetFileNameWithoutExtension(localizationID.Replace('\\', '/'));
-            foreach (var d in Parts.All)
+            foreach (var d in Parts.Every)
             {
                 if (!id.Equals(d.Name, StringComparison.OrdinalIgnoreCase)) continue;
+                if (d.VanillaName != null)
+                {
+                    // The vanilla part's own name and description, marked as ours.
+                    int at = localizationID.LastIndexOf(id, StringComparison.OrdinalIgnoreCase);
+                    var v = PartLocalizationIO.GetPartLocalization(localizationID[..at] + d.VanillaName + localizationID[(at + id.Length)..]);
+                    __result = new PartLocalization { name = (v?.name ?? d.VanillaName) + " (TE)", description = v?.description ?? "" };
+                    return false;
+                }
                 __result = new PartLocalization { name = d.Title, description = d.Description };
                 return false;
             }

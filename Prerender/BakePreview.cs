@@ -33,9 +33,9 @@ static class BakePreview
             Elec(o, ModuleOverhaul.Models.StabModel.Variant.ElectricalVertical, "Electrical Vertical Stabilizer", "stab_electricalvertical_baked.png");
             Elec(o, ModuleOverhaul.Models.StabModel.Variant.ElectricalHorizontal, "Electrical Horizontal Stabilizer", "stab_electricalhorizontal_baked.png");
         }
-        if (which is "all" or "recuperator") Recuperator(o);
-        if (which is "all" or "turbines") Turbines(o);
-        if (which is "pistons") Pistons(o);
+        // Engines are bare RHA-coloured steel, dark as a base colour: lit brighter so the parts read, as the game's daylight does.
+        if (which is "all" or "turbines") { float e = LitRenderer.Exposure; LitRenderer.Exposure = 2f; try { Turbines(o); } finally { LitRenderer.Exposure = e; } }
+        if (which is "pistons") { float e = LitRenderer.Exposure; LitRenderer.Exposure = 2f; try { Pistons(o); } finally { LitRenderer.Exposure = e; } }
         if (which is "all" or "radiator")
         {
             Radiator(o, ModuleOverhaul.Models.RadiatorModel.Variant.Square, "Radiator, square", "radiator_square_baked.png");
@@ -56,7 +56,24 @@ static class BakePreview
         if (which is "relief") ReliefPreview.Run(o);
         if (which is "bustle") { var br = new ModuleOverhaul.Models.AutoloaderModel.Round { Cal = 0.12f, Proj = 0.36f, Charge = 0.57f }; var bi = ModuleOverhaul.Models.BustleModel.Measure(br, new System.Numerics.Vector3(1.6f, 0.45f, 1.03f), 0.42f); Panel(o, $"Bustle autoloader, 120 x 570, {bi.Count} rounds", ModuleOverhaul.Models.BustleModel.Build(br, bi), Bake.Autoloader, "bustle_baked.png", 0f, 0.1f); }
         if (which is "all" or "autoloader") { foreach (var nk in new[] { false, true }) { var rd = nk ? ModuleOverhaul.Models.AutoloaderModel.Sample125Necked : ModuleOverhaul.Models.AutoloaderModel.Sample125; foreach (var av in new[] { ModuleOverhaul.Models.AutoloaderModel.Variant.T72, ModuleOverhaul.Models.AutoloaderModel.Variant.T64 }) Panel(o, $"Carousel {av}, 125 mm, {(nk ? "necked" : "straight")} charges, {ModuleOverhaul.Models.AutoloaderModel.Capacity(av, rd, 1.0f)} rounds", ModuleOverhaul.Models.AutoloaderModel.Build(av, rd, 1.0f, 0.75f), Bake.Autoloader, $"autoloader_{av.ToString().ToLowerInvariant()}_{(nk ? "necked" : "straight")}_baked.png", -0.12f, 0.16f); } }
-        if (which is "all" or "extinguisher") Panel(o, "Fire extinguisher", ModuleOverhaul.Models.ExtinguisherModel.Build(), Bake.Extinguisher, "extinguisher_baked.png", -0.12f, 0.16f);
+        if (which is "all" or "aps") Panel(o, "APS radar panel", ModuleOverhaul.Models.ApsModel.BuildPanel(), Bake.ApsOuter, "aps_radar_panel_baked.png", 0.05f, 0.1f);
+        if (which is "all" or "aps") Panel(o, "APS radar mast", ModuleOverhaul.Models.ApsModel.BuildMast(), Bake.ApsOuter, "aps_radar_mast_baked.png", 0.05f, 0.1f);
+        if (which is "all" or "aps") Panel(o, "APS control unit", ModuleOverhaul.Models.ApsModel.BuildControl(), Bake.ApsControl, "aps_control_baked.png", 0.05f, 0.1f);
+        if (which is "all" or "aps") Panel(o, "APS launcher, fixed", ModuleOverhaul.Models.ApsModel.BuildFixed(), Bake.ApsOuter, "aps_fixed_baked.png", 0.08f, 0.15f);
+        if (which is "aps") Panel(o, "APS launcher, fixed, painted rounds, one spent", ModuleOverhaul.Models.ApsModel.BuildFixed(2, true), Bake.ApsOuter, "aps_fixed_painted_baked.png", 0.08f, 0.15f);
+        if (which is "aps") Panel(o, "APS launcher, turret, turned 50", ModuleOverhaul.Models.ApsModel.BuildTurret(50f), Bake.ApsOuter, "aps_turret_turned_baked.png", 0.08f, 0.15f);
+        if (which is "all" or "aps") Panel(o, "APS launcher, turret", ModuleOverhaul.Models.ApsModel.BuildTurret(), Bake.ApsOuter, "aps_turret_baked.png", 0.08f, 0.15f);
+        if (which is "all" or "lws") Panel(o, "Laser warning sensor",ModuleOverhaul.Models.LwsModel.Build(), Bake.LaserWarning, "lws_baked.png", 0.03f, 0.06f);
+        if (which is "all" or "lws") Panel(o, "Laser warning sensor, box", ModuleOverhaul.Models.LwsModel.BuildBox(), Bake.LaserWarning, "lws_box_baked.png", 0.03f, 0.06f);
+        if (which is "all" or "fueltank") Panel(o, "Fuel tank, wedge", ModuleOverhaul.Models.FuelTankModel.BuildWedge(), Bake.FuelTank, "fuelwedge_baked.png", 0.1f, 0.15f);
+        if (which is "all" or "fueltank") Panel(o, "Fuel tank, wedge, small", ModuleOverhaul.Models.FuelTankModel.BuildWedge(new System.Numerics.Vector3(0.4f, 0.25f, 0.3f)), Bake.FuelTank, "fuelwedge_small_baked.png", 0.05f, 0.08f);
+        if (which is "all" or "fueltank") Panel(o, "Fuel tank", ModuleOverhaul.Models.FuelTankModel.Build(), Bake.FuelTank, "fueltank_baked.png", 0.1f, 0.15f);
+        if (which is "all" or "fueltank") Panel(o, "Fuel tank, small", ModuleOverhaul.Models.FuelTankModel.Build(new System.Numerics.Vector3(0.4f, 0.25f, 0.3f)), Bake.FuelTank, "fueltank_small_baked.png", 0.05f, 0.08f);
+        if (which is "all" or "airfilter") Panel(o, "Air filter", ModuleOverhaul.Models.AirFilterModel.Build(), Bake.AirFilter, "airfilter_baked.png", 0.06f, 0.12f);
+        if (which is "all" or "airfilter") Panel(o, "Air filter, panel", ModuleOverhaul.Models.AirFilterModel.BuildPanel(), Bake.AirFilter, "airfilter_panel_baked.png", 0.1f, 0.15f);
+        if (which is "all" or "transmissions" or "driveshafts") { float e = LitRenderer.Exposure; LitRenderer.Exposure = 2f; try { if (which != "driveshafts") Transmissions(o); if (which != "transmissions") Driveshafts(o); } finally { LitRenderer.Exposure = e; } }
+        if (which is "all" or "turbo") Turbo(o);
+        if (which is "all" or "intercooler") Intercooler(o);        if (which is "all" or "extinguisher") Panel(o, "Fire extinguisher", ModuleOverhaul.Models.ExtinguisherModel.Build(), Bake.Extinguisher, "extinguisher_baked.png", -0.12f, 0.16f);
         if (which is "all" or "smoke") Panel(o, "Smoke launcher", ModuleOverhaul.Models.SmokeModel.Build(), Bake.Smoke, "smoke_launcher_baked.png", -0.08f, 0.14f);
         if (which is "all" or "radio") { Panel(o, "Radio, single set", ModuleOverhaul.Models.RadioModel.Build(ModuleOverhaul.Models.RadioModel.Variant.Single), Bake.Radio, "radio_single_baked.png", -0.08f, 0.14f); Panel(o, "Radio, receiver and transmitter", ModuleOverhaul.Models.RadioModel.Build(ModuleOverhaul.Models.RadioModel.Variant.Pair), Bake.Radio, "radio_pair_baked.png", -0.17f, 0.13f); }
         if (which is "all" or "driver") { Panel(o, "Driver console A", ModuleOverhaul.Models.DriverModel.Build(ModuleOverhaul.Models.DriverModel.Variant.A), Bake.DriverConsole, "driver_a_baked.png", -0.25f, 0.15f); Panel(o, "Driver panel B", ModuleOverhaul.Models.DriverModel.Build(ModuleOverhaul.Models.DriverModel.Variant.B), Bake.DriverPanel, "driver_b_baked.png", -0.12f, 0.25f); }
@@ -73,6 +90,22 @@ static class BakePreview
         for (int i = 0; i < m.T.Count; i++) { int v = m.T[i]; lm.P.Add(m.P[v]); lm.N.Add(m.N[v]); lm.UV.Add(maps.UV[v]); }
         for (int t = 0; t < m.T.Count / 3; t++) lm.Material.Add(0);
         return (lm, maps);
+    }
+
+    /// <summary>The grime map on the model: light grey, deepening to mud brown where DPM red is high (a check view).</summary>
+    internal static LitMaterial GrimeView(Bake.Maps b)
+    {
+        int n = b.Size * b.Size;
+        var mat = new LitMaterial { Name = "grime view", W = b.Size, H = b.Size, Colour = new Vector4[n], Surface = new Vector4[n], Occlusion = new float[n] };
+        var clean = new Vector3(0.55f); var mud = new Vector3(0.20f, 0.07f, 0.01f);
+        for (int i = 0; i < n; i++)
+        {
+            float g = b.Dpm[4 * i] / 255f;
+            float nx = b.Normal[4 * i + 3] / 255f * 2f - 1f, ny = b.Normal[4 * i + 1] / 255f * 2f - 1f;
+            var c = Vector3.Lerp(clean, mud, Math.Clamp(g, 0f, 1f));
+            mat.Colour[i] = new Vector4(c, 1f); mat.Surface[i] = new Vector4(nx, ny, 0f, 0.3f); mat.Occlusion[i] = 1f;   // no occlusion: grime alone
+        }
+        return mat;
     }
 
     /// <summary>The maps as a renderer material; condition below 1 paints the tank-paint areas as the game would.</summary>
@@ -311,40 +344,68 @@ static class BakePreview
         Console.WriteLine("written to " + path);
     }
 
-    static void Recuperator(string o)
+    static void Turbo(string o)
     {
-        const string title = "Recuperator";
-        var (mesh, maps) = Baked(ModuleOverhaul.Models.RecuperatorModel.Build(), Bake.Recuperator, 1024, title);
+        const string title = "Turbocharger";
+        var model = ModuleOverhaul.Models.TurboModel.Build();
+        var (mesh, maps) = Baked(model, Bake.Turbo, 1024, title);
         var mat = Material(maps);
-        var s = ModuleOverhaul.Models.RecuperatorModel.ModelSize();
+        var s = ModuleOverhaul.Models.TurboModel.ModelSize();
+        var mid = new Vector3(0f, s.Y * 0.5f, 0f);
+        float r = s.Length() * 0.5f;
+        var cells = new List<(string, string, Image)>
+        {
+            ("compressor side, three quarters", $"{s.X:0.000} x {s.Y:0.000} x {s.Z:0.000} m", R(mesh, mat, -0.8f, 0.35f, -0.7f, mid, r)),
+            ("turbine side, three quarters", "", R(mesh, mat, 0.8f, 0.3f, 0.8f, mid, r)),
+            ("compressor inlet, close", "wheel, hose bead", R(mesh, mat, -1f, 0.15f, -0.15f, new Vector3(-0.1f, mid.Y, 0f), r * 0.45f)),
+            ("exhaust outlet, close", "turbine wheel, V-band flange", R(mesh, mat, 1f, 0.2f, 0.15f, new Vector3(0.12f, mid.Y, 0f), r * 0.45f)),
+            ("from below", "turbine inlet flange, oil drain", R(mesh, mat, 0.4f, -1f, 0.5f, mid, r)),
+            ("front", "wastegate actuator", R(mesh, mat, 0.05f, 0.05f, -1f, mid, r * 0.92f)),
+            ("atlas: base colour", $"{maps.Size} px, {maps.TexelsPerMetre / 1000f:0.00} texels/mm", Atlas(maps.Base, maps.Size, 520)),
+            ("atlas: occlusion", "", Atlas(maps.Arm, maps.Size, 520, 0)),
+        };
+        string path = Path.Combine(o, "turbo_baked.png");
+        LitRenderer.Sheet(path, title + " - baked maps", cells, 2);
+        Console.WriteLine("written to " + path);
+    }
+
+    static void Intercooler(string o)
+    {
+        const string title = "Intercooler";
+        var (mesh, maps) = Baked(ModuleOverhaul.Models.IntercoolerModel.Build(), Bake.Intercooler, 1024, title);
+        var mat = Material(maps);
+        var s = ModuleOverhaul.Models.IntercoolerModel.ModelSize();
         var mid = new Vector3(0f, s.Y * 0.5f, 0f);
         float r = s.X * 0.62f;
         var cells = new List<(string, string, Image)>
         {
-            ("exhaust face, three quarters", $"{s.X:0.000} x {s.Y:0.000} x {s.Z:0.000} m", R(mesh, mat, 0.7f, 0.45f, 1f, mid, r)),
-            ("back, three quarters", "", R(mesh, mat, -0.7f, 0.4f, -1f, mid, r)),
-            ("header and tie bars, close", "cover bolts, data plate", R(mesh, mat, 1f, 0.35f, 0.6f, new Vector3(s.X * 0.5f - 0.04f, 0.15f, 0.1f), 0.2f)),
-            ("air manifold, close", "flange, welds, plate edges", R(mesh, mat, 0.5f, 0.7f, 1f, new Vector3(0.31f, 0.26f, 0.15f), 0.16f)),
+            ("front, three quarters", $"{s.X:0.000} x {s.Y:0.000} x {s.Z:0.000} m", R(mesh, mat, 0.7f, 0.35f, 1f, mid, r)),
+            ("back, three quarters", "", R(mesh, mat, -0.7f, 0.3f, -1f, mid, r)),
+            ("end tank and pad, close", "bolting pad, welds", R(mesh, mat, 1f, 0.3f, 0.5f, new Vector3(s.X * 0.5f - 0.05f, mid.Y, 0f), 0.13f)),
+            ("top", "", R(mesh, mat, 0.2f, 1f, 0.5f, mid, r)),
             ("atlas: base colour", $"{maps.Size} px, {maps.TexelsPerMetre / 1000f:0.00} texels/mm", Atlas(maps.Base, maps.Size, 520)),
             ("atlas: occlusion", "", Atlas(maps.Arm, maps.Size, 520, 0)),
         };
-        string path = Path.Combine(o, "recuperator_baked.png");
+        string path = Path.Combine(o, "intercooler_baked.png");
         LitRenderer.Sheet(path, title + " - baked maps", cells, 2);
         Console.WriteLine("written to " + path);
     }
+
 
     /// <summary>Gasoline piston engines baked as the game will show them: one atlas per layout from its kit (start, one
     /// cylinder piece, output), every stacked or turned piece reusing its piece's uvs.</summary>
     static void Pistons(string o)
     {
-        foreach (var l in new[] { ModuleOverhaul.Models.PistonEngineModel.Layout.Inline, ModuleOverhaul.Models.PistonEngineModel.Layout.V, ModuleOverhaul.Models.PistonEngineModel.Layout.Radial })
+        foreach (var l in new[] { ModuleOverhaul.Models.PistonEngineModel.Layout.Inline, ModuleOverhaul.Models.PistonEngineModel.Layout.V, ModuleOverhaul.Models.PistonEngineModel.Layout.Radial, ModuleOverhaul.Models.PistonEngineModel.Layout.Flat })
         {
+            string onlyL = Environment.GetEnvironmentVariable("PISTON_ONLY");
+            if (onlyL != null && !string.Equals(onlyL, l.ToString(), StringComparison.OrdinalIgnoreCase)) continue;
             bool radial = l == ModuleOverhaul.Models.PistonEngineModel.Layout.Radial;
             int many = radial ? 9 : 6, few = radial ? 5 : 3;
             string unit = radial ? "cylinders" : "cylinder pieces";
             string title = $"Gasoline piston engine: {l}";
             var kit = ModuleOverhaul.Models.PistonEngineModel.Kit(l);
-            var (_, maps) = Baked(kit, Bake.Piston, 2048, title + " kit");
+            var (_, maps) = Baked(kit, radial ? Bake.PistonRadial : Bake.Piston, 2048, title + " kit");
             var mat = Material(maps);
             LitMesh Engine(int n, out Vector3 lo, out Vector3 hi, out int tris)
             {
@@ -373,6 +434,8 @@ static class BakePreview
                 (radial ? "cylinder heads, close" : "cylinder pieces, close", "", radial
                     ? R(big, mat, 0.3f, 0.5f, 1f, new Vector3(0f, 0.42f, 0f), 0.35f)
                     : R(big, mat, 0.9f, 0.6f, 0.3f, new Vector3(0f, hi.Y - 0.2f, mid.Z), 0.42f)),
+                (radial ? "crankcase, close" : "block and crankcase, close", "", radial ? R(big, mat, 0.6f, 0.3f, 1f, new Vector3(0f, 0f, 0.1f), 0.3f) : R(big, mat, 1f, 0.1f, 0.25f, new Vector3(hi.X - 0.1f, lo.Y + 0.3f, mid.Z), 0.3f)),
+                (radial ? "exhaust and intake, close" : "exhaust manifold, close", "", radial ? R(big, mat, -0.5f, 0.4f, -1f, new Vector3(0f, 0.3f, -0.2f), 0.3f) : R(big, mat, -1f, 0.35f, 0.3f, new Vector3(lo.X + 0.1f, hi.Y - 0.3f, mid.Z), 0.3f)),
                 ("atlas: base colour", $"{maps.Size} px, {maps.TexelsPerMetre / 1000f:0.00} texels/mm", Atlas(maps.Base, maps.Size, 520)),
                 ("atlas: occlusion", "", Atlas(maps.Arm, maps.Size, 520, 0)),
             };
@@ -380,12 +443,85 @@ static class BakePreview
         }
     }
 
+    static void Transmissions(string o)
+    {
+        TransmissionSheet(o, "Transmission: double differential, inline", "transmission_inline_baked.png", ModuleOverhaul.Models.GearboxInlineModel.Assemble);
+        TransmissionSheet(o, "Transmission: double differential, transverse", "transmission_transverse_baked.png", ModuleOverhaul.Models.GearboxTransverseModel.Assemble);
+        TransmissionSheet(o, "Transmission: CVT", "transmission_cvt_baked.png", ModuleOverhaul.Models.GearboxCvtModel.Assemble);
+        TransmissionSheet(o, "Transmission: vanilla longitudinal", "transmission_vanilla_lon_baked.png", ModuleOverhaul.Models.GearboxVanillaModel.AssembleLongitudinal);
+        TransmissionSheet(o, "Transmission: vanilla transverse", "transmission_vanilla_tra_baked.png", ModuleOverhaul.Models.GearboxVanillaModel.AssembleTransverse);
+    }
+
+    static void TransmissionSheet(string o, string title, string file, Func<int, ModuleOverhaul.Models.StereoModel.Mesh> build)
+    {
+        string only = Environment.GetEnvironmentVariable("TRANS_ONLY");
+        if (only == null || file.Contains(only)) TransmissionSheetCore(o, title, file, build);
+    }
+
+    static void TransmissionSheetCore(string o, string title, string file, Func<int, ModuleOverhaul.Models.StereoModel.Mesh> build)
+    {
+        var cells = new List<(string, string, Image)>();
+        foreach (int gears in new[] { 4, 7 })
+        {
+            var model = ModuleOverhaul.Models.FcsModel.Centred(build(gears));
+            Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
+            foreach (var p in model.P) { lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
+            var s = hi - lo;
+            int tris = model.T.Count / 3;
+            var (mesh, maps) = Baked(model, Bake.Transmission, 2048, $"{title}, {gears} gears");
+            var mat = Material(maps);
+            var mid = (lo + hi) * 0.5f;
+            float r = MathF.Max(s.Z, s.X) * 0.5f;
+            cells.Add(($"{gears} gear sections, input end", $"{s.X:0.00} x {s.Y:0.00} x {s.Z:0.00} m, {tris} triangles", R(mesh, mat, 0.8f, 0.5f, -1f, mid, r)));
+            cells.Add(($"{gears} gear sections, output end", "", R(mesh, mat, -0.8f, 0.5f, 1f, mid, r)));
+            if (gears == 4)
+            {
+                cells.Add(("+x side", "", R(mesh, mat, 1f, 0.12f, 0.02f, mid, r)));
+                cells.Add(("from above", "", R(mesh, mat, 0.05f, 1f, -0.25f, mid, r)));
+                cells.Add(("drum and steering unit, close", "", R(mesh, mat, 0.9f, 0.35f, 0.5f, new Vector3(hi.X - 0.15f, mid.Y, hi.Z - 0.25f), 0.33f)));
+                cells.Add(("input end and gear sections, close", "", R(mesh, mat, 0.8f, 0.45f, -0.8f, new Vector3(0f, mid.Y, lo.Z + 0.3f), 0.33f)));
+            }
+        }
+        string path = Path.Combine(o, file);
+        float keep = LitRenderer.Exposure;
+        LitRenderer.Sheet(path, title + " - baked maps", cells, 2);
+        Console.WriteLine($"written to {path}");
+    }
+
+    static void Driveshafts(string o)
+    {
+        const string title = "Driveshaft: tube, end cap, joint";
+        var cells = new List<(string, string, Image)>();
+        (LitMesh mesh, LitMaterial mat, Vector3 lo, Vector3 hi, int tris) Make(ModuleOverhaul.Models.StereoModel.Mesh model, string name, int size)
+        {
+            Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
+            foreach (var p in model.P) { lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
+            var (mesh, maps) = Baked(model, Bake.Driveshaft, size, name);
+            return (mesh, Material(maps), lo, hi, model.T.Count / 3);
+        }
+        var run = Make(ModuleOverhaul.Models.DriveshaftModel.Demo(), title + ", a run", 2048);
+        var mid = (run.lo + run.hi) * 0.5f;
+        cells.Add(("a run: flange, shaft, joint, shaft, flange", $"{run.tris} triangles", R(run.mesh, run.mat, 0.7f, 0.6f, -0.8f, mid, 0.5f)));
+        cells.Add(("the joint, close", "", R(run.mesh, run.mat, 0.6f, 0.5f, -1f, new Vector3(0f, 0f, 0.757f), 0.2f)));
+        foreach (var (name, model) in new[] { ("end cap", ModuleOverhaul.Models.DriveshaftModel.EndCap()), ("joint collar", ModuleOverhaul.Models.DriveshaftModel.JointCap()),
+                                              ("joint", ModuleOverhaul.Models.DriveshaftModel.Joint()), ("tube, 1 m", ModuleOverhaul.Models.DriveshaftModel.Tube()) })
+        {
+            var p = Make(model, title + ", " + name, 1024);
+            var s = p.hi - p.lo;
+            float r = MathF.Max(s.X, MathF.Max(s.Y, s.Z)) * 0.75f;
+            cells.Add((name, $"{s.X:0.000} x {s.Y:0.000} x {s.Z:0.000} m, {p.tris} triangles", R(p.mesh, p.mat, 0.7f, 0.5f, name == "end cap" || name == "joint collar" ? 1f : -1f, (p.lo + p.hi) * 0.5f, r)));
+        }
+        string path = Path.Combine(o, "driveshaft_baked.png");
+        LitRenderer.Sheet(path, title + " - baked maps", cells, 2);
+        Console.WriteLine($"written to {path}");
+    }
+
     static void Turbines(string o)
     {
-        foreach (var st in new[] { ModuleOverhaul.Models.TurbineEngineModel.Style.Agt1500, ModuleOverhaul.Models.TurbineEngineModel.Style.Gtd1000 })
+        foreach (var st in new[] { ModuleOverhaul.Models.TurbineEngineModel.Style.Agt1500 })
         {
             bool agt = st == ModuleOverhaul.Models.TurbineEngineModel.Style.Agt1500;
-            string title = agt ? "Coaxial turbine: AGT1500 style" : "Transaxial turbine: GTD-1000 style";
+            string title = agt ? "Gas turbine: AGT1500 with recuperator" : "Transaxial turbine: GTD-1000 style";
             var model = ModuleOverhaul.Models.TurbineEngineModel.Build(st);
             Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);
             foreach (var p in model.P) { lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }

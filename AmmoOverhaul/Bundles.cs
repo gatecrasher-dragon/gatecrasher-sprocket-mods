@@ -19,16 +19,9 @@ namespace AmmoOverhaul
             loaded[name] = null;   // one try
             try
             {
-                // Loading from memory fails in this game (the byte array is collected under the native call): the bundle is
-                // written to BepInEx\cache once (rewritten when the DLL's copy differs) and loaded from the file.
-                using var s = typeof(Bundles).Assembly.GetManifestResourceStream("AmmoOverhaul.Bundles." + name);
-                if (s == null) { Plugin.Logger.LogWarning($"Bundle {name} missing from the DLL."); return null; }
-                var ms = new MemoryStream(); s.CopyTo(ms);
-                byte[] bytes = ms.ToArray();
-                string dir = Path.Combine(BepInEx.Paths.CachePath, "AmmoOverhaul");
-                Directory.CreateDirectory(dir);
-                string file = Path.Combine(dir, name + ".bundle");
-                if (!File.Exists(file) || new FileInfo(file).Length != bytes.Length || !Same(file, bytes)) File.WriteAllBytes(file, bytes);
+                // The bundle is a file in the asset folder (loading from memory fails in this game), so it is loaded in place.
+                string file = ModFiles.PathOf(name + ".bundle");
+                if (!File.Exists(file)) { Plugin.Logger.LogWarning($"Bundle {name} missing: {file}"); return null; }
                 b = LoadFromFile(file);
                 if (b == null) Plugin.Logger.LogWarning($"Bundle {name} failed to load.");
                 else Plugin.Logger.LogInfo($"Bundle {name} loaded.");

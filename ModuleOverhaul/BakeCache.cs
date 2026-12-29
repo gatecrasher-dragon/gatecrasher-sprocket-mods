@@ -17,7 +17,7 @@ namespace ModuleOverhaul
     internal static class BakeCache
     {
         /// <summary>Raise when the baker itself changes (wear, grime, normals, packing): every model then bakes again.</summary>
-        internal const int Version = 2;
+        internal const int Version = 4;
 
         private const uint Magic = 0x4B42_4F4D;   // "MOBK"
         private const int StaleDays = 21;          // files not used for this long are deleted

@@ -164,21 +164,7 @@ namespace ModuleOverhaul
         /// <summary>0..1: recuperator coverage of the vehicle's turbines (designer), as Recuperator.Effect in battle.</summary>
         private static float Recuperation(VehicleObject any)
         {
-            if (any == null) return 0f;
-            float have = 0f, need = 0f;
-            foreach (var c in Components(any))
-            {
-                var r = c.TryCast<Radio>();
-                if (r != null)
-                {
-                    if (Parts.Of(r)?.Kind == ModuleKind.Recuperator) { var s = Era.WorldSize(r); have += Mathf.Abs(s.x * s.y * s.z); }
-                    continue;
-                }
-                var ce = c.TryCast<CombustionEngine>();
-                var t = ce != null ? Turbine.Get(FuelTypes.EngineBp(ce)) : null;
-                if (t != null) need += Recuperator.NeededVolume(t.PowerKw);
-            }
-            return need > 0f ? Mathf.Clamp01(have / need) : 0f;
+            return 1f;   // the recuperator is part of every turbine now
         }
 
         /// <summary>Required cooling of an engine blueprint on a vehicle: a turbine's falls with recuperator coverage.</summary>

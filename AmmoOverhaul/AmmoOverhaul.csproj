@@ -10,23 +10,22 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
-    <Version>1.1.3</Version>
+    <Version>1.1.4</Version>
     <!-- Path to the Sprocket install. Override with: dotnet build -p:SprocketDir="..." -->
     <SprocketDir Condition="'$(SprocketDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Sprocket</SprocketDir>
     <!-- Set to true to copy the built DLL into BepInEx\plugins after building. -->
     <DeployToGame Condition="'$(DeployToGame)' == ''">false</DeployToGame>
   </PropertyGroup>
 
-  <!-- Part definitions are embedded so the mod ships as a single DLL. -->
+  <!-- Assets are copied to the asset folder beside the DLL (AmmoOverhaul\Assets, sorted by kind), not embedded. -->
   <ItemGroup>
     <Compile Include="..\Shared\TechDates.cs" Link="Shared\TechDates.cs" />
     <Compile Include="..\Shared\ModKeys.cs" Link="Shared\ModKeys.cs" />
-    <EmbeddedResource Include="Resources\*.json" LogicalName="AmmoOverhaul.Resources.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Resources\*.png" LogicalName="AmmoOverhaul.Resources.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Resources\*.wav" LogicalName="AmmoOverhaul.Resources.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Resources\*.ulw" LogicalName="AmmoOverhaul.Resources.%(Filename)%(Extension)" />
+    <AssetData Include="Resources\*.json" />
+    <AssetTextures Include="Resources\*.png" />
+    <AssetSounds Include="Resources\*.wav;Resources\*.ulw" />
     <!-- Unity asset bundles built in ..\UnityAssets (BundleBuilder.BuildAll), copied here. -->
-    <EmbeddedResource Include="Resources\Bundles\*.bundle" LogicalName="AmmoOverhaul.Bundles.%(Filename)" />
+    <AssetBundles Include="Resources\Bundles\*.bundle" />
   </ItemGroup>
 
   <!-- Shared model and texture code from the Prerender preview tool (compiled into this DLL). -->
@@ -109,9 +108,20 @@
     <Reference Include="$(SprocketDir)\BepInEx\interop\DesignerFramework.dll" Private="false" Condition="Exists('$(SprocketDir)\BepInEx\interop\DesignerFramework.dll')" />
   </ItemGroup>
 
+  <Target Name="CopyAssets" AfterTargets="Build">
+    <Copy SourceFiles="@(AssetData)" DestinationFolder="$(OutDir)AmmoOverhaul\Assets\Data" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(AssetTextures)" DestinationFolder="$(OutDir)AmmoOverhaul\Assets\Textures" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(AssetSounds)" DestinationFolder="$(OutDir)AmmoOverhaul\Assets\Sounds" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(AssetBundles)" DestinationFolder="$(OutDir)AmmoOverhaul\Assets\Bundles" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="Presets\presets.txt" DestinationFolder="$(OutDir)AmmoOverhaul" SkipUnchangedFiles="true" />
+  </Target>
   <Target Name="DeployPlugin" AfterTargets="Build" Condition="'$(DeployToGame)' == 'true'">
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(SprocketDir)\BepInEx\plugins" />
     <Copy SourceFiles="Presets\presets.txt" DestinationFolder="$(SprocketDir)\BepInEx\plugins\AmmoOverhaul" />
+    <Copy SourceFiles="@(AssetData)" DestinationFolder="$(SprocketDir)\BepInEx\plugins\AmmoOverhaul\Assets\Data" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(AssetTextures)" DestinationFolder="$(SprocketDir)\BepInEx\plugins\AmmoOverhaul\Assets\Textures" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(AssetSounds)" DestinationFolder="$(SprocketDir)\BepInEx\plugins\AmmoOverhaul\Assets\Sounds" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(AssetBundles)" DestinationFolder="$(SprocketDir)\BepInEx\plugins\AmmoOverhaul\Assets\Bundles" SkipUnchangedFiles="true" />
     <Copy SourceFiles="..\Shared\tech-dates.txt" DestinationFolder="$(SprocketDir)\BepInEx\plugins" />
     <Message Importance="high" Text="Deployed $(TargetFileName) to $(SprocketDir)\BepInEx\plugins" />
   </Target>

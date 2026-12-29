@@ -20,7 +20,7 @@ namespace ModuleOverhaul
     {
         public const string Guid = "sprocket.moduleoverhaul";
         public const string Name = "Module Overhaul";
-        public const string Version = "0.2.9";
+        public const string Version = "0.3.0";
 
         internal static ManualLogSource Logger;
         internal static ConfigEntry<bool> Verbose;
@@ -55,11 +55,9 @@ namespace ModuleOverhaul
             Cooling.Bind(Config);
             PartMass.Bind(Config);
             PartCost.Bind(Config);
-            EngineSoundChoice.Bind(Config);
-            EngineSoundPlayer.Bind(Config);
             EngineCoast.Bind(Config);
-            try { AddComponent<EngineSoundWatch>(); } catch (Exception e) { Logger.LogWarning($"Engine sound watchdog: {e.Message}"); }
             TurbineSound.Register();
+            PistonSound.Register();
             EngineEmission.RegisterDefaults();
             DestroyedLooks.Bind(Config);
             DestroyedLooks.RegisterDefaults();

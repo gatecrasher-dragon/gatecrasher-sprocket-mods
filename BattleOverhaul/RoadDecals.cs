@@ -50,13 +50,8 @@ namespace BattleOverhaul
             bundleTried = true;
             try
             {
-                using var s = typeof(RoadDecals).Assembly.GetManifestResourceStream("BattleOverhaul.roaddecal.bundle");
-                if (s == null) { bundleNote = "bundle not embedded"; return null; }
-                var bytes = new byte[s.Length];
-                int read = 0;
-                while (read < bytes.Length) { int n = s.Read(bytes, read, bytes.Length - read); if (n <= 0) break; read += n; }
-                string file = Path.Combine(Path.GetTempPath(), $"BattleOverhaul-roaddecal-{bytes.Length}.bundle");
-                if (!File.Exists(file) || new FileInfo(file).Length != bytes.Length) File.WriteAllBytes(file, bytes);
+                string file = Path.Combine(AssetFolder.Root, "Bundles", "roaddecal.bundle");
+                if (!File.Exists(file)) { bundleNote = "bundle file missing: " + file; return null; }
                 var ab = AssetFolder.OpenBundle(file);
                 if (ab == null) { bundleNote = "bundle did not load: " + AssetFolder.LastBundleError; return null; }
                 shaderMat = AssetFolder.LoadBundleAsset<Material>(ab, "RoadDecal");

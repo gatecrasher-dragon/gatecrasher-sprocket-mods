@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
@@ -34,6 +34,35 @@ internal static class TracksPreview
         new("kit-test", CalibrationWheel, new Gear.Spec { Name = "kit test wheel", Diameter = 0.70f, Width = 0.20f, Symmetry = 10 }),
         new("m26-roadwheel", TrackExpansion.Models.M26.RoadWheel, TrackExpansion.Models.M26.RoadWheelSpec),
         new("m26-sprocket", TrackExpansion.Models.M26.Sprocket, TrackExpansion.Models.M26.SprocketSpec),
+        new("t72-sprocket", TrackExpansion.Models.T72.Sprocket, TrackExpansion.Models.T72.SprocketSpec),
+        new("t64-roadwheel", TrackExpansion.Models.T64.RoadWheel, TrackExpansion.Models.T64.RoadWheelSpec),
+        new("t64-sprocket", TrackExpansion.Models.T64.Sprocket, TrackExpansion.Models.T64.SprocketSpec),
+        new("bradley-roadwheel", TrackExpansion.Models.Bradley.RoadWheel, TrackExpansion.Models.Bradley.RoadWheelSpec),
+        new("bradley-idler", TrackExpansion.Models.Bradley.Idler, TrackExpansion.Models.Bradley.IdlerSpec),
+        new("bradley-sprocket", TrackExpansion.Models.Bradley.Sprocket, TrackExpansion.Models.Bradley.SprocketSpec),
+        new("vanilla-6hole", TrackExpansion.Models.Vanilla.SixHoleWheel, TrackExpansion.Models.Vanilla.SixHoleSpec),
+        new("vanilla-airtyre", TrackExpansion.Models.Vanilla.AirTyreWheel, TrackExpansion.Models.Vanilla.AirTyreSpec),
+        new("vanilla-celere", TrackExpansion.Models.Vanilla.CelereWheel, TrackExpansion.Models.Vanilla.CelereSpec),
+        new("vanilla-chihe", TrackExpansion.Models.Vanilla.ChiHeWheel, TrackExpansion.Models.Vanilla.ChiHeSpec),
+        new("vanilla-covenanter", TrackExpansion.Models.Vanilla.CovenanterWheel, TrackExpansion.Models.Vanilla.CovenanterSpec),
+        new("vanilla-italianpostwar", TrackExpansion.Models.Vanilla.ItalianPostWarWheel, TrackExpansion.Models.Vanilla.ItalianPostWarSpec),
+        new("vanilla-panther", TrackExpansion.Models.Vanilla.PantherWheel, TrackExpansion.Models.Vanilla.PantherSpec),
+        new("vanilla-spoked", TrackExpansion.Models.Vanilla.SpokedWheel, TrackExpansion.Models.Vanilla.SpokedSpec),
+        new("vanilla-ninespoke", TrackExpansion.Models.Vanilla.NineSpokeWheel, TrackExpansion.Models.Vanilla.NineSpokeSpec),
+        new("vanilla-t34", TrackExpansion.Models.Vanilla.T34Wheel, TrackExpansion.Models.Vanilla.T34Spec),
+        new("t34-steel", TrackExpansion.Models.Vanilla.T34SteelWheel, TrackExpansion.Models.Vanilla.T34SteelSpec),
+        new("vanilla-t55", TrackExpansion.Models.Vanilla.T55Wheel, TrackExpansion.Models.Vanilla.T55Spec),
+        new("vanilla-vvss", TrackExpansion.Models.Vanilla.VvssWheel, TrackExpansion.Models.Vanilla.VvssSpec),
+        new("vanilla-wheel1", TrackExpansion.Models.Vanilla.Wheel1, TrackExpansion.Models.Vanilla.Wheel1Spec),
+        new("vanilla-wheel2", TrackExpansion.Models.Vanilla.Wheel2, TrackExpansion.Models.Vanilla.Wheel2Spec),
+        new("vanilla-wheel3", TrackExpansion.Models.Vanilla.Wheel3, TrackExpansion.Models.Vanilla.Wheel3Spec),
+        new("vanilla-comet", TrackExpansion.Models.Vanilla.Comet, TrackExpansion.Models.Vanilla.CometSpec),
+        new("vanilla-m4sprocket", TrackExpansion.Models.Vanilla.M4Sprocket, TrackExpansion.Models.Vanilla.M4SprocketSpec),
+        new("vanilla-tigeri", TrackExpansion.Models.Vanilla.TigerI, TrackExpansion.Models.Vanilla.TigerISpec),
+        new("tiger2-sprocket", TrackExpansion.Models.Vanilla.TigerII, TrackExpansion.Models.Vanilla.TigerIISpec),
+        new("vanilla-valentine", TrackExpansion.Models.Vanilla.Valentine, TrackExpansion.Models.Vanilla.ValentineSpec),
+        new("vanilla-smoothdrive", TrackExpansion.Models.Vanilla.SmoothDrive, TrackExpansion.Models.Vanilla.SmoothDriveSpec),
+        new("vanilla-strvm42", TrackExpansion.Models.Vanilla.StrvM42, TrackExpansion.Models.Vanilla.StrvSpec),
     };
 
     public static void Run(string outDir, string which)
@@ -58,11 +87,31 @@ internal static class TracksPreview
         }
     }
 
-    sealed record Link(string Name, string Title, Func<Gear.Mesh> Build, float Width, float Pitch);
+    sealed record Link(string Name, string Title, Func<Gear.Mesh> Build, float Width, float Pitch, Func<Gear.Mesh> Alt = null);
 
     static readonly Link[] Links =
     {
         new("m26-t80e1", "T80E1 track link", TrackExpansion.Models.M26.TrackLink, TrackExpansion.Models.M26.LinkWidth, TrackExpansion.Models.M26.LinkPitch),
+        new("t64-link", "T-64 track link", TrackExpansion.Models.T64.TrackLink, TrackExpansion.Models.T64.LinkWidth, TrackExpansion.Models.T64.LinkPitch),
+        new("2s3-link", "2S3 track link", TrackExpansion.Models.S2S3.TrackLink, TrackExpansion.Models.S2S3.LinkWidth, TrackExpansion.Models.S2S3.LinkPitch),
+        new("t72-link", "T-72 track link", TrackExpansion.Models.T72.TrackLink, TrackExpansion.Models.T72.LinkWidth, TrackExpansion.Models.T72.LinkPitch),
+        new("bmp-link", "BMP-1 track link", TrackExpansion.Models.Bmp.TrackLink, TrackExpansion.Models.Bmp.LinkWidth, TrackExpansion.Models.Bmp.LinkPitch),
+        new("t157i-link", "T157I track link", TrackExpansion.Models.T157.TrackLink, TrackExpansion.Models.T157.LinkWidth, TrackExpansion.Models.T157.LinkPitch),
+        new("t161-link", "T161 track link", TrackExpansion.Models.T161.TrackLink, TrackExpansion.Models.T161.LinkWidth, TrackExpansion.Models.T161.LinkPitch),
+        new("vanilla-amx13", "AMX-13 track link", TrackExpansion.Models.Vanilla.Amx13Link, TrackExpansion.Models.Vanilla.Amx13Width, TrackExpansion.Models.Vanilla.Amx13Pitch),
+        new("vanilla-b1", "B1 track link", TrackExpansion.Models.Vanilla.B1Link, TrackExpansion.Models.Vanilla.B1Width, TrackExpansion.Models.Vanilla.B1Pitch),
+        new("vanilla-bigcat", "Panther track link", TrackExpansion.Models.Vanilla.BigCatLink, TrackExpansion.Models.Vanilla.BigCatWidth, TrackExpansion.Models.Vanilla.BigCatPitch),
+        new("vanilla-centred", "Valentine track link", TrackExpansion.Models.Vanilla.CentredLink, TrackExpansion.Models.Vanilla.CentredWidth, TrackExpansion.Models.Vanilla.CentredPitch),
+        new("vanilla-markiv", "Mark IV track link", TrackExpansion.Models.Vanilla.MarkIVLink, TrackExpansion.Models.Vanilla.MarkIVWidth, TrackExpansion.Models.Vanilla.MarkIVPitch),
+        new("vanilla-reinforced", "Reinforced track link", TrackExpansion.Models.Vanilla.ReinforcedLink, TrackExpansion.Models.Vanilla.ReinforcedWidth, TrackExpansion.Models.Vanilla.ReinforcedPitch),
+        new("vanilla-sherman", "Sherman track link", TrackExpansion.Models.Vanilla.ShermanLink, TrackExpansion.Models.Vanilla.ShermanWidth, TrackExpansion.Models.Vanilla.ShermanPitch),
+        new("sherman-t51", "Sherman T51 track link", TrackExpansion.Models.Vanilla.ShermanSmoothLink, TrackExpansion.Models.Vanilla.ShermanWidth, TrackExpansion.Models.Vanilla.ShermanPitch),
+        new("vanilla-soviet", "Soviet track link", TrackExpansion.Models.Vanilla.SovietLink, TrackExpansion.Models.Vanilla.SovietWidth, TrackExpansion.Models.Vanilla.SovietPitch, TrackExpansion.Models.Vanilla.SovietPlainLink),
+        new("vanilla-soviet-plain", "Soviet track link, plain", TrackExpansion.Models.Vanilla.SovietPlainLink, TrackExpansion.Models.Vanilla.SovietWidth, TrackExpansion.Models.Vanilla.SovietPitch),
+        new("vanilla-t66", "T66 track link", TrackExpansion.Models.Vanilla.T66Link, TrackExpansion.Models.Vanilla.T66Width, TrackExpansion.Models.Vanilla.T66Pitch),
+        new("vanilla-triplepad", "Triple-pad track link", TrackExpansion.Models.Vanilla.TriplePadLink, TrackExpansion.Models.Vanilla.TriplePadWidth, TrackExpansion.Models.Vanilla.TriplePadPitch),
+        new("vanilla-bthorn", "BT track link, horn", TrackExpansion.Models.Vanilla.BtHornLink, TrackExpansion.Models.Vanilla.BtWidth, TrackExpansion.Models.Vanilla.BtPitch),
+        new("vanilla-btblank", "BT track link, plain", TrackExpansion.Models.Vanilla.BtBlankLink, TrackExpansion.Models.Vanilla.BtWidth, TrackExpansion.Models.Vanilla.BtPitch),
     };
 
     static void RunLinks(string o, string which)
@@ -81,7 +130,8 @@ internal static class TracksPreview
             Console.WriteLine($"{l.Title}: passes (mirror-symmetric, {l.Width * 1000:0} mm wide, pitch {l.Pitch * 1000:0.0} mm), {m.Triangles:N0} triangles");
             { float y0 = float.MaxValue, y1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue; foreach (var p in m.P) { y0 = MathF.Min(y0, p.Y); y1 = MathF.Max(y1, p.Y); z0 = MathF.Min(z0, p.Z); z1 = MathF.Max(z1, p.Z); } Console.WriteLine($"  bounds y {y0 * 1000:0.0} to {y1 * 1000:0.0} mm, z {z0 * 1000:0.0} to {z1 * 1000:0.0} mm"); }
             var run = new Gear.Mesh();
-            for (int i = 0; i < 5; i++) run.Append(m, Matrix4x4.CreateTranslation(0f, 0f, (2 - i) * l.Pitch));
+            var alt = l.Alt?.Invoke();   // an alternating pair: every other link the other mesh, as the game lays them
+            for (int i = 0; i < 5; i++) run.Append(alt != null && i % 2 == 1 ? alt : m, Matrix4x4.CreateTranslation(0f, 0f, (2 - i) * l.Pitch));
             var one = Lit(m); var five = Lit(run);
             float fit = l.Width * 0.62f;
             Image R(LitMesh x, Vector3 dir, LitMaterial[] mats, float f) => LitRenderer.Render(x, mats, new LitView(dir), 600, 600, BgTop, BgBottom, f);
@@ -90,7 +140,7 @@ internal static class TracksPreview
                 ("three quarters", $"{m.Triangles:N0} triangles", R(one, new Vector3(0.8f, -0.9f, 1f), Grey, fit)),
                 ("inner face", "wheel side", R(one, new Vector3(0.02f, -1f, 0.05f), Grey, fit)),
                 ("ground face", "", R(one, new Vector3(0.02f, 1f, 0.05f), Grey, fit)),
-                ("side", "game frame: origin mid-pins on the running face", R(one, new Vector3(1f, 0.02f, 0.02f), Grey, 0.24f)),
+                ("side", "game frame: origin mid-pins on the running face", R(one, new Vector3(1f, 0.02f, 0.02f), Grey, MathF.Max(0.24f, l.Pitch * 0.75f))),
                 ("run of five", "inner face", R(five, new Vector3(0.7f, -1f, 0.6f), Grey, fit * 1.2f)),
                 ("run of five", "ground face", R(five, new Vector3(0.7f, 1f, 0.6f), Grey, fit * 1.2f)),
             };

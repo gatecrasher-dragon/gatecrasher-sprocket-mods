@@ -14,12 +14,14 @@ using Il2CppGeneric = Il2CppSystem.Collections.Generic;
 
 namespace ModuleOverhaul
 {
-    internal enum TransmissionType { ClutchBrake = 0, DoubleDifferential = 1, Cvt = 2 }
+    /// <summary>Saved by number. DoubleDifferentialTransverse drives exactly as DoubleDifferential; only the model differs.</summary>
+    internal enum TransmissionType { ClutchBrake = 0, DoubleDifferential = 1, Cvt = 2, DoubleDifferentialTransverse = 3 }
 
     internal sealed class DriveSettings
     {
         public TransmissionType Type;
         public bool Regen;
+        public bool IsDoubleDiff => Type == TransmissionType.DoubleDifferential || Type == TransmissionType.DoubleDifferentialTransverse;
         public float EngineSpeed = float.NaN;   // CVT: held engine speed, 0 = downshift speed, 1 = maximum (NaN: the config value)
         public float RatioRate = float.NaN;     // CVT: ratio change rate, range-fractions per second (NaN: the config value)
         public float PivotSpeed = float.NaN;    // neutral pivot track speed, share of first gear (NaN: the config value)
@@ -55,7 +57,7 @@ namespace ModuleOverhaul
                     continue;
                 }
                 if (kv.Length != 2 || !int.TryParse(kv[1], out int v)) continue;
-                if (kv[0] == "type" && v >= 0 && v <= 2) s.Type = (TransmissionType)v;
+                if (kv[0] == "type" && v >= 0 && v <= 3) s.Type = (TransmissionType)v;
                 else if (kv[0] == "regen") s.Regen = v != 0;
             }
             return s;
@@ -313,8 +315,8 @@ namespace ModuleOverhaul
             }
         }
 
-        private static readonly string[] TypeLabels = { "Clutch-brake", "Double differential", "CVT" };
-        private static readonly string[] TypeKeys = { "trans.clutchBrake", "trans.doubleDiff", "trans.cvt" };
+        private static readonly string[] TypeLabels = { "Clutch-brake", "Double differential, inline", "CVT", "Double differential, transverse" };
+        private static readonly string[] TypeKeys = { "trans.clutchBrake", "trans.doubleDiff", "trans.cvt", "trans.doubleDiff" };
         private static readonly Dictionary<IntPtr, EraOptions.Options> shownOptions = new();   // drawer -> last drawn options
         private static readonly Dictionary<IntPtr, (UnityAction<int> type, Il2CppSystem.Action<bool> regen)> actions = new();
 
@@ -336,7 +338,7 @@ namespace ModuleOverhaul
                     {
                         var target = owner.properties?.Target;
                         int i = shownOptions.TryGetValue(owner.Pointer, out var opts) ? opts.Value(pos) : -1;
-                        if (target == null || i < 0 || i > 2) return;
+                        if (target == null || i < 0 || i > 3) return;
                         if ((int)(Get(target)?.Type ?? TransmissionType.ClutchBrake) != i
                             && !global::Gatecrasher.Shared.TechDates.Available(TypeKeys[i])) return;
                         var s = (Get(target) ?? new DriveSettings()).Copy();
@@ -604,7 +606,7 @@ namespace ModuleOverhaul
             float rho = 0f;
             if (turning && !l.Pivot)
             {
-                if (l.Settings.Type == TransmissionType.DoubleDifferential)
+                if (l.Settings.IsDoubleDiff)
                 {
                     // First gear's radius to top gear's, geometrically in the ratio (in proportion to the ratio, top
                     // gear ran near-straight at speed).

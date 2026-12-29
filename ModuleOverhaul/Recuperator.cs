@@ -27,40 +27,12 @@ namespace ModuleOverhaul
             if (VolumeShare.Value == 0.2f) VolumeShare.Value = 0.11f;   // the old default, for the larger part
         }
 
-        /// <summary>Recuperator volume (m3) a turbine of this power needs for the full effect.</summary>
-        internal static float NeededVolume(float kw) => VolumeShare.Value * 0.0265f * MathF.Pow(Math.Max(kw / Turbine.KwPerHp, 1f), 0.56f);
 
-        private static readonly Dictionary<IntPtr, (float time, float k)> cache = new();
 
         /// <summary>0..1: recuperator coverage of the turbines on the vehicle that owns this engine behaviour.</summary>
         internal static float Effect(IntPtr engineBehaviour)
         {
-            if (!Registry.ByBehaviour.TryGetValue(engineBehaviour, out var engine) || engine.Vehicle == null) return 0f;
-            var v = engine.Vehicle;
-            IntPtr key = v.Register?.Pointer ?? IntPtr.Zero;
-            float now = Time.time;
-            if (cache.TryGetValue(key, out var c) && now - c.time < 0.5f) return c.k;
-
-            float have = 0f, need = 0f;
-            foreach (var m in v.Modules)
-            {
-                if (m.Kind == ModuleKind.Recuperator && m.Performance > 0f)
-                {
-                    var r = m.Component?.TryCast<Radio>();
-                    if (r == null) continue;
-                    var size = Era.WorldSize(r);
-                    have += size.x * size.y * size.z * m.Performance;
-                }
-                else if (m.Kind == ModuleKind.Engine)
-                {
-                    var t = Turbine.SettingsOf(m.Behaviour);
-                    if (t != null) need += NeededVolume(t.PowerKw);
-                }
-            }
-            float k = need > 0f ? Mathf.Clamp01(have / need) : 0f;
-            if (cache.Count > 256) cache.Clear();
-            cache[key] = (now, k);
-            return k;
+            return 1f;   // the recuperator is part of every turbine now (2026-12-28); the old part no longer counts
         }
 
         internal static float Fuel(float k) => Mathf.Lerp(1f, FuelFactor.Value, k);

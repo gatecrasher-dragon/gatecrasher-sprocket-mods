@@ -11,7 +11,7 @@ namespace ModuleOverhaul
     internal enum ModuleKind
     {
         Other, Crew, Radio, Cannon, LayingDrive, TraverseMotor, AmmoRack, Engine, Transmission, FuelTank, Tracks,
-        Battery, Fcs, Stabiliser, ElevationBooster, Era, DriverControls, Recuperator, Rangefinder, Radiator, SmokeLauncher, Extinguisher, Autoloader, BustleAutoloader, Turbo, Intercooler, AirFilter, LaserWarning, ApsRadar, ApsControl, ApsLauncher,
+        Battery, Fcs, Stabiliser, ElevationBooster, Era, DriverControls, Rangefinder, Radiator, SmokeLauncher, Extinguisher, Autoloader, BustleAutoloader, Turbo, Intercooler, AirFilter, LaserWarning, ApsRadar, ApsControl, ApsLauncher,
     }
 
     internal enum ModuleState { Working, Damaged, Destroyed }

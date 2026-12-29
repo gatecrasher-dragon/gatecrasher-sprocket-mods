@@ -79,7 +79,7 @@ namespace AmmoOverhaul
 
         internal static AudioClip Clip(string name)
         {
-            using var s = typeof(LauncherAudio).Assembly.GetManifestResourceStream("AmmoOverhaul.Resources." + name)
+            using var s = ModFiles.Open(name)
                           ?? throw new FileNotFoundException(name);
             using var r = new BinaryReader(s);
             if (new string(r.ReadChars(4)) != "RIFF") throw new InvalidDataException(name + ": not a WAV");

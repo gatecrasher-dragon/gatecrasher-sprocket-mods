@@ -120,6 +120,7 @@ namespace TrackExpansion.Models
             internal List<Vector3> P = new();
             internal List<int> T = new();
             internal List<bool> Seam = new();
+            internal List<bool> SeamY = new();   // pinned to y = 0 (quartered parts)
             internal int Triangles => T.Count / 3;
         }
 
@@ -130,7 +131,7 @@ namespace TrackExpansion.Models
 
         /// <summary>Moves p onto the surface along the gradient (a few Newton steps), within `reach` of where it started;
         /// seam points stay on x = 0.</summary>
-        private static Vector3 Project(Func<Vector3, float> f, Vector3 p, float e, float reach, bool seam)
+        private static Vector3 Project(Func<Vector3, float> f, Vector3 p, float e, float reach, bool seam, bool seamY = false)
         {
             var start = p;
             for (int it = 0; it < 4; it++)
@@ -138,10 +139,12 @@ namespace TrackExpansion.Models
                 float v = f(p);
                 var g = Grad(f, p, e) / (2f * e);
                 if (seam) g.X = 0f;
+                if (seamY) g.Y = 0f;
                 float gg = g.LengthSquared();
                 if (gg < 1e-12f) break;
                 p -= g * (v / gg);
                 if (seam) p.X = 0f;
+                if (seamY) p.Y = 0f;
                 if (MathF.Abs(v) < 1e-7f) break;
             }
             var d = p - start;
@@ -153,7 +156,7 @@ namespace TrackExpansion.Models
         /// Surface nets over the box lo..hi at spacing h. With seamX, lo.X must be 0: the surface is cut open on x = 0
         /// for mirroring (the field must be symmetric across it).
         /// </summary>
-        internal static Surface Contour(Func<Vector3, float> f, Vector3 lo, Vector3 hi, float h, bool seamX)
+        internal static Surface Contour(Func<Vector3, float> f, Vector3 lo, Vector3 hi, float h, bool seamX, bool seamY = false)
         {
             int nx = (int)MathF.Ceiling((hi.X - lo.X) / h) + 1, ny = (int)MathF.Ceiling((hi.Y - lo.Y) / h) + 1, nz = (int)MathF.Ceiling((hi.Z - lo.Z) / h) + 1;
             var v = new float[nx * ny * nz];
@@ -194,10 +197,13 @@ namespace TrackExpansion.Models
                         var p = sum / n;
                         // A seam cell: the surface crosses its face on x = 0.
                         bool seam = seamX && i == 0 && !((cv[0] < 0f) == (cv[2] < 0f) && (cv[0] < 0f) == (cv[4] < 0f) && (cv[0] < 0f) == (cv[6] < 0f));
+                        // And on y = 0 (quartered parts).
+                        bool sy = seamY && j == 0 && !((cv[0] < 0f) == (cv[1] < 0f) && (cv[0] < 0f) == (cv[4] < 0f) && (cv[0] < 0f) == (cv[5] < 0f));
                         if (seam) p.X = 0f;
-                        p = Project(f, p, e, h * 1.5f, seam);
+                        if (sy) p.Y = 0f;
+                        p = Project(f, p, e, h * 1.5f, seam, sy);
                         cell[Cid(i, j, k)] = s.P.Count;
-                        s.P.Add(p); s.Seam.Add(seam);
+                        s.P.Add(p); s.Seam.Add(seam); s.SeamY.Add(sy);
                     }
 
             void Quad(int c0, int c1, int c2, int c3, Vector3 outward)
@@ -252,10 +258,11 @@ namespace TrackExpansion.Models
 
         /// <summary>Quadric edge collapse down to `target` triangles. Seam vertices never move; a new vertex is projected
         /// back onto the field's surface. Collapses that would fold a triangle over or pinch the surface are refused.</summary>
-        internal static Surface Reduce(Surface src, int target, Func<Vector3, float> f, float h, float tolerance, float normalLimit)
+        internal static Surface Reduce(Surface src, int target, Func<Vector3, float> f, float h, float tolerance, float normalLimit, float maxEdge = 0f)
         {
             var P = new List<Vector3>(src.P);
             var seam = src.Seam.ToArray();
+            for (int i = 0; i < seam.Length && i < src.SeamY.Count; i++) seam[i] |= src.SeamY[i];   // pinned either way
             int nv = P.Count, nf = src.Triangles;
             var F = src.T.ToArray();
             var dead = new bool[nf];
@@ -391,6 +398,7 @@ namespace TrackExpansion.Models
                         if (la < 1e-12f || Vector3.Dot(before, after) < 0.8f * la * lb) return false;
                         float le = MathF.Max(Vector3.DistanceSquared(p0, p1), MathF.Max(Vector3.DistanceSquared(p1, p2), Vector3.DistanceSquared(p2, p0)));
                         if (la < 0.004f * le) return false;
+                        if (maxEdge > 0f && le > maxEdge * maxEdge) return false;   // no needles across wide curves (they streak)
                         var fnA = after / la;
                         foreach (var q in new[] { (p0 + p1 + p2) / 3f, (p0 + p1) * 0.5f, (p1 + p2) * 0.5f, (p2 + p0) * 0.5f })
                             if (MathF.Abs(f(q)) > tolerance) return false;
@@ -444,7 +452,7 @@ namespace TrackExpansion.Models
                 for (int c = 0; c < 3; c++)
                 {
                     int x = F[3 * t + c];
-                    if (map[x] < 0) { map[x] = o.P.Count; o.P.Add(P[x]); o.Seam.Add(seam[x]); }
+                    if (map[x] < 0) { map[x] = o.P.Count; o.P.Add(P[x]); o.Seam.Add(src.Seam[x]); o.SeamY.Add(x < src.SeamY.Count && src.SeamY[x]); }
                     o.T.Add(map[x]);
                 }
             }
@@ -462,6 +470,7 @@ namespace TrackExpansion.Models
             {
                 var g = Grad(f, s.P[i], e);
                 if (s.Seam[i]) g.X = 0f;
+                if (i < s.SeamY.Count && s.SeamY[i]) g.Y = 0f;
                 n[i] = g.LengthSquared() > 0f ? Vector3.Normalize(g) : Vector3.UnitY;
             }
             for (int t = 0; t < s.Triangles; t++)
@@ -478,15 +487,33 @@ namespace TrackExpansion.Models
 
         /// <summary>One casting, mirror-symmetric across x = 0: meshed as its +x half within lo..hi (lo.X = 0) at spacing h,
         /// reduced to `halfTriangles`, mirrored. `field` is evaluated at |x|.</summary>
-        internal static Gear.Mesh Mirrored(Func<Vector3, float> field, Vector3 lo, Vector3 hi, float h, int halfTriangles, int sub, float tolerance = 0.0001f, float normalLimit = 0.978f)
+        internal static Gear.Mesh Mirrored(Func<Vector3, float> field, Vector3 lo, Vector3 hi, float h, int halfTriangles, int sub, float tolerance = 0.0001f, float normalLimit = 0.978f, float maxEdge = 0f)
         {
             float F(Vector3 p) => field(new Vector3(MathF.Abs(p.X), p.Y, p.Z));
             var s = Contour(F, lo, hi, h, true);
-            if (s.Triangles > halfTriangles) s = Reduce(s, halfTriangles, F, h, tolerance, normalLimit);
+            if (s.Triangles > halfTriangles) s = Reduce(s, halfTriangles, F, h, tolerance, normalLimit, maxEdge);
             var half = ToMesh(s, F, h, sub);
             var m = new Gear.Mesh();
             m.Append(half, Matrix4x4.Identity);
             m.AppendMirrorX(half);
+            return m;
+        }
+
+        /// <summary>One casting symmetric across both x = 0 and y = 0 (so also under a half turn about z): meshed as its
+        /// x, y ≥ 0 quarter within lo..hi (lo.X = lo.Y = 0), reduced to `quarterTriangles`, mirrored to the other three.
+        /// `field` is evaluated at (|x|, |y|, z). Wheels: put the axle on z.</summary>
+        internal static Gear.Mesh Quartered(Func<Vector3, float> field, Vector3 lo, Vector3 hi, float h, int quarterTriangles, int sub, float tolerance = 0.0001f, float normalLimit = 0.978f, float maxEdge = 0f)
+        {
+            float F(Vector3 p) => field(new Vector3(MathF.Abs(p.X), MathF.Abs(p.Y), p.Z));
+            var s = Contour(F, lo, hi, h, true, true);
+            if (s.Triangles > quarterTriangles) s = Reduce(s, quarterTriangles, F, h, tolerance, normalLimit, maxEdge);
+            var quarter = ToMesh(s, F, h, sub);
+            var half = new Gear.Mesh();
+            half.Append(quarter, Matrix4x4.Identity);
+            half.AppendMirrorX(quarter);
+            var m = new Gear.Mesh();
+            m.Append(half, Matrix4x4.Identity);
+            m.Append(half, Matrix4x4.CreateRotationZ(MathF.PI));   // the y < 0 half: the x mirror turned half round
             return m;
         }
     }

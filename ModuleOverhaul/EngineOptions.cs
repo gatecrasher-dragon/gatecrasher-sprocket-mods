@@ -14,9 +14,10 @@ namespace ModuleOverhaul
 
     internal sealed class PistonOptions
     {
-        public bool Diesel, TwoStroke;
+        public bool Diesel, TwoStroke, Flat;   // Flat: a V engine drawn with its banks opposed 180 degrees (model only)
+        public bool Any => Diesel || TwoStroke || Flat;
         public PistonOptions Copy() => (PistonOptions)MemberwiseClone();
-        public override string ToString() => $"diesel={(Diesel ? 1 : 0)};two={(TwoStroke ? 1 : 0)}";
+        public override string ToString() => $"diesel={(Diesel ? 1 : 0)};two={(TwoStroke ? 1 : 0)};flat={(Flat ? 1 : 0)}";
         public static PistonOptions Parse(string text)
         {
             if (string.IsNullOrEmpty(text)) return null;
@@ -27,8 +28,9 @@ namespace ModuleOverhaul
                 if (kv.Length != 2) continue;
                 if (kv[0] == "diesel") o.Diesel = kv[1] == "1";
                 else if (kv[0] == "two") o.TwoStroke = kv[1] == "1";
+                else if (kv[0] == "flat") o.Flat = kv[1] == "1";
             }
-            return o.Diesel || o.TwoStroke ? o : null;
+            return o.Any ? o : null;
         }
     }
 
@@ -55,7 +57,7 @@ namespace ModuleOverhaul
         internal static void Set(EngineBlueprint bp, PistonOptions o)
         {
             if (bp == null) return;
-            if (o == null || (!o.Diesel && !o.TwoStroke)) byBlueprint.Remove(bp.Pointer);
+            if (o == null || !o.Any) byBlueprint.Remove(bp.Pointer);
             else byBlueprint[bp.Pointer] = new Entry { Keep = bp, Options = o };
         }
 
@@ -81,6 +83,22 @@ namespace ModuleOverhaul
             for (int i = 1; i < X.Length; i++)
                 if (x <= X[i]) return m[i - 1] + (m[i] - m[i - 1]) * (x - X[i - 1]) / (X[i] - X[i - 1]);
             return m[^1];
+        }
+
+        // ---- diesel idle ----------------------------------------------------------------------------------
+
+        /// <summary>A diesel idles slower: about 600 rpm where the same gasoline engine idles at 800 (user, 2026-12-28).
+        /// The idle sound follows by itself, since the game pitches it from the idle speed.</summary>
+        internal const float DieselIdle = 0.75f;
+
+        [HarmonyPatch(typeof(EngineBlueprint), nameof(EngineBlueprint.IdleRPM), MethodType.Getter)]
+        internal static class DieselIdlePatch
+        {
+            private static void Postfix(EngineBlueprint __instance, ref int __result)
+            {
+                try { if (Turbine.Get(__instance.Pointer) == null && Get(__instance.Pointer)?.Diesel == true) __result = (int)MathF.Round(__result * DieselIdle); }
+                catch { }
+            }
         }
 
         // ---- saving -------------------------------------------------------------------------------------

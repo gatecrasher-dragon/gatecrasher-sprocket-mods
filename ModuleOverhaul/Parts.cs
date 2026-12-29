@@ -111,9 +111,6 @@ namespace ModuleOverhaul
             new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c42", Name = "moDriverControlsB", Title = "Driver Controls",
                 Description = "Power-assisted driver controls.", Kind = ModuleKind.DriverControls, Drv = Models.DriverModel.Variant.B,
                 Variant = "Panel", Hidden = true, Size = DrvSize(Models.DriverModel.Variant.B) },
-            new Def { Guid = "6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c41", Name = "moRecuperator", Title = "Recuperator",
-                Description = "Turbine exhaust heat exchanger.", Kind = ModuleKind.Recuperator, Size = RecSize(),
-                MinSize = new Vector3(0.30f, 0.10f, 0.20f), MaxSize = new Vector3(2.0f, 0.8f, 1.2f) },
             Stab("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c10", "moGyroStabilizer", "Gyro Stabilizer", StabType.Gyro, StabSize(StabType.Gyro)),
             Stab("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c11", "moElecVertStabilizer", "Electrical Vertical Stabilizer", StabType.ElectricalVertical, StabSize(StabType.ElectricalVertical)),
             Stab("6f3c2a1e-8b4d-4c7a-9e21-5d0b7a3f1c12", "moHydVertStabilizer", "Hydraulic Vertical Stabilizer", StabType.HydraulicVertical, StabSize(StabType.HydraulicVertical)),
@@ -220,7 +217,6 @@ namespace ModuleOverhaul
             ["moFcsDigital"] = "Fire control computer, latest type. Required by powered stabilisers, autoloaders, laser rangefinders and guided missiles. Variants: Display, Cabinet.",
             ["moPoweredElevation"] = "Speeds up gun elevation. Uses power while moving.",
             ["moDriverControls"] = "Power-assisted steering and brakes: quicker driver response. Variants: Console, Panel.",
-            ["moRecuperator"] = "Turbine exhaust heat exchanger: more power and efficiency, less heat. Resizable.",
             ["moTurbocharger"] = "Turbocharger for the nearest piston engine: more power, heat and fuel use. Resizable.",
             ["moIntercooler"] = "Cools the charge air of the nearest turbocharger: removes its extra heat. Resizable.",
             ["moApsRadar"] = "Detects incoming rounds for the active protection system. Variants: Panel (looks along its radome), Mast (360).",
@@ -265,7 +261,6 @@ namespace ModuleOverhaul
         private static Vector3 LwsBoxSize() { var s = Models.LwsModel.BoxSize(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
         private static Vector3 LwsSize() { var s = Models.LwsModel.Size(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
         private static Vector3 AfSize() { var s = Models.AirFilterModel.Size(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
-        private static Vector3 RecSize() { var s = Models.RecuperatorModel.ModelSize(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
         private static Vector3 FcsSize() { var s = Models.FcsModel.MechanicalSize(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
         private static Vector3 ElecSize() { var s = Models.FcsModel.ElectronicSize(); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
         private static Vector3 DrvSize(Models.DriverModel.Variant v) { var s = Models.DriverModel.Size(v); return new Vector3(s.X + 0.002f, s.Y + 0.002f, s.Z + 0.002f); }
@@ -325,7 +320,7 @@ namespace ModuleOverhaul
         /// in its structure list (DesignerFolders). TagProbe logs the tags each list asks for.</summary>
         private static string Tags(Def d) => d.Hidden ? "[]" : d.Kind switch
         {
-            ModuleKind.Battery or ModuleKind.Recuperator or ModuleKind.Radiator or ModuleKind.Turbo or ModuleKind.Intercooler or ModuleKind.AirFilter => "[\"" + DesignerFolders.EngineModulesTag + "\",\"internal\"]",
+            ModuleKind.Battery or ModuleKind.Radiator or ModuleKind.Turbo or ModuleKind.Intercooler or ModuleKind.AirFilter => "[\"" + DesignerFolders.EngineModulesTag + "\",\"internal\"]",
             ModuleKind.DriverControls or ModuleKind.Radio or ModuleKind.Extinguisher => "[\"" + DesignerFolders.CrewEquipmentTag + "\",\"internal\"]",
             ModuleKind.Era or ModuleKind.ApsRadar or ModuleKind.ApsLauncher or ModuleKind.ApsControl => "[\"" + DesignerFolders.ProtectionTag + "\",\"external\"]",
             ModuleKind.SmokeLauncher => "[\"" + DesignerFolders.SmokeTag + "\",\"external\"]",
@@ -351,7 +346,7 @@ namespace ModuleOverhaul
         {
             try
             {
-                using var stream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("ModuleOverhaul.Icons." + name + ".png");
+                using var stream = ModFiles.Open("Textures", name + ".png");
                 if (stream == null) return null;
                 using var ms = new System.IO.MemoryStream();
                 stream.CopyTo(ms);

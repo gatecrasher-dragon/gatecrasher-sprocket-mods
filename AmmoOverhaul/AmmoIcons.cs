@@ -35,7 +35,7 @@ namespace AmmoOverhaul
             string file = $"ammoIcon{label}.png";
             try
             {
-                var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("AmmoOverhaul.Resources." + file);
+                var stream = ModFiles.Open(file);
                 if (stream == null) return null;
                 byte[] bytes;
                 using (stream)

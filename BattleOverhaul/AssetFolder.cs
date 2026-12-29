@@ -65,6 +65,7 @@ namespace BattleOverhaul
                     if (name.EndsWith("_col", StringComparison.OrdinalIgnoreCase)) continue;
                     if (name.Contains('@')) continue; // a piece of a sectioned model (Name@section0...), loaded with Name
                     string folder = Path.GetFileName(Path.GetDirectoryName(file)) ?? "";
+                    if (folder.Equals("Bundles", StringComparison.OrdinalIgnoreCase)) continue;   // the mod's own effect bundles, not placeable models
                     if (ext == ".obj")
                     {
                         if (!Matches(name, folder, aliases, out string kind)) continue;

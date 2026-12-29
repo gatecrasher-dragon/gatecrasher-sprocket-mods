@@ -5,7 +5,7 @@ using System.IO;
 
 namespace Prerender
 {
-    internal static class Program
+    internal static partial class Program
     {
         private const int CellW = 820, CellH = 430, Label = 56;
         private static readonly V BgTop = V.Hex("3a3d42"), BgBottom = V.Hex("232528"), Text = V.Hex("e8e8e8"), Sub = V.Hex("a8adb2");
@@ -27,6 +27,7 @@ namespace Prerender
             if (args.Length > 1 && args[1] == "shell-dims") { ShellLineup.PrintDims(outDir); return; }
             if (args.Length > 1 && args[1].StartsWith("shell-lineup")) { ShellLineup.Run(outDir, args[1].EndsWith("clay")); return; }
             if (args.Length > 1 && args[1].StartsWith("shells")) { Shells(outDir, args[1] == "shells-clay"); return; }
+            if (args.Length > 1 && args[1] == "flangecheck") { FlangeCheck.Run(); return; }
             if (args.Length > 1 && args[1] == "racks") { Racks(outDir); return; }
             if (args.Length > 1 && args[1] == "eracheck") { EraCheck(); return; }
             if (args.Length > 2 && args[1] == "cardpack") { Cards.CardPack.Run(outDir, args[2]); return; }
@@ -38,10 +39,15 @@ namespace Prerender
             if (args.Length > 2 && args[1] == "roadprops") { Road.RoadProps.Run(outDir, args[2], args.Length > 3 ? args[3] : null); return; }
             if (args.Length > 2 && args[1] == "grounds") { Grounds.GroundPreview.Run(outDir, args.Skip(2).ToList()); return; }
             if (args.Length > 1 && args[1] == "trackbake") { TrackBake.Run(outDir, args.Length > 2 ? args[2] : "all"); return; }
+            if (args.Length > 2 && args[1] == "wire") { Wire.Run(outDir, args[2], args.Length > 3 ? args[3] : "ground"); return; }
             if (args.Length > 1 && args[1] == "tracks") { TracksPreview.Run(outDir, args.Length > 2 ? args[2] : "all"); return; }
             if (args.Length > 1 && args[1] == "fcsmech") { StereoPreview.RunFcsMechanical(outDir); return; }
             if (args.Length > 1 && args[1] == "fcs") { StereoPreview.RunFcs(outDir); return; }
             if (args.Length > 3 && args[1] == "obj") { ObjPreview.Run(outDir, args[2], args.Skip(3)); return; }
+            if (args.Length > 5 && args[1] == "objtex") { ObjPreview.RunTextured(outDir, args[2], args[3], args[4], args[5]); return; }
+            if (args.Length > 2 && args[1] == "depth") { DepthMap.Run(outDir, args[2]); return; }
+            if (args.Length > 2 && args[1] == "linkpart") { LinkPart(outDir, args[2], args.Length > 3 ? float.Parse(args[3], System.Globalization.CultureInfo.InvariantCulture) : -1f); return; }
+            if (args.Length > 8 && args[1] == "sdfslice") { var ci = System.Globalization.CultureInfo.InvariantCulture; SdfSlice(args[2], float.Parse(args[3], ci), float.Parse(args[4], ci), float.Parse(args[5], ci), float.Parse(args[6], ci), float.Parse(args[7], ci), float.Parse(args[8], ci)); return; }
             if (args.Length > 1 && args[1] == "turbines") { StereoPreview.RunTurbines(outDir); return; }
             if (args.Length > 1 && args[1] == "pistons") { StereoPreview.RunPistons(outDir); return; }
             if (args.Length > 1 && args[1] == "pistoncheck") { PistonCheck.Run(); return; }

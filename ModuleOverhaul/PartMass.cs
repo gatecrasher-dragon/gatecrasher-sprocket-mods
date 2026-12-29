@@ -26,7 +26,6 @@ namespace ModuleOverhaul
             ["moPoweredElevation"] = 45f,
             ["moDriverControls"] = 20f,
             ["moDriverControlsB"] = 20f,
-            ["moRecuperator"] = 100f,
             ["moTurbocharger"] = 40f,
             ["moIntercooler"] = 25f,
             ["moAirFilter"] = 12f,
@@ -68,7 +67,6 @@ namespace ModuleOverhaul
                 if (d.Kind == ModuleKind.Battery && d.Name != "moBattery") continue; // one entry: per battery
                 masses[d.Name] = cfg.Bind("Part masses", d.Title + " (kg)", def,
                     d.Kind == ModuleKind.Battery ? "Mass of each battery." : d.MaxSize != UnityEngine.Vector3.zero ? "Mass at the default size; scales with volume." : "");
-                if (d.Name == "moRecuperator" && masses[d.Name].Value == 180f) masses[d.Name].Value = 100f;   // the old default, for the larger part
             }
         }
 

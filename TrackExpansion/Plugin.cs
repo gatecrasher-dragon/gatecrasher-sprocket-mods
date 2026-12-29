@@ -14,7 +14,7 @@ namespace TrackExpansion
     {
         public const string Guid = "sprocket.trackexpansion";
         public const string Name = "Track Expansion";
-        public const string Version = "0.1.0";
+        public const string Version = "0.1.1";
 
         internal static ManualLogSource Logger;
 
@@ -22,6 +22,7 @@ namespace TrackExpansion
         {
             Logger = Log;
             Injection.Init();
+            AddComponent<LaunchRunner>();
             new Harmony(Guid).PatchAll(typeof(Plugin).Assembly);
             Logger.LogInfo($"{Name} {Version} loaded.");
         }

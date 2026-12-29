@@ -45,29 +45,64 @@ namespace TrackExpansion
             return sb.ToString();
         }
 
+        /// <summary>The alternating mesh's own part record (its asset, the part's kind and stand-ins).</summary>
+        private static Parts.Def Alt(Parts.Def d) => new() { Guid = d.Guid, Name = d.Name + " alternating", Title = d.Title, Asset = d.AltAsset, Kind = d.Kind, StandInMesh = d.StandInMesh, StandInMaterial = d.StandInMaterial };
+        internal static string AltGuid(Parts.Def d) => AssetGuid(Alt(d), "mesh");
+
         internal static void Init()
         {
             mainThread = Environment.CurrentManagedThreadId;
-            foreach (var d in Parts.All)
+            foreach (var d in Parts.Every)
             {
                 byGuid[AssetGuid(d, "mesh")] = new Entry { Def = d };
                 byGuid[AssetGuid(d, "material")] = new Entry { Def = d, Material = true };
+                if (d.AltAsset != null) byGuid[AltGuid(d)] = new Entry { Def = Alt(d) };
             }
-            // The vanilla replacements: our assets under the vanilla part's own GUIDs.
-            foreach (var v in Parts.Vanilla)
-            {
-                var d = new Parts.Def { Guid = v.Mesh, Name = v.Part + " (Track Expansion)", Asset = v.Asset, Kind = v.Kind, StandInMesh = v.Mesh, StandInMaterial = v.Material };
-                byGuid[v.Mesh] = new Entry { Def = d };
-                byGuid[v.Material] = new Entry { Def = d, Material = true };
-            }
-        }
+            var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in byGuid.Values) keys.Add(e.Def.Asset);
+            Assets.ReadAhead(keys);
 
+        }
         internal static bool IsOurs(string guid) => guid != null && guid.Length == 32 && byGuid.ContainsKey(guid);
 
-        /// <summary>Builds every asset now (main thread), so later requests never wait on a build.</summary>
+        private static List<Entry> queue;
+        private static int queueAt, firstFrame = -1;
+        private static System.Diagnostics.Stopwatch buildClock;
+
+        /// <summary>Starts building every asset, a few per frame (LaunchRunner), so the game keeps drawing and the launch
+        /// bar can say what is being built. Anything asked for before its turn is built at once, as before.</summary>
         internal static void BuildAll()
         {
-            foreach (var e in byGuid.Values) Build(e);
+            if (queue != null) return;
+            queue = new List<Entry>(byGuid.Values);
+            queueAt = 0;
+            buildClock = System.Diagnostics.Stopwatch.StartNew();
+            Announce();
+        }
+
+        private static string TitleOf(Parts.Def d) => string.IsNullOrEmpty(d.Title) ? d.Asset : d.Title;
+
+        private static void Announce()
+        {
+            while (queueAt < queue.Count && queue[queueAt].Built) queueAt++;
+            if (queueAt >= queue.Count) return;
+            string what = Assets.CompressedNow > 0 || !Assets.CacheSeen ? "Caching textures (first launch)" : "Loading";
+            LaunchProgress.Report("Track Expansion", $"{what}: {TitleOf(queue[queueAt].Def)}", queueAt, queue.Count);
+            if (firstFrame < 0) { firstFrame = UnityEngine.Time.frameCount; Plugin.Logger.LogInfo($"Launch: building starts at frame {firstFrame}, {UnityEngine.Time.realtimeSinceStartup:0.0} s after start."); }
+        }
+
+        /// <summary>Each frame: builds assets until the time budget is spent (always at least one).</summary>
+        internal static void BuildSome(int budgetMs)
+        {
+            if (queue == null || queueAt >= queue.Count) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            do { Build(queue[queueAt++]); }
+            while (queueAt < queue.Count && clock.ElapsedMilliseconds < budgetMs);
+            Announce();
+            if (queueAt < queue.Count) return;
+            foreach (var e in queue) if (!e.Built) Build(e);   // one more try for any that failed in its turn
+            LaunchProgress.Done("Track Expansion");
+            Plugin.Logger.LogInfo($"Launch: all assets built in {buildClock.ElapsedMilliseconds} ms, spread over {UnityEngine.Time.frameCount - firstFrame} frames ({Assets.FromCache} textures from the ready cache, {Assets.CompressedNow} compressed now).");
         }
 
         private static bool Build(Entry e)
@@ -86,6 +121,10 @@ namespace TrackExpansion
                 {
                     var cfg = ScriptableObject.CreateInstance(Il2CppType.Of<VehicleMaterialConfiguration>()).Cast<VehicleMaterialConfiguration>();
                     cfg.name = "TE " + e.Def.Asset + " material";
+                    // Kept from the start: reading the stand-in waits on the game's loader, and an unused-asset sweep during
+                    // that wait (the game is still loading its first scene) would otherwise destroy this object.
+                    cfg.hideFlags = HideFlags.DontUnloadUnusedAsset;
+                    UnityEngine.Object.DontDestroyOnLoad(cfg);
                     StandIn(e.Def, cfg, part);
                     cfg.hideFlags = HideFlags.DontUnloadUnusedAsset;
                     UnityEngine.Object.DontDestroyOnLoad(cfg);
@@ -96,6 +135,8 @@ namespace TrackExpansion
                 {
                     var vm = ScriptableObject.CreateInstance(Il2CppType.Of<VehicleMesh>()).Cast<VehicleMesh>();
                     vm.name = "TE " + e.Def.Asset + " mesh";
+                    vm.hideFlags = HideFlags.DontUnloadUnusedAsset;
+                    UnityEngine.Object.DontDestroyOnLoad(vm);
                     int lods = e.Def.Kind == Parts.Kind.Link ? 2 : 3;
                     var arr = new Mesh[lods];
                     for (int i = 0; i < lods; i++) arr[i] = part.Lods[Math.Min(i, part.Lods.Length - 1)];

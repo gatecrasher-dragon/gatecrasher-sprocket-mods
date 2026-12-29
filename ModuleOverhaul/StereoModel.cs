@@ -37,6 +37,13 @@ namespace ModuleOverhaul.Models
             internal readonly List<Vector2> UV = new();          // metres
             internal readonly List<int> T = new(), Sub = new();   // Sub: per triangle, 0 outer (structure paint), 1 inner (breech paint), 2 optic glass
             internal int Current;                                 // material group of the triangles being added
+            /// <summary>Where each piece of an assembled model starts (vertex, triangle index) and what it is:
+            /// 0 input, 1 gear section, 2 output (the low end, or the only one), 3 output at the high end.</summary>
+            internal readonly List<(int V, int T, int Kind)> Marks = new();
+            internal void Mark(int kind) => Marks.Add((P.Count, T.Count, kind));
+            /// <summary>Planes z = const where stacked pieces butt (engine kits). The bake takes occlusion a little inside
+            /// such a plane: in the kit a piece's neighbour is not the piece it will sit against in the game.</summary>
+            internal float[] JointZ;
 
             /// <summary>Adds a triangle facing along `outward` (vertex normals given).</summary>
             internal void Tri(Vector3 a, Vector3 b, Vector3 c, Vector3 na, Vector3 nb, Vector3 nc, Vector3 outward,

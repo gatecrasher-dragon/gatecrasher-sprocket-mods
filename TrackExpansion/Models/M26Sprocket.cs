@@ -84,49 +84,17 @@ namespace TrackExpansion.Models
             Ring(m, RingOut0, RingOut1, k, light);
             Ring(m, -RingOut1, -RingOut0, k, light);
 
-            // Body, inner end to outer end (outward-facing walk; repeat a point for a hard edge).
-            Gear.Lathe(m, new List<Vector2>
-            {
-                // Inner flange: the inner plate sits on its face; the flange shows inside the plate's bore and cuts.
-                new(-RingOut0, 0f), new(-RingOut0, FlangeR - 0.003f), new(-RingOut0 + 0.003f, FlangeR),
-                new(-0.228f, FlangeR), new(-0.228f, 0.200f),      // flange edge, back face
-                new(-0.030f, 0.200f),                             // the drum
-                new(-0.030f, 0.245f), new(-0.018f, 0.245f), new(-0.018f, 0.214f), // double flange: first disc
-                new(-0.006f, 0.214f),                             // the gap between the discs
-                new(-0.006f, 0.245f), new(0.006f, 0.245f), new(0.006f, 0.200f), // second disc
-                new(0.130f, 0.200f),                              // the drum
-                new(0.130f, 0.262f), new(0.145f, 0.262f), new(0.145f, 0.185f), // the bolted disc: back, edge, face
-            }, Seg);
-            // The barrel behind the outer ring: a thin wall with six windows. Solid bands at both ends.
-            const float B0 = 0.145f, W0 = 0.160f, W1 = 0.228f, B1 = RingOut0, BOut = 0.185f, BIn = 0.170f;
-            Gear.Lathe(m, new List<Vector2> { new(B0, BOut), new(W0, BOut), new(W0, BIn), new(B0 + 0.004f, BIn) }, Seg);
-            // Outer flange: the outer plate sits on its face, bolted through near the plate's bore; the flange
-            // shows inside the bore and the cuts (user, 2026-12-19).
-            Gear.Lathe(m, new List<Vector2>
-            {
-                new(W1, BOut), new(W1, FlangeR - 0.003f), new(W1 + 0.003f, FlangeR), new(B1, FlangeR),
-                new(B1, BIn + 0.010f), new(B1, BIn + 0.010f), new(B1 - 0.010f, BIn), new(B1 - 0.010f, BIn), new(W1, BIn), // hard-edged bevel into the bore
-            }, Seg);
-            // Spokes between the windows: 6 x (Seg/12) segments of wall, windows the other half.
-            int per = Seg / 6, spoke = per / 2;
-            Gear.Pattern(m, 6, one =>
-            {
-                int f = -spoke / 2, t = spoke - spoke / 2;
-                Gear.Lathe(one, new List<Vector2> { new(W0, BOut), new(W1, BOut) }, Seg, from: Seg + f, to: Seg + t);
-                Gear.Lathe(one, new List<Vector2> { new(W1, BIn), new(W0, BIn) }, Seg, from: Seg + f, to: Seg + t);
-                // The spoke's two sides (window edges).
-                foreach (int side in new[] { f, t })
-                {
-                    double a = Gear.Angle(side, Seg);
-                    Vector3 p00 = Gear.At(W0, BIn, a), p01 = Gear.At(W0, BOut, a), p11 = Gear.At(W1, BOut, a), p10 = Gear.At(W1, BIn, a);
-                    var tangent = new Vector3(0f, -(float)Math.Sin(a), (float)Math.Cos(a));
-                    Quad(one, p00, p01, p11, p10, side == f ? -tangent : tangent);
-                }
-            });
-            // The end wall inside the barrel, with the axle nut and its bolt circle.
-            Gear.Lathe(m, new List<Vector2> { new(B0 + 0.004f, BIn), new(B0 + 0.004f, 0f) }, Seg);
-            Gear.Bolt(m, new Vector3(B0 + 0.004f, 0f, 0f), across: 0.085f, headH: 0.030f, washerR: 0.062f, washerH: 0.006f, studR: 0.020f, studH: 0.012f * wh);
-            Gear.BoltCircle(m, 12, 0.118f, B0 + 0.004f, across: 0.022f, headH: 0.013f, washerR: 0.015f, washerH: 0.002f * wh, studR: 0.006f, studH: 0.006f * wh);
+            // The body, cast (user, 2026-12-28): the inner flange, the drum with its double flange, the bolted disc and
+            // the barrel with its six windows and the outer flange are one casting from a distance field, every join
+            // filleted, every edge rounded. The toothed rings stay flat bolted plates. Meshed as a quarter (the six
+            // windows are symmetric across two planes through the axle), turned so the axle is the mesher's z.
+            const float Floor = 0.070f, W1 = 0.228f;   // Floor: the dish floor (user: deeper dish)
+            float F(Vector3 q) => BodyField(new Vector3(-q.Z, q.Y, q.X));
+            m.Append(Cast.Quartered(F, new Vector3(0f, 0f, -0.250f), new Vector3(0.268f, 0.268f, 0.250f), light ? 0.0030f : 0.0014f,
+                                    light ? 3000 : 30000, Paint, light ? 0.0004f : 0.00005f, light ? 0.90f : 0.99f, light ? 0.030f : 0.012f),
+                     Matrix4x4.CreateRotationY(-MathF.PI / 2f));
+            Gear.Bolt(m, new Vector3(Floor, 0f, 0f), across: 0.085f, headH: 0.030f, washerR: 0.062f, washerH: 0.006f, studR: 0.020f, studH: 0.012f * wh);
+            Gear.BoltCircle(m, 12, 0.118f, Floor, across: 0.022f, headH: 0.013f, washerR: 0.015f, washerH: 0.002f * wh, studR: 0.006f, studH: 0.006f * wh);
 
             // Bolts: through each ring under every tooth (heads out on the outer ring, nuts out on the inner ring),
             // and on the bolted disc.
@@ -140,6 +108,39 @@ namespace TrackExpansion.Models
             Gear.BoltCircle(m, Teeth, 0.232f, 0.145f, across: 0.022f, headH: 0.013f, washerR: 0.015f, washerH: 0.002f * wh, studR: 0.006f, studH: 0.006f * wh, phase: half);
             return m;
         }
+        /// <summary>The sprocket body as a distance field, axle on x (a = axial, r = radius).</summary>
+        private static float BodyField(Vector3 w)
+        {
+            const float mm = 0.001f;
+            float r = MathF.Sqrt(w.Y * w.Y + w.Z * w.Z);
+            var q = new Vector2(w.X, r);
+            // Inner flange: the inner plate sits on its face.
+            float s = Rect2(q, -0.243f, -0.228f, 0f, FlangeR, 3.5f * mm);
+            // The drum, filleted into the flange.
+            s = Cast.Union(s, Rect2(q, -0.236f, 0.138f, 0f, 0.200f, 3.5f * mm), 6f * mm);
+            // The double flange: two discs on a low web.
+            s = Cast.Union(s, Rect2(q, -0.028f, 0.004f, 0f, 0.214f, 3.5f * mm), 5f * mm);
+            s = Cast.Union(s, Rect2(q, -0.030f, -0.018f, 0.150f, 0.245f, 3.5f * mm), 3f * mm);
+            s = Cast.Union(s, Rect2(q, -0.006f, 0.006f, 0.150f, 0.245f, 3.5f * mm), 3f * mm);
+            // The bolted disc.
+            s = Cast.Union(s, Rect2(q, 0.130f, 0.149f, 0f, 0.262f, 3.5f * mm), 6f * mm);
+            // The barrel to the outer flange, and the flange (the outer plate sits on it).
+            float barrel = Rect2(q, 0.140f, 0.243f, 0.170f, 0.185f, 3.5f * mm);
+            barrel = Cast.Union(barrel, Rect2(q, 0.228f, 0.243f, 0.172f, FlangeR, 3.5f * mm), 5f * mm);
+            // Six windows through the barrel wall, centred between the spokes; rounded corners.
+            float th = MathF.Atan2(w.Z, w.Y);
+            float t = MathF.IEEERemainder(th - MathF.PI / 6f, MathF.PI / 3f);
+            float lat = MathF.Abs(r * MathF.Sin(t));
+            var wq = new Vector2(MathF.Abs(w.X - 0.194f) - 0.034f + 8f * mm, lat - 0.044f + 8f * mm);
+            float win = new Vector2(MathF.Max(wq.X, 0f), MathF.Max(wq.Y, 0f)).Length() + MathF.Min(MathF.Max(wq.X, wq.Y), 0f) - 8f * mm;
+            win = MathF.Max(win, 0.160f - r);
+            barrel = Cast.Cut(barrel, win, 3.5f * mm);
+            s = Cast.Union(s, barrel, 6f * mm);
+            // The dish: hollow inside the barrel down to a floor deep in the drum, filleted round the floor.
+            s = Cast.Cut(s, MathF.Max(r - 0.170f, 0.070f - w.X), 10f * mm);
+            return s;
+        }
+
         /// <summary>Where a ray from the slot centre c, in direction u ((radial, along), plate plane), leaves the
         /// slot: a radial stadium, half-length SlotHalfLen between the end centres, half-width SlotHalfW.</summary>
         private static Vector2 SlotEdge(Vector2 c, Vector2 u)

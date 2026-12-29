@@ -217,6 +217,7 @@ namespace ModuleOverhaul
             try { Turbochargers.PanelPatch.Tick(); } catch { }
             try { TurbineModel.Tick(); } catch (Exception e) { Plugin.Logger.LogError($"Turbine look failed: {e.Message}"); }
             try { PistonModel.Tick(); } catch (Exception e) { Plugin.Logger.LogError($"Piston engine look failed: {e.Message}"); }
+            try { TransmissionLook.Tick(); } catch (Exception e) { Plugin.Logger.LogError($"Transmission look failed: {e.Message}"); }
             t3 = clock.Elapsed.TotalMilliseconds;
             try { BakedLook.Pump(); } catch { }
             t4 = clock.Elapsed.TotalMilliseconds;
@@ -252,6 +253,7 @@ namespace ModuleOverhaul
         private void OnGUI()
         {
             if (failed) return;
+            LaunchProgress.Draw("ModuleOverhaul", s => Plugin.Logger.LogInfo(s));
             AutoloaderOverlay.Draw();
             try
             {

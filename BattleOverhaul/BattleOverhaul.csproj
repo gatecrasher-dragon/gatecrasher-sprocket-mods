@@ -9,14 +9,13 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
-    <Version>0.0.7</Version>
+    <Version>0.0.8</Version>
     <SprocketDir Condition="'$(SprocketDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Sprocket</SprocketDir>
     <DeployToGame Condition="'$(DeployToGame)' == ''">false</DeployToGame>
   </PropertyGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Resources\roaddecal.bundle" LogicalName="BattleOverhaul.roaddecal.bundle" />
-    <EmbeddedResource Include="Resources\impactfx.bundle" LogicalName="BattleOverhaul.impactfx.bundle" />
+    <AssetBundles Include="Resources\roaddecal.bundle;Resources\impactfx.bundle" />
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="design\**" />
@@ -92,8 +91,12 @@
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.PlayerFramework.dll" Private="false" />
   </ItemGroup>
 
+  <Target Name="CopyAssets" AfterTargets="Build">
+    <Copy SourceFiles="@(AssetBundles)" DestinationFolder="$(OutDir)BattleOverhaul\Assets\Bundles" SkipUnchangedFiles="true" />
+  </Target>
   <Target Name="DeployPlugin" AfterTargets="Build" Condition="'$(DeployToGame)' == 'true'">
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(SprocketDir)\BepInEx\plugins" />
+    <Copy SourceFiles="@(AssetBundles)" DestinationFolder="$(SprocketDir)\BepInEx\plugins\BattleOverhaul\Assets\Bundles" SkipUnchangedFiles="true" />
     <Message Importance="high" Text="Deployed $(TargetFileName) to $(SprocketDir)\BepInEx\plugins" />
   </Target>
 

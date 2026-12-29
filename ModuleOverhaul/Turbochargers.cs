@@ -37,7 +37,6 @@ namespace ModuleOverhaul
             DestroyedPower = cfg.Bind(s, "Power with a destroyed turbo", 0.85f, "Engine power when its turbo is destroyed, as a share of its plain (no turbo) power.");
             TurboPerKw = cfg.Bind(s, "Turbo volume per engine kW (m3)", 6.8e-5f, "Turbocharger volume an engine needs per kW of plain peak power for full boost.");
             IntercoolerPerKw = cfg.Bind(s, "Intercooler volume per engine kW (m3)", 4.0e-5f, "Intercooler volume per kW of plain engine power to remove all of a full turbo's extra heat.");
-            EngineSoundChoice.HasTurbo = HasWorkingTurbo;
         }
 
         // ---- shared rules -----------------------------------------------------------------------------------
@@ -130,7 +129,7 @@ namespace ModuleOverhaul
                 Plugin.Verb($"Intercooler linked to the turbocharger of {turboOf[best].Engine.Name}.");
             }
             foreach (var c in byEngine.Values)
-                if (c.Engine.Vehicle == v) { c.Working = Working(c); EngineSoundChoice.Refresh(c.Engine.Behaviour); }
+                if (c.Engine.Vehicle == v) { c.Working = Working(c); }
         }
 
         internal static void Forget(VehicleRecord v)
@@ -193,7 +192,7 @@ namespace ModuleOverhaul
                 float k = State(c, out _, out _);
                 Raw.F(c.Engine.Behaviour, EbFuelPerRev, c.BaseFuel * FuelOf(k));
                 bool w = Working(c);
-                if (w != c.Working) { c.Working = w; EngineSoundChoice.Refresh(c.Engine.Behaviour); }
+                if (w != c.Working) { c.Working = w; }
             }
         }
 

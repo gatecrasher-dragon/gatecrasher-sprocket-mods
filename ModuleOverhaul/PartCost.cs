@@ -29,7 +29,6 @@ namespace ModuleOverhaul
             new() { Label = "Driver controls", Default = 80f, Names = new[] { "moDriverControls", "moDriverControlsB" } },
             new() { Label = "Powered elevation drive", Default = 100f, Names = new[] { "moPoweredElevation" } },
             new() { Label = "Radiator", Default = 10f, Names = new[] { "moRadiator", "moRadiatorRect" } },
-            new() { Label = "Recuperator", Default = 300f, Names = new[] { "moRecuperator" } },
             new() { Label = "Fire extinguisher", Default = 60f, Names = new[] { "moExtinguisher" } },
             new() { Label = "Turbocharger", Default = 150f, Names = new[] { "moTurbocharger" } },
             new() { Label = "Intercooler", Default = 60f, Names = new[] { "moIntercooler" } },

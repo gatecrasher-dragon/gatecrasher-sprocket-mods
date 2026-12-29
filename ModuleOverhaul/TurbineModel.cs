@@ -32,6 +32,7 @@ namespace ModuleOverhaul
             public TurbineSettings Settings;
             public Vector3 Size;
             public float BaseY;
+            public bool Flipped;
             public bool Textured;   // meshes carry the baked atlas uv
         }
 
@@ -63,17 +64,18 @@ namespace ModuleOverhaul
             // Fit to ground-vehicle turbines (research-turbine-data.md), P in hp: L = 0.172 P^0.30 (along the shaft),
             // W = 0.414 P^0.128, H = 0.469 P^0.089. Coaxial: shaft along the hull; transaxial: shaft across.
             float hp = Math.Max(Turbine.Hp(s), 50f);
-            float l = 0.172f * MathF.Pow(hp, 0.30f), w = 0.414f * MathF.Pow(hp, 0.128f), h = 0.469f * MathF.Pow(hp, 0.089f);
-            return s.Arrangement == TurbineArrangement.Coaxial ? new Vector3(w, h, l) : new Vector3(l, h, w);
+            // Scaled so 1500 hp is the AGT1500 with its recuperator: 1.625 m long, 1.0 m wide, 0.8 m tall (user, 2026-12-28).
+            float l = 0.1811f * MathF.Pow(hp, 0.30f), w = 0.3922f * MathF.Pow(hp, 0.128f), h = 0.4173f * MathF.Pow(hp, 0.089f);
+            return new Vector3(w, h, l);
         }
 
-        private static Style StyleOf(TurbineSettings s) => s.Arrangement == TurbineArrangement.Coaxial ? Style.Agt1500 : Style.Gtd1000;
-        private static string Key(Style s) => s == Style.Agt1500 ? "turbine AGT1500" : "turbine GTD-1000";
+        private static Style StyleOf(TurbineSettings s) => Style.Agt1500;
+        private static string Key(Style s) => "turbine AGT1500 recuperated";
 
         /// <summary>Model space to engine space: transaxial turns the model a quarter about y (its shaft from z to x,
         /// its +x side to +z). A rotation, so winding is kept.</summary>
         private static Vector3 Turn(Style s, System.Numerics.Vector3 p) =>
-            s == Style.Agt1500 ? new Vector3(p.X, p.Y, p.Z) : new Vector3(-p.Z, p.Y, p.X);
+            new Vector3(p.X, p.Y, p.Z);
 
         private static Shape ShapeOf(Style s)
         {
@@ -90,7 +92,7 @@ namespace ModuleOverhaul
         /// <summary>Game load: starts both styles' bakes.</summary>
         internal static void Prewarm()
         {
-            foreach (var s in new[] { Style.Agt1500, Style.Gtd1000 })
+            foreach (var s in new[] { Style.Agt1500 })
             {
                 var st = s;
                 BakedLook.Get(Key(st), () => Models.TurbineEngineModel.Build(st), Bake.Turbine, AtlasSize);
@@ -107,6 +109,14 @@ namespace ModuleOverhaul
             var sh = ShapeOf(StyleOf(g.Settings));
             var k = Stretch(g, sh);
             return new Vector3(sh.Output.x * k.x, g.BaseY + sh.Output.y * k.y, sh.Output.z * k.z);
+        }
+
+        private static Vector3 WritePort(CombustionEngineModel model, Gen g)
+        {
+            Vector3 output = OutputOf(g);
+            if (g.Flipped) output.x = -output.x;
+            unsafe { *(Vector3*)((byte*)model.Pointer + GenOutput) = output; }
+            return output;
         }
 
         [HarmonyPatch(typeof(CombustionEngine), nameof(CombustionEngine.BuildEngineBlueprint))]
@@ -131,6 +141,9 @@ namespace ModuleOverhaul
                     if (inBuild) Track(__instance);
                     if (!gens.TryGetValue(__instance.Pointer, out var g)) return;
                     Overwrite(__instance, g, fresh: true);
+                    // The model's base height is only known now (from the meshes just built), after Generate set the port
+                    // with the old one: set the port again, or it sits above the flange by the difference.
+                    WritePort(__instance, g);
                 }
                 catch (Exception e) { Plugin.Logger.LogError($"Turbine model failed: {e.Message}"); }
             }
@@ -147,10 +160,9 @@ namespace ModuleOverhaul
                     if (!gens.TryGetValue(__instance.Pointer, out var g)) return;
                     // The port is in the engine's own space, outside the model's (-1,1,1) flip: the game negates its
                     // side offset when flipped, so the mirrored flange's port is negated here the same way.
-                    Vector3 output = OutputOf(g);
-                    if (b.Flipped) output.x = -output.x;
-                    unsafe { *(Vector3*)((byte*)__instance.Pointer + GenOutput) = output; }
-                    Plugin.Verb($"Turbine ({g.Settings.Arrangement}): size {g.Size}, base {g.BaseY:0.###}, driveshaft port {output}.");
+                    g.Flipped = b.Flipped;
+                    Vector3 output = WritePort(__instance, g);
+                    Plugin.Verb($"Turbine: size {g.Size}, base {g.BaseY:0.###}, driveshaft port {output}.");
                 }
                 catch (Exception e) { Plugin.Logger.LogError($"Turbine output position failed: {e.Message}"); }
             }
@@ -175,7 +187,7 @@ namespace ModuleOverhaul
                 return;
             }
             float baseY = g?.BaseY ?? 0f;
-            gens[model.Pointer] = new Gen { Keep = model, Engine = buildingEngine ?? g?.Engine, Settings = building, Size = SizeOf(building), BaseY = baseY };
+            gens[model.Pointer] = new Gen { Keep = model, Engine = buildingEngine ?? g?.Engine, Settings = building, Size = SizeOf(building), BaseY = baseY, Flipped = g?.Flipped ?? false };
         }
 
         // ---- geometry ---------------------------------------------------------------------------------
@@ -271,7 +283,7 @@ namespace ModuleOverhaul
             {
                 IntPtr gen = Raw.P(ce.Pointer, CeGenerator);
                 if (gen == IntPtr.Zero || !gens.ContainsKey(gen)) continue;
-                try { ce.GetComponentInChildren<VehicleObjectModel>(true)?.MarkDynamic(); } catch { }
+                PistonModel.KeepDynamic(ce);
             }
         }
 

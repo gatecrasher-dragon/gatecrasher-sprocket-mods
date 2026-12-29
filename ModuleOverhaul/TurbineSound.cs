@@ -34,8 +34,8 @@ namespace ModuleOverhaul
         private struct Voice { public float Blade, Shaft, Rumble, Hiss; }
 
         private static Voice VoiceOf(int arrangement) => arrangement == (int)TurbineArrangement.Coaxial
-            ? new Voice { Blade = 2300f, Shaft = 310f, Rumble = 0.25f, Hiss = 0.5f }
-            : new Voice { Blade = 1500f, Shaft = 210f, Rumble = 0.45f, Hiss = 0.35f };
+            ? new Voice { Blade = 1894f, Shaft = 82f, Rumble = 0.25f, Hiss = 0.5f }   // sweeps end on the idle loop's tones (70 and 1610 Hz)
+            : new Voice { Blade = 1894f, Shaft = 82f, Rumble = 0.25f, Hiss = 0.5f };
 
         private static EngineSoundSet Clips(int arrangement)
         {
@@ -56,6 +56,15 @@ namespace ModuleOverhaul
                 Rev = MakeClip($"turbine{arrangement}_rush", Rush(2f, rng), 1, Rate),
                 PitchMin = 0.6f, PitchMax = 1.25f, FollowSpool = true,
             };
+            // The running and idle loops come from the turbine loop files (made from scratch by tools\sndedit "turbine");
+            // the loops built above only stand in when the files are missing. The five loops are already pitched for
+            // their place in the range, so the game bends them only a little.
+            try
+            {
+                var loops = PistonSound.Load("turbine");
+                if (loops != null) { set.Idle = loops.Idle; set.Running = loops.Running; set.PitchMin = 0.88f; set.PitchMax = 1.1f; }
+            }
+            catch (Exception e) { Plugin.Logger.LogWarning($"Turbine sound: loop files not loaded ({e.Message}); built-in whine used."); }
             sets[arrangement] = set;
             return set;
         }

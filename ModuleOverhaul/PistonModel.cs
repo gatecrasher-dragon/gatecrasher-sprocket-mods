@@ -38,12 +38,12 @@ namespace ModuleOverhaul
 
         private static string Key(Layout l) => "piston gasoline " + l;
 
-        private static BakedLook.Baked Look(Layout l) => BakedLook.Get(Key(l), () => Models.PistonEngineModel.Kit(l), Bake.Piston, AtlasSize);
+        private static BakedLook.Baked Look(Layout l) => BakedLook.Get(Key(l), () => Models.PistonEngineModel.Kit(l), l == Layout.Radial ? Bake.PistonRadial : Bake.Piston, AtlasSize);
 
         /// <summary>Game load: starts the three layouts' bakes.</summary>
         internal static void Prewarm()
         {
-            foreach (var l in new[] { Layout.Inline, Layout.V, Layout.Radial }) Look(l);
+            foreach (var l in new[] { Layout.Inline, Layout.V, Layout.Radial, Layout.Flat }) Look(l);
         }
 
         private static Models.StereoModel.Mesh PieceMesh(Layout l, Piece p)
@@ -59,6 +59,19 @@ namespace ModuleOverhaul
             Piece.Cylinder => PieceMesh(l, Piece.Start).P.Count,
             _ => PieceMesh(l, Piece.Start).P.Count + PieceMesh(l, Piece.Cylinder).P.Count,
         };
+
+        /// <summary>A V engine whose design has the Flat box ticked: drawn with our flat model on the V's placements
+        /// (same piece length, crank height and port).</summary>
+        private static bool IsFlat(CombustionEngine ce)
+        {
+            try
+            {
+                if (ce == null || ce.WasCollected) return false;
+                var bp = FuelTypes.EngineBp(ce);
+                return bp != null && EngineOptions.Get(bp.Pointer)?.Flat == true;
+            }
+            catch { return false; }
+        }
 
         private static Layout? LayoutOf(EngineLayout e) => e switch
         {
@@ -85,6 +98,7 @@ namespace ModuleOverhaul
                     g.Layout = layout.Value;
                     var engine = TurbineModel.BuildingEngine;
                     if (engine != null) g.Engine = engine;
+                    if (g.Layout == Layout.V && IsFlat(g.Engine)) g.Layout = Layout.Flat;
                     // Each instance's piece, by the load request it shares with the generator's three.
                     IntPtr start = __instance.startMeshRequest?.Pointer ?? IntPtr.Zero;
                     IntPtr cyl = __instance.cylinderSegmentMeshRequest?.Pointer ?? IntPtr.Zero;
@@ -160,6 +174,10 @@ namespace ModuleOverhaul
             foreach (var g in gens.Values)
             {
                 if (g.Keep == null || g.Keep.WasCollected || g.Engine == null || g.Engine.WasCollected || !g.Engine) continue;
+                // The Flat box may change without the game rebuilding the model: follow it here.
+                bool flat = IsFlat(g.Engine);
+                if (g.Layout == Layout.V && flat) { g.Layout = Layout.Flat; Overwrite(g); }
+                else if (g.Layout == Layout.Flat && !flat) { g.Layout = Layout.V; Overwrite(g); }
                 var baked = Look(g.Layout);
                 if (baked == null) continue;
                 if (!g.Textured) Overwrite(g);
@@ -197,6 +215,7 @@ namespace ModuleOverhaul
                 if (gen != IntPtr.Zero && gens.TryGetValue(gen, out var g) && (g.Engine == null || g.Engine.WasCollected || !g.Engine))
                 {
                     g.Engine = ce;
+                    if (g.Layout == Layout.V && IsFlat(ce)) { g.Layout = Layout.Flat; Overwrite(g); }
                     Plugin.Verb($"Piston engine ({g.Layout}): matched to its engine after loading.");
                 }
             }
@@ -208,6 +227,32 @@ namespace ModuleOverhaul
             return false;
         }
 
+        private static bool dynamicLogged;
+
+        /// <summary>
+        /// Battle: takes an engine's model out of the static merge. The engine has no VehicleObjectModel (its model is
+        /// generated), so the Static flag is cleared on the model itself and on its renderer groups; merged, it was drawn
+        /// with the vanilla engine material.
+        /// </summary>
+        internal static void KeepDynamic(CombustionEngine ce)
+        {
+            int cleared = 0;
+            try
+            {
+                var m = ce.model;
+                if (m != null && (m.Flags & VehicleRendererFlags.Static) != 0) { m.Flags = m.Flags & ~VehicleRendererFlags.Static; cleared++; }
+            }
+            catch { }
+            try
+            {
+                foreach (var g in ce.GetComponentsInChildren<VehicleRendererGroup>(true))
+                    if (g != null && (g.Flags & VehicleRendererFlags.Static) != 0) { g.Flags = g.Flags & ~VehicleRendererFlags.Static; cleared++; }
+            }
+            catch { }
+            try { ce.GetComponentInChildren<VehicleObjectModel>(true)?.MarkDynamic(); } catch { }
+            if (!dynamicLogged) { dynamicLogged = true; Plugin.Logger.LogInfo($"Engine look: static flag cleared on {cleared} model object(s) of '{ce.name}' for battle."); }
+        }
+
         /// <summary>Battle: keep piston engines out of the static merge, so their material stays the baked one.</summary>
         internal static void Setup(Vehicle vehicle)
         {
@@ -217,7 +262,7 @@ namespace ModuleOverhaul
             {
                 IntPtr gen = Raw.P(ce.Pointer, 0xE8);
                 if (gen == IntPtr.Zero || !gens.ContainsKey(gen)) continue;
-                try { ce.GetComponentInChildren<VehicleObjectModel>(true)?.MarkDynamic(); } catch { }
+                PistonModel.KeepDynamic(ce);
             }
         }
 

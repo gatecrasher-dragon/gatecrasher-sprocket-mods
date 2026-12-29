@@ -26,9 +26,20 @@
     <Compile Include="..\ModuleOverhaul\EraKit.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
     <Compile Include="..\ModuleOverhaul\StabModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
     <Compile Include="..\ModuleOverhaul\RadiatorModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
-    <Compile Include="..\ModuleOverhaul\RecuperatorModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\TurboModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\FuelTankModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\ApsModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\LwsModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\AirFilterModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\IntercoolerModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
     <Compile Include="..\ModuleOverhaul\TurbineEngineModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\GearboxInlineModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\DriveshaftModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\GearboxTransverseModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\GearboxCvtModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\GearboxVanillaModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
     <Compile Include="..\ModuleOverhaul\PistonEngineModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\ModuleOverhaul\EngineKit.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
     <Compile Include="..\TrackExpansion\Models\*.cs" Link="TrackExpansion\%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>

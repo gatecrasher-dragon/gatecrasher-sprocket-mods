@@ -54,9 +54,8 @@ namespace AmmoOverhaul
 
         public static string ReadResource(string fileName)
         {
-            var asm = Assembly.GetExecutingAssembly();
-            using var stream = asm.GetManifestResourceStream("AmmoOverhaul.Resources." + fileName)
-                ?? throw new FileNotFoundException("Embedded resource missing: " + fileName);
+            using var stream = ModFiles.Open(fileName)
+                ?? throw new FileNotFoundException("Asset file missing: " + fileName);
             using var reader = new StreamReader(stream);
             return reader.ReadToEnd();
         }

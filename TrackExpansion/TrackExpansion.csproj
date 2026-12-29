@@ -10,7 +10,7 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <!-- Path to the Sprocket install. Override with: dotnet build -p:SprocketDir="..." -->
     <SprocketDir Condition="'$(SprocketDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Sprocket</SprocketDir>
     <!-- Set to true to copy the built DLL into BepInEx\plugins after building. -->
@@ -94,13 +94,21 @@
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Vehicles.Radios.dll" Private="false" Condition="Exists('$(SprocketDir)\BepInEx\interop\Sprocket.Vehicles.Radios.dll')" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Powertrains.dll" Private="false" Condition="Exists('$(SprocketDir)\BepInEx\interop\Sprocket.Powertrains.dll')" />
   </ItemGroup>
-  <!-- Baked parts (Prerender trackbake): meshes with atlas uv and their four maps, carried inside the DLL. -->
+  <!-- Baked parts (Prerender trackbake): meshes with atlas uv and their four maps, copied to the asset folder beside the DLL. -->
   <ItemGroup>
-    <EmbeddedResource Include="Assets\*.temesh;Assets\*.png" LogicalName="TrackExpansion.Assets.%(Filename)%(Extension)" />
+    <AssetModels Include="Assets\*.temesh" />
+    <AssetTextures Include="Assets\*.png" />
   </ItemGroup>
   <ItemGroup><Compile Remove="Assets\**" /></ItemGroup>
+  <ItemGroup><Compile Include="..\Shared\LaunchProgress.cs" Link="Shared\LaunchProgress.cs" /></ItemGroup>
+  <Target Name="CopyAssets" AfterTargets="Build">
+    <Copy SourceFiles="@(AssetModels)" DestinationFolder="$(OutDir)TrackExpansion\Assets\Models" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(AssetTextures)" DestinationFolder="$(OutDir)TrackExpansion\Assets\Textures" SkipUnchangedFiles="true" />
+  </Target>
   <Target Name="DeployPlugin" AfterTargets="Build" Condition="'$(DeployToGame)' == 'true'">
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(SprocketDir)\BepInEx\plugins" />
+    <Copy SourceFiles="@(AssetModels)" DestinationFolder="$(SprocketDir)\BepInEx\plugins\TrackExpansion\Assets\Models" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(AssetTextures)" DestinationFolder="$(SprocketDir)\BepInEx\plugins\TrackExpansion\Assets\Textures" SkipUnchangedFiles="true" />
     <Message Importance="high" Text="Deployed $(TargetFileName) to $(SprocketDir)\BepInEx\plugins" />
   </Target>
 

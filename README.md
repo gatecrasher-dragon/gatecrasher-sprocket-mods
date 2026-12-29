@@ -12,7 +12,7 @@ BepInEx (IL2CPP) plugins for the game Sprocket.
 
 ## Install
 
-Download the zip from Releases and extract it into the Sprocket game folder, so the DLLs land in `BepInEx\plugins`. BepInEx 6 (IL2CPP) must already be installed.
+Download the zip from Releases and extract it into the Sprocket game folder, so each DLL and its asset folder (for example `ModuleOverhaul.dll` and `ModuleOverhaul\`) land in `BepInEx\plugins`. A mod's folder is required; the DLL alone does not work. BepInEx 6 (IL2CPP) must already be installed.
 
 ## Build
 

@@ -9,45 +9,51 @@ namespace TrackExpansion.Models
     {
         // ------------------------------------------------------------------------------------------------- Soviet link
 
-        /// <summary>sovietTrackSegment (mesh Segment00), to the vanilla mesh's proportions: 1.0 wide, pitch 0.21. Game frame:
-        /// the running face at y = 0, the ground side +y, the horn toward -y; pins at z = ±0.105, y = 0.042. One steel
-        /// casting after the IS-2's track (user's photos, design\vanilla\soviet-ref-is2*.webp): on the front pin a long
-        /// knuckle bar each side, broad and flat on the ground face; on the back pin a centre knuckle carrying a chamfered
-        /// lug and a short outer knuckle under the pin's head; between them a floored plate ribbed on the ground side by a
-        /// grooved centre strut and two curved struts each side, the sprocket's window through it, and a flat end plate
-        /// out to the edge. Detail sizes: one real mm is 1/500 (a 500 mm track).</summary>
+        /// <summary>sovietTrackSegment ("Late Soviet"), rebuilt from scratch after the IS-2's track (user, 2026-12-28;
+        /// design\vanilla\soviet-ref-is2-kit.webp, soviet-ref-is2-parts-inner/ground.webp), to the vanilla part's
+        /// proportions: 1.0 wide, pitch 0.21. Game frame: the running face at y = 0, the ground side +y, the horn toward
+        /// -y; pins at z = ±0.105, y = 0.042. One steel casting, an open frame: round knuckle tubes on both pin lines, a
+        /// thin plate between them, thin walls closing scooped pockets, a through window for the sprocket each side, and
+        /// a faceted grouser block at each end with the plate running on past it as a thin lip. Every other link carries
+        /// the tall guide tooth; the plain link (the part's alternating mesh) is the same single casting without it.
+        /// Detail sizes: one real mm is 1/500 (a 500 mm track).</summary>
         internal const float SovietWidth = 1.000f, SovietPitch = 0.210f;
 
         private const float SvMm = 1f / 500f;
-        private const float SvPinY = 0.042f, SvPinZ = 0.105f, SvKnR = 0.046f, SvPinR = 0.019f;
+        private const float SvPinY = 0.042f, SvPinZ = 0.105f, SvTubeR = 0.037f, SvPinR = 0.019f;
 
-        /// <summary>Knuckle spans over x ≥ 0: the front bar; the back centre knuckle and the back outer knuckle.</summary>
-        private const float SvBarA = 0.100f, SvBarB = 0.400f, SvMidB = 0.094f, SvOutA = 0.406f, SvOutB = 0.482f;
+        /// <summary>The plate (y SvPlate0..SvPlate1, z within ±SvBody: clear of the neighbours' tubes); the walls' tops.</summary>
+        private const float SvPlate0 = 0.006f, SvPlate1 = 0.024f, SvBody = 0.060f, SvWall = 0.066f, SvWallT = 0.0075f;
 
-        /// <summary>The sprocket's window, over x ≥ 0 (vanilla's), and its z range.</summary>
-        private const float SvWinA = 0.259f, SvWinB = 0.338f, SvWinZ0 = -0.036f, SvWinZ1 = 0.044f;
+        /// <summary>Knuckle tubes over x ≥ 0. Front line (z +): two; back line (z −): the centre, one beside the window, the outer.
+        /// Each front tube sits in a gap of the next link's back line with 6 mm (3/500) either side.</summary>
+        private static readonly (float A, float B)[] SvFront = { (0.100f, 0.228f), (0.336f, 0.400f) };
+        private static readonly (float A, float B)[] SvBack = { (-0.094f, 0.094f), (0.234f, 0.330f), (0.406f, 0.482f) };
 
-        /// <summary>The plate's half length: everything between the pins stays inside ±this, clear of the neighbours' knuckles.</summary>
-        private const float SvBody = 0.054f;
+        /// <summary>The walls across the link (x), the sprocket's window between the last two, the grouser block outboard.</summary>
+        private const float SvRibC = 0.094f, SvRibW = 0.222f, SvRibO = 0.342f, SvWinZ = 0.036f;
 
         internal static Gear.Mesh SovietLink() => SovietLink(false);
+        internal static Gear.Mesh SovietPlainLink() => SovietLink(false, false);
 
-        internal static Gear.Mesh SovietLink(bool light)
+        /// <summary>The link; `horn`: the guide tooth (every other link carries one).</summary>
+        internal static Gear.Mesh SovietLink(bool light, bool horn = true)
         {
             const int Steel = 2;
             int round = light ? 10 : 24;
-            float h = 1.1f * SvMm;
+            float h = 0.8f * SvMm;
             var m = new Gear.Mesh();
-            var body = Cast.Mirrored(SvField, new Vector3(0f, -0.135f, -0.180f), new Vector3(0.520f, 0.150f, 0.180f),
-                                     h, light ? 3000 : 14000, Steel, light ? 0.0005f : 0.00035f, light ? 0.90f : 0.978f);
+            Func<Vector3, float> f = horn ? SvField : p => SvBodyField(p, false);
+            var body = Cast.Mirrored(f, new Vector3(0f, horn ? -0.135f : -0.010f, -0.160f), new Vector3(0.515f, 0.100f, 0.160f),
+                                     h, light ? 3000 : 14000, Steel, light ? 0.0004f : 0.00012f, light ? 0.90f : 0.985f);
             m.Append(body, Matrix4x4.Identity);
 
-            // The pin on the back line, through the centre and outer knuckles (and the next link's bar), headed past the
-            // outer knuckle with a chamfered crown.
+            // The pin on the back line, through every tube on it: a flat round head past the outer tube.
             var half = new Gear.Mesh { Current = Steel };
             var prof = new List<Vector2>
             {
-                new(0.0005f, 0f), new(0.0005f, SvPinR), new(0.483f, SvPinR), new(0.483f, 0.031f), new(0.493f, 0.031f), new(0.500f, 0.024f), new(0.500f, 0f),
+                new(0.0005f, 0f), new(0.0005f, SvPinR), new(0.484f, SvPinR), new(0.484f, 0.028f), new(0.494f, 0.028f), new(0.4975f, 0.025f),
+                new(0.500f, 0.018f), new(0.500f, 0f),
             };
             Gear.Lathe(half, prof, round, centre: new Vector3(0f, SvPinY, -SvPinZ));
             m.Append(half, Matrix4x4.Identity);
@@ -55,83 +61,76 @@ namespace TrackExpansion.Models
             return m;
         }
 
-        /// <summary>The chamfered lug on the back centre knuckle, in section (z, y): flat on top, sloped toward the plate.</summary>
-        private static readonly Vector2[] SvLug = { new(-0.140f, 0.092f), new(-0.050f, 0.092f), new(-0.082f, 0.125f), new(-0.134f, 0.125f) };
-
-        /// <summary>A curved strut over x ≥ 0: its centre line runs at cx at the back, stepping in by `bend` toward the front
-        /// bar, as the photos' struts bend; drafted sides, a rounded top.</summary>
-        private static float SvStrut(Vector3 p, float cx, float hw, float bendBy)
+        /// <summary>A rounded box from y0 to y1 whose sides slope inward toward the top by `draft` per unit height.</summary>
+        private static float SvBlock(Vector3 p, float x0, float x1, float y0, float y1, float z0, float z1, float r, float draft)
         {
-            float mm = SvMm;
-            float bend = Smooth(-0.045f, 0.050f, p.Z);
-            float c = cx - bendBy * bend;
-            float dx = MathF.Abs(p.X - c) - hw + (p.Y - 0.048f) * 0.12f;
-            float dz = MathF.Abs(p.Z - 0.005f) - SvBody - 0.009f;   // back end clear of the next bar, front end well into this one
-            float dy = MathF.Abs(p.Y - 0.048f) - 0.048f;
-            const float r = 5f * SvMm;
-            var q = new Vector3(MathF.Max(dx + r, 0f), MathF.Max(dy + r, 0f), MathF.Max(dz + r, 0f));
-            float t = (q.Length() + MathF.Min(MathF.Max(dx + r, MathF.Max(dy + r, dz + r)), 0f) - r) * 0.93f;
-            return t;
+            float d = MathF.Max(p.Y - y0, 0f) * draft;
+            float dx = MathF.Abs(p.X - (x0 + x1) / 2) - (x1 - x0) / 2 + d + r;
+            float dz = MathF.Abs(p.Z - (z0 + z1) / 2) - (z1 - z0) / 2 + d + r;
+            float dy = MathF.Abs(p.Y - (y0 + y1) / 2) - (y1 - y0) / 2 + r;
+            var q = new Vector3(MathF.Max(dx, 0f), MathF.Max(dy, 0f), MathF.Max(dz, 0f));
+            return (q.Length() + MathF.Min(MathF.Max(dx, MathF.Max(dy, dz)), 0f) - r) / MathF.Sqrt(1f + draft * draft);
         }
 
-        /// <summary>The link over x ≥ 0. Every join filleted, the walls drafted, as cast.</summary>
-        private static float SvField(Vector3 p)
+        /// <summary>The link with its guide tooth, over x ≥ 0.</summary>
+        private static float SvField(Vector3 p) => SvBodyField(p, true);
+
+        /// <summary>The link over x ≥ 0: a thin open casting; scoops are large fillets between floor and walls.</summary>
+        private static float SvBodyField(Vector3 p, bool withHorn)
         {
             float mm = SvMm, ax = p.X;
 
-            // The floored plate on the running side, the wheels' path; on it the pockets' floors, deepest at the back and
-            // ramping up toward the front bar as in the photos.
-            float s = Cast.Box(p, new Vector3(0f, 0.014f, 0f), new Vector3(0.485f, 0.014f, SvBody), 8f * mm);
-            float rampTop = 0.030f + 0.030f * Smooth(-0.040f, SvBody, p.Z);
-            float ramp = MathF.Max(Cast.Box(p, new Vector3(0f, 0.05f, 0f), new Vector3(0.485f, 0.05f, SvBody), 6f * mm), (p.Y - rampTop) * 0.8f);
-            s = Cast.Union(s, ramp, 4f * mm);
+            // The plate, out to a thin lip past the grouser block.
+            float plate = Cast.Box(p, new Vector3(0f, (SvPlate0 + SvPlate1) / 2, 0f), new Vector3(0.494f, (SvPlate1 - SvPlate0) / 2, SvBody), 4f * mm);
 
-            // The front bar: a knuckle round the pin, broad and flat on its ground face toward the plate.
-            float bar = Cast.CylX(p, SvBarA, SvBarB, SvPinY, SvPinZ, SvKnR, 10f * mm);
-            bar = Cast.Union(bar, Cast.Box(p, new Vector3((SvBarA + SvBarB) / 2, 0.051f, 0.090f), new Vector3((SvBarB - SvBarA) / 2, 0.051f, 0.032f), 12f * mm), 10f * mm);
-            s = Cast.Union(s, bar, 12f * mm);
+            // The walls: across the link at the centre pocket, beside the window either side, and along both edges.
+            float walls = float.MaxValue;
+            // The centre pocket is a trapezoid: its walls splay from narrow at the front pin to wide at the back.
+            var pc = new Vector3(p.X + 0.42f * p.Z, p.Y, p.Z);
+            walls = MathF.Min(walls, SvBlock(pc, SvRibC - SvWallT, SvRibC + SvWallT, SvPlate0, SvWall, -SvBody, SvBody, 2.5f * mm, 0.05f) * 0.92f);
+            foreach (float x in new[] { SvRibW, SvRibO })
+                walls = MathF.Min(walls, SvBlock(p, x - SvWallT, x + SvWallT, SvPlate0, SvWall, -SvBody, SvBody, 2.5f * mm, 0.05f));
+            foreach (float z in new[] { SvBody - SvWallT, -SvBody + SvWallT })
+                walls = MathF.Min(walls, SvBlock(p, -SvRibO, SvRibO, SvPlate0, SvWall - 0.010f, z - SvWallT, z + SvWallT, 2.5f * mm, 0.05f));
 
-            // The back centre knuckle and its chamfered lug.
-            float mid = Cast.CylX(p, -SvMidB, SvMidB, SvPinY, -SvPinZ, SvKnR, 10f * mm);
-            mid = Cast.Union(mid, Cast.Box(p, new Vector3(0f, 0.050f, -0.088f), new Vector3(SvMidB, 0.050f, 0.036f), 10f * mm), 10f * mm);
-            mid = Cast.Union(mid, Cast.PrismX(p, SvLug, -0.078f, 0.078f, 6f * mm), 10f * mm);
-            s = Cast.Union(s, mid, 12f * mm);
+            // The pockets scoop: a large fillet where the plate meets the walls.
+            float s = Cast.Union(plate, walls, 14f * mm);
 
-            // The back outer knuckle under the pin's head.
-            float outer = Cast.CylX(p, SvOutA, SvOutB, SvPinY, -SvPinZ, SvKnR, 10f * mm);
-            outer = Cast.Union(outer, Cast.Box(p, new Vector3((SvOutA + SvOutB) / 2, 0.050f, -0.086f), new Vector3((SvOutB - SvOutA) / 2, 0.050f, 0.034f), 10f * mm), 10f * mm);
-            s = Cast.Union(s, outer, 12f * mm);
+            // The knuckle tubes, rounded at their ends, webbed into the plate.
+            float tubes = float.MaxValue;
+            foreach (var (a, b) in SvFront) tubes = MathF.Min(tubes, Cast.CylX(p, a, b, SvPinY, SvPinZ, SvTubeR, 3f * mm));
+            foreach (var (a, b) in SvBack) tubes = MathF.Min(tubes, Cast.CylX(p, a, b, SvPinY, -SvPinZ, SvTubeR, 3f * mm));
+            // Each tube cast into the plate's edge on a web as wide as itself.
+            foreach (var (a, b) in SvFront) tubes = MathF.Min(tubes, Cast.Box(p, new Vector3((a + b) / 2, 0.030f, 0.080f), new Vector3((b - a) / 2 - 0.001f, 0.024f, 0.026f), 4f * mm));
+            foreach (var (a, b) in SvBack) tubes = MathF.Min(tubes, Cast.Box(p, new Vector3((a + b) / 2, 0.030f, -0.080f), new Vector3((b - a) / 2 - 0.001f, 0.024f, 0.026f), 4f * mm));
+            s = Cast.Union(s, tubes, 8f * mm);
 
-            // The web closing the frame along the back of the plate.
-            s = Cast.Union(s, Cast.Box(p, new Vector3(0f, 0.047f, -0.045f), new Vector3(SvBarB, 0.047f, 0.009f), 5f * mm), 8f * mm);
+            // The grouser block at the end: a flat top, faceted slopes down to the plate.
+            s = Cast.Union(s, SvBlock(p, SvRibO + 0.004f, 0.470f, SvPlate0, 0.064f, -SvBody + 0.002f, SvBody - 0.002f, 4f * mm, 0.32f), 5f * mm);
 
-            // The ribs on the ground side, as the photos: a wide pocket across the centre, then a thin rib, a wide pocket and a
-            // thick curved strut beside the sprocket's window each side.
-            s = Cast.Union(s, SvStrut(p, 0.0775f, 0.0175f, 0.008f), 8f * mm);
-            s = Cast.Union(s, SvStrut(p, 0.226f, 0.028f, 0.014f), 8f * mm);
+            // The sprocket's window, right through between its two walls.
+            s = Cast.Cut(s, Cast.Box(p, new Vector3((SvRibW + SvRibO) / 2, 0.05f, 0f), new Vector3((SvRibO - SvRibW) / 2 - SvWallT, 0.12f, SvWinZ), 3f * mm), 2f * mm);
 
-            // The flat end plate out to the edge, joined to the bar's end and the outer knuckle.
-            s = Cast.Union(s, Cast.Box(p, new Vector3(0.4115f, 0.050f, 0f), new Vector3(0.0735f, 0.050f, SvBody), 14f * mm), 12f * mm);
+            // The guide tooth on the running side: tall, tapering to a rounded tip, filleted into the plate.
+            float horn = float.MaxValue;
+            if (withHorn)
+            {
+                float tt = Math.Clamp(-p.Y / 0.124f, 0f, 1f);
+                float hw = 0.036f - 0.020f * tt, hz = 0.046f - 0.028f * tt, cr = MathF.Min(0.012f + 0.006f * tt, MathF.Min(hw, hz) - 0.0005f);
+                float hx = ax - hw + cr, hzz = MathF.Abs(p.Z + 0.006f * tt) - hz + cr;
+                var q = new Vector2(MathF.Max(hx, 0f), MathF.Max(hzz, 0f));
+                horn = (q.Length() + MathF.Min(MathF.Max(hx, hzz), 0f) - cr) * 0.9f;
+                horn = -Cast.Union(-horn, -(-0.1165f - p.Y), 8f * mm);
+                horn = MathF.Max(horn, p.Y - 0.02f);
+                s = Cast.Union(s, horn, 10f * mm);
+            }
 
-            // The sprocket's window, right through.
-            s = Cast.Cut(s, Cast.Box(p, new Vector3((SvWinA + SvWinB) / 2, 0.05f, (SvWinZ0 + SvWinZ1) / 2), new Vector3((SvWinB - SvWinA) / 2, 0.12f, (SvWinZ1 - SvWinZ0) / 2), 9f * mm), 6f * mm);
-
-            // The centre horn on the running side, drafted in both views, its tip rounded, its root filleted into the plate.
-            float tt = Math.Clamp(-p.Y / 0.115f, 0f, 1f);
-            float hx2 = ax - (0.038f - 0.018f * tt);
-            float zc = -0.006f - 0.0045f * tt, hz = MathF.Abs(p.Z - zc) - (0.049f - 0.0225f * tt);
-            var q = new Vector2(MathF.Max(hx2, 0f), MathF.Max(hz, 0f));
-            float horn = (q.Length() + MathF.Min(MathF.Max(hx2, hz), 0f)) * 0.9f - 4f * mm;
-            horn = -Cast.Union(-horn, -(-0.115f + 0.004f - p.Y), 8f * mm);
-            horn = MathF.Max(horn, p.Y - 0.03f);
-            s = Cast.Union(s, horn, 12f * mm);
-
-            // Nothing past the running face but the horn: the plate's inner face flat for the wheels.
+            // Nothing past the running face but the tooth.
             s = MathF.Max(s, MathF.Min(-p.Y, horn + 0.001f));
 
-            // The pins' bores through every knuckle, their mouths eased.
-            s = Cast.Cut(s, Cast.CylX(p, -1f, 1f, SvPinY, SvPinZ, SvPinR + 0.0015f, 0f), 2f * mm);
-            s = Cast.Cut(s, Cast.CylX(p, -1f, 1f, SvPinY, -SvPinZ, SvPinR + 0.0015f, 0f), 2f * mm);
+            // The pins' bores, their mouths eased.
+            s = Cast.Cut(s, Cast.CylX(p, -1f, 1f, SvPinY, SvPinZ, SvPinR + 0.0015f, 0f), 1.5f * mm);
+            s = Cast.Cut(s, Cast.CylX(p, -1f, 1f, SvPinY, -SvPinZ, SvPinR + 0.0015f, 0f), 1.5f * mm);
             return s;
         }
     }

@@ -21,7 +21,7 @@ namespace ModuleOverhaul
 
     internal sealed class TurbineSettings
     {
-        public TurbineArrangement Arrangement;
+        public TurbineArrangement Arrangement = TurbineArrangement.Coaxial;   // the only one left; kept in the save text for old designs
         public float PowerKw = 1500f * Turbine.KwPerHp;
         public TurbineSettings Copy() => (TurbineSettings)MemberwiseClone();
         public override string ToString() =>
@@ -35,8 +35,8 @@ namespace ModuleOverhaul
             {
                 var kv = part.Split('=');
                 if (kv.Length != 2) continue;
-                if (kv[0] == "arr" && int.TryParse(kv[1], out int a) && (a == 0 || a == 1)) s.Arrangement = (TurbineArrangement)a;
-                else if (kv[0] == "kw" && float.TryParse(kv[1], System.Globalization.NumberStyles.Float,
+                if (kv[0] == "arr") continue;   // one design now: a saved transaxial turbine loads as the single model
+                if (kv[0] == "kw" && float.TryParse(kv[1], System.Globalization.NumberStyles.Float,
                              System.Globalization.CultureInfo.InvariantCulture, out float kw)) s.PowerKw = kw;
             }
             s.PowerKw = Math.Clamp(s.PowerKw, Turbine.MinKw, Turbine.MaxKw);
@@ -201,6 +201,43 @@ namespace ModuleOverhaul
             return arr == IntPtr.Zero ? 0 : Raw.I(arr, 0x18);
         }
 
+        private const int VLayout = 1;
+        internal const string FlatName = "Flat", TurbineName = "Turbine";
+
+        private static bool HasLayout(CombustionEngineComponentEditor ed, int layout)
+        {
+            IntPtr arr = Raw.P(ed.Pointer, EdOptions);
+            int n = OptionCount(ed);
+            for (int i = 0; i < n; i++) if (Raw.I(arr, 0x20 + i * 0x18 + 0x10) == layout) return true;
+            return false;
+        }
+
+        /// <summary>Our entries follow the game's own in the layout dropdown: Flat (when the V is offered), then Turbine.</summary>
+        private static int FlatIndex(CombustionEngineComponentEditor ed)
+        {
+            var names = ed.availableLayoutOptionNames;
+            int count = OptionCount(ed);
+            return names != null && names.Count > count && names[count] == FlatName ? count : -1;
+        }
+
+        private static int TurbineIndex(CombustionEngineComponentEditor ed)
+        {
+            var names = ed.availableLayoutOptionNames;
+            int count = OptionCount(ed);
+            if (names == null) return -1;
+            for (int i = count; i < names.Count; i++) if (names[i] == TurbineName) return i;
+            return -1;
+        }
+
+        private static bool IsFlat(EngineBlueprint bp) => bp != null && (int)bp.EngineLayout == VLayout && EngineOptions.Get(bp.Pointer)?.Flat == true;
+
+        private static void SetFlat(EngineBlueprint bp, bool flat)
+        {
+            var o = EngineOptions.Get(bp.Pointer)?.Copy() ?? new PistonOptions();
+            o.Flat = flat;
+            EngineOptions.Set(bp, o);
+        }
+
         private static bool HasInline(CombustionEngineComponentEditor ed)
         {
             IntPtr arr = Raw.P(ed.Pointer, EdOptions);
@@ -219,8 +256,18 @@ namespace ModuleOverhaul
                 var names = ed.availableLayoutOptionNames;
                 bool offer = Get(ed.blueprint) != null || global::Gatecrasher.Shared.TechDates.Available("engine.turbine");
                 int count = OptionCount(ed);
-                if (names != null && offer && names.Count == count && HasInline(ed)) names.Add("Turbine");
-                else if (names != null && !offer && names.Count == count + 1 && names[count] == "Turbine") names.RemoveAt(count);
+                if (names != null && names.Count >= count)
+                {
+                    bool flat = HasLayout(ed, VLayout) || IsFlat(ed.blueprint), turbine = offer && HasInline(ed);
+                    int want = count + (flat ? 1 : 0) + (turbine ? 1 : 0);
+                    bool ok = names.Count == want && (!flat || names[count] == FlatName) && (!turbine || names[want - 1] == TurbineName);
+                    if (!ok)
+                    {
+                        while (names.Count > count) names.RemoveAt(names.Count - 1);
+                        if (flat) names.Add(FlatName);
+                        if (turbine) names.Add(TurbineName);
+                    }
+                }
                 var drawer = ed.propertyDrawer;
                 if (drawer != null && !(editorOfDrawer.TryGetValue(drawer.Pointer, out var known) && known != null && known.Pointer == ed.Pointer))
                 {
@@ -253,7 +300,8 @@ namespace ModuleOverhaul
                 var ed = current;
                 if (ed == null || options == null) return;
                 if (options.Pointer != Raw.P(ed.Pointer, EdNames)) return;
-                if (Get(ed.blueprint) != null) selected = OptionCount(ed);
+                if (Get(ed.blueprint) != null) { int t = TurbineIndex(ed); if (t >= 0) selected = t; }
+                else if (IsFlat(ed.blueprint)) { int f = FlatIndex(ed); if (f >= 0) selected = f; }
             }
         }
 
@@ -267,7 +315,43 @@ namespace ModuleOverhaul
                     var bp = __instance.blueprint;
                     if (bp == null) return true;
                     int count = OptionCount(__instance);
-                    if (layout == count)
+                    int flatAt = FlatIndex(__instance);
+                    if (flatAt >= 0 && layout == flatAt)
+                    {
+                        if (Get(bp) == null && IsFlat(bp)) return false;
+                        Undoable(__instance, "Engine type", bp, () =>
+                        {
+                            if (Get(bp) != null) { Set(bp, null); bp.CylinderCount = HiddenCylinders; }
+                            else if ((int)bp.EngineLayout != VLayout)
+                            {
+                                // Two cylinders a section, as the V: an even count, at least two.
+                                int c = bp.CylinderCount;
+                                if ((c & 1) != 0) c++;
+                                bp.CylinderCount = (byte)Math.Clamp(c, 2, 12);
+                            }
+                            bp.EngineLayout = (EngineLayout)VLayout;
+                            SetFlat(bp, true);
+                            bp.MarkModified();
+                        });
+                        RefreshPreview(__instance.propertyDrawer, bp);
+                        Plugin.Verb("Engine type: flat.");
+                        return false;
+                    }
+                    if (Get(bp) == null && IsFlat(bp) && layout >= 0 && layout < count)
+                    {
+                        // Off the flat, as one undoable edit that also restores it on undo.
+                        int target = Raw.I(Raw.P(__instance.Pointer, EdOptions), 0x20 + layout * 0x18 + 0x10);
+                        Undoable(__instance, "Engine type", bp, () =>
+                        {
+                            SetFlat(bp, false);
+                            if (target != VLayout) { bp.EngineLayout = (EngineLayout)target; bp.CylinderCount = HiddenCylinders; }
+                            bp.MarkModified();
+                        });
+                        RefreshPreview(__instance.propertyDrawer, bp);
+                        Plugin.Verb($"Engine type: piston, layout {target}.");
+                        return false;
+                    }
+                    if (layout >= count && layout == TurbineIndex(__instance))
                     {
                         if (Get(bp) != null) return false;
                         if (!global::Gatecrasher.Shared.TechDates.Available("engine.turbine")) return false;
@@ -284,6 +368,7 @@ namespace ModuleOverhaul
                         Undoable(__instance, "Engine type", bp, () =>
                         {
                             Set(bp, null);
+                            SetFlat(bp, false);
                             bp.EngineLayout = (EngineLayout)target;
                             bp.CylinderCount = HiddenCylinders;
                             bp.MarkModified();
@@ -373,7 +458,6 @@ namespace ModuleOverhaul
 
                     var drawer = new IGUIElementDrawer(layout.Pointer);
                     __instance.DisplayPhysical(layout);
-                    drawer.Dropdown("Arrangement", arrangementOptions, (int)s.Arrangement, a.arr, null);
                     drawer.Slider("Power (hp)", MathF.Round(s.PowerKw / KwPerHp), MinHp, MaxHp, a.power);
                     drawer.Readonly(props.torque);
                     drawer.Readonly(props.maxSafeRPM);
@@ -512,8 +596,6 @@ namespace ModuleOverhaul
             TurbineModel.Prune();
             PistonModel.Prune();
             TurbineSound.Prune();
-            EngineSoundChoice.Prune();
-            EngineSoundPlayer.Prune();
             EngineCoast.Prune();
         }
     }

@@ -60,7 +60,7 @@ namespace TrackExpansion.Models
             m.AppendMirrorX(half);
 
             var game = new Gear.Mesh();
-            game.Append(m, Matrix4x4.CreateTranslation(0f, -PadTop, LinkPitch / 2f) * Matrix4x4.CreateRotationZ(MathF.PI));
+            game.Append(m, Matrix4x4.CreateTranslation(0f, -PadTop, LinkPitch / 2f) * Matrix4x4.CreateRotationZ(MathF.PI) * Matrix4x4.CreateRotationY(MathF.PI));   // turned end for end: it ran backwards in game (user, 2026-12-28)
             return game;
         }
 

@@ -54,7 +54,6 @@ namespace ModuleOverhaul
                     case ModuleKind.ElevationBooster:
                     case ModuleKind.Era:
                     case ModuleKind.DriverControls:
-                    case ModuleKind.Recuperator:
                     case ModuleKind.Rangefinder:
                     case ModuleKind.Radiator:
                     case ModuleKind.SmokeLauncher:

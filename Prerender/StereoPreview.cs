@@ -257,9 +257,9 @@ internal static class StereoPreview
             LitMaterial.Flat("openings", 0.08f, 0.08f, 0.09f, 0f, 0.2f),
             LitMaterial.Flat("fasteners", 0.78f, 0.74f, 0.66f, 0f, 0.4f),
         };
-        foreach (var s in new[] { ModuleOverhaul.Models.TurbineEngineModel.Style.Agt1500, ModuleOverhaul.Models.TurbineEngineModel.Style.Gtd1000 })
+        foreach (var s in new[] { ModuleOverhaul.Models.TurbineEngineModel.Style.Agt1500 })
         {
-            string name = s == ModuleOverhaul.Models.TurbineEngineModel.Style.Agt1500 ? "Coaxial: AGT1500 style (Abrams)" : "Transaxial: GTD-1000 style (T-80)";
+            string name = s == ModuleOverhaul.Models.TurbineEngineModel.Style.Agt1500 ? "Gas turbine: AGT1500 with recuperator" : "Transaxial: GTD-1000 style (T-80)";
             (LitMesh mesh, Vector3 mid, float r, string dims) Make()
             {
                 var model = ModuleOverhaul.Models.TurbineEngineModel.Build(s);
@@ -305,6 +305,8 @@ internal static class StereoPreview
             LitMaterial.Flat("clay castings", 0.68f, 0.68f, 0.66f, 0f, 0.35f),
             LitMaterial.Flat("clay polished", 0.82f, 0.82f, 0.82f, 0f, 0.45f),
             LitMaterial.Flat("clay black", 0.16f, 0.16f, 0.17f, 0f, 0.35f),
+            LitMaterial.Flat("clay cast aluminium", 0.74f, 0.75f, 0.76f, 0f, 0.35f),
+            LitMaterial.Flat("clay cast steel", 0.5f, 0.49f, 0.48f, 0f, 0.35f),
             LitMaterial.Flat("driveshaft port", 0.9f, 0.1f, 0.08f, 0f, 0.4f),
         };
         var L = ModuleOverhaul.Models.PistonEngineModel.Layout.Inline;
@@ -323,7 +325,7 @@ internal static class StereoPreview
                 // Port marker: a red pin out of the port along +z.
                 var (len, port) = ModuleOverhaul.Models.PistonEngineModel.Vanilla(layout);
                 var at = layout == ModuleOverhaul.Models.PistonEngineModel.Layout.Radial ? port : port + new Vector3(0f, 0f, n * len);
-                model.Current = 10;
+                model.Current = 12;
                 ModuleOverhaul.Models.BatteryModel.Tube(model, at, at + Vector3.UnitZ * 0.12f, 0.012f, 16);
                 ModuleOverhaul.Models.BatteryModel.Tube(model, at + Vector3.UnitZ * 0.12f, at + Vector3.UnitZ * 0.16f, 0.025f, 16, 0.001f);
                 Vector3 lo = new(float.MaxValue), hi = new(float.MinValue);

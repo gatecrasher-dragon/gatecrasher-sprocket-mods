@@ -131,6 +131,8 @@ namespace AmmoOverhaul
     [HarmonyLib.HarmonyPatch]
     internal static class KillCreditContextPatch
     {
+        private static readonly List<string> hooked = new();
+
         private static IEnumerable<System.Reflection.MethodBase> TargetMethods()
         {
             foreach (var t in new[] { typeof(Sprocket.DamageModelling.ArmourPiercingProjectileFunction),
@@ -141,9 +143,12 @@ namespace AmmoOverhaul
                     // Shrapnel's HitDamageModel is a two-byte "return 4" stub whose native code is shared with unrelated methods
                     // (BsonArray.get_Type, a mesh edit's callee): hooking it crashed face deletion in the designer.
                     if (t == typeof(Sprocket.DamageModelling.ShrapnelProjectileFunction) && n == "HitDamageModel") continue;
-                    var m = HarmonyLib.AccessTools.DeclaredMethod(t, n);
+                    // Only the explosive function has Detonate: looked up quietly, so the two that lack it leave no warning.
+                    var m = t.GetMethod(n, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly);
+                    if (m != null) hooked.Add($"{t.Name.Replace("ProjectileFunction", "")}.{n}");
                     if (m != null) yield return m;
                 }
+            Plugin.Logger.LogInfo($"Kill credit: follows {string.Join(", ", hooked)}.");
         }
 
         [HarmonyLib.HarmonyPriority(HarmonyLib.Priority.First)]

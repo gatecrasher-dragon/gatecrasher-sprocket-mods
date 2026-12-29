@@ -222,7 +222,7 @@ namespace ModuleOverhaul
             if (bp == null) return "Engine";
             var t = Turbine.Get(bp);
             if (t != null) return $"Turbine {t.PowerKw / Turbine.KwPerHp:F0} hp";
-            string layout = (int)bp.EngineLayout switch { 1 => "V", 3 => "Radial", _ => "Inline" };
+            string layout = (int)bp.EngineLayout switch { 1 => EngineOptions.Get(bp.Pointer)?.Flat == true ? "Flat" : "V", 3 => "Radial", _ => "Inline" };
             var o = EngineOptions.Get(bp.Pointer);
             string kind = o == null ? "" : (o.Diesel ? " diesel" : "") + (o.TwoStroke ? " two-stroke" : "");
             return $"{layout} {bp.CylinderCount}{kind} {bp.EngineLitres:F1} L";

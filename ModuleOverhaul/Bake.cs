@@ -120,38 +120,62 @@ namespace ModuleOverhaul.Models
             float height = (6f * crown + 1.6f * rip * crown) * k;
             return (mul, smooth, height);
         }
-        /// <summary>
-        /// The recuperator's plate stack, seen edge on (u along the stack, RecuperatorModel.CoreScale times metres): each plate
-        /// pair a rounded edge, a dark gap between, the tint drifting slowly across the face.
-        /// </summary>
-        internal static (float Mul, float Smooth, float Height) PlatePattern(Vector2 uv)
-        {
-            const float k = Models.RecuperatorModel.CoreScale;
-            float t = uv.X / (Models.RecuperatorModel.PlatePitch * k);
-            float f = t - MathF.Floor(t), c = 2f * f - 1f;
-            float crown = MathF.Max(0f, 1f - c * c * c * c);
-            float drift = 0.04f * MathF.Sin(uv.Y * 6.3f + MathF.Sin(uv.X * 2.7f) * 2f) + 0.02f * MathF.Sin(uv.X * 11f + uv.Y * 3f);
-            float mul = (0.8f + 0.2f * crown) * (1f + drift);
-            float smooth = -0.15f * (1f - crown);
-            float height = 3.5f * crown * k;
-            return (mul, smooth, height);
-        }
-
         internal static readonly Finish Stainless = new() { Name = "stainless steel", Colour = new(0.60f, 0.59f, 0.57f), Metal = 1f, Smooth = 0.62f, Wear = Wear.Metal, Grime = true };
-        internal static readonly Finish PlateStack = new() { Name = "plate stack, heat tinted", Colour = new(0.63f, 0.60f, 0.54f), Metal = 1f, Smooth = 0.55f, Wear = Wear.Metal, Grime = true, Pattern = PlatePattern };
-        internal static readonly Finish PlateStackHot = new() { Name = "plate stack, exhaust face", Colour = new(0.58f, 0.50f, 0.58f), Metal = 1f, Smooth = 0.5f, Wear = Wear.Metal, Grime = true, Pattern = PlatePattern };
-        internal static readonly Finish StainlessWeld = new() { Name = "stainless weld", Colour = new(0.56f, 0.50f, 0.42f), Metal = 1f, Smooth = 0.62f, Wear = Wear.Metal, Pattern = WeldPattern };
-        /// <summary>The recuperator: stainless, plate stack, weld, brass, rubber, polished, holes, exhaust face.</summary>
-        internal static readonly Finish[] Recuperator = { Stainless, PlateStack, StainlessWeld, Brass, Rubber, Polished, Charcoal, PlateStackHot };
         /// <summary>The radiator: bright aluminium, core, weld, brass, rubber, polished, holes.</summary>
         internal static readonly Finish EngineGrey = new() { Name = "engine grey paint", Colour = new(0.33f, 0.34f, 0.33f), Smooth = 0.62f, Wear = Wear.PaintChip, Under = new(0.5f, 0.5f, 0.5f) };
         internal static readonly Finish DuctDark = new() { Name = "duct interior", Colour = new(0.025f, 0.025f, 0.027f), Smooth = 0.2f, Wear = Wear.Metal };
         internal static readonly Finish HeatTint = new() { Name = "heat-tinted steel", Colour = new(0.47f, 0.455f, 0.45f), Metal = 1f, Smooth = 0.45f, Wear = Wear.Metal };
-        internal static readonly Finish CastAlu = new() { Name = "cast aluminium", Colour = new(0.64f, 0.645f, 0.63f), Metal = 1f, Smooth = 0.38f, Wear = Wear.Metal };
-        internal static readonly Finish[] Turbine = { EngineGrey, Steel, DuctDark, Steel, HeatTint, Brass, Rubber, CastAlu, Polished, Bakelite };
-        /// <summary>Gasoline piston engines share the turbines' finishes, so every engine in a bay reads as one family.</summary>
-        internal static readonly Finish[] Piston = Turbine;
-        internal static readonly Finish CastIron = new() { Name = "cast iron", Colour = new(0.40f, 0.385f, 0.37f), Metal = 0.7f, Smooth = 0.32f, Wear = Wear.Metal };
+        // ---- The structure materials (Ammunition Overhaul's MaterialLook), as bake finishes, so modules are made of the
+        // same metals as the hull: the game's RHA steel (its RHAMetal maps average sRGB 0.31, roughness 0.67, metallic 0.95),
+        // cast steel (RHA with the cast skin), aluminium armour (RHA x 1.25 + 0.22, roughness x 0.7, metallic 1), and cast
+        // aluminium: the aluminium's colour with the cast skin.
+        private const int CastN = 1024;
+        private const float CastTile = 0.594f;      // the tile the game's plates give the relief map
+        private static readonly Lazy<float[]> castHeight = new(() => AmmoOverhaul.SurfaceRelief.Height(AmmoOverhaul.SurfaceRelief.Kind.Cast, CastN, CastTile));
+        /// <summary>The structures' cast skin (SurfaceRelief.Kind.Cast) at its true depth: mottling, orange peel, mould
+        /// grain and a few pits; the hollows a little darker and duller.</summary>
+        internal static (float Mul, float Smooth, float Height) CastPattern(Vector2 uv)
+        {
+            var h = castHeight.Value;
+            float fx = uv.X / CastTile, fy = uv.Y / CastTile;
+            fx = (fx - MathF.Floor(fx)) * CastN - 0.5f; fy = (fy - MathF.Floor(fy)) * CastN - 0.5f;
+            int x0 = (int)MathF.Floor(fx), y0 = (int)MathF.Floor(fy);
+            float tx = fx - x0, ty = fy - y0;
+            float P(int x, int y) => h[((y % CastN + CastN) % CastN) * CastN + (x % CastN + CastN) % CastN];
+            float m = (P(x0, y0) * (1 - tx) + P(x0 + 1, y0) * tx) * (1 - ty) + (P(x0, y0 + 1) * (1 - tx) + P(x0 + 1, y0 + 1) * tx) * ty;
+            float low = Math.Clamp(-m / 0.0006f, -1f, 1f);
+            return (1f - 0.06f * low, -0.05f * low, m / 0.00012f);   // a bake height unit is 0.12 mm
+        }
+        internal static readonly Finish RhaSteel = new() { Name = "RHA steel", Colour = new(0.316f, 0.309f, 0.313f), Metal = 0.95f, Smooth = 0.33f, Wear = Wear.Metal };
+        internal static readonly Finish CastSteel = new() { Name = "cast steel", Colour = new(0.316f, 0.309f, 0.313f), Metal = 0.95f, Smooth = 0.33f, Wear = Wear.Metal, Pattern = CastPattern };
+        internal static readonly Finish CastSteelHot = new() { Name = "cast steel, heat tinted", Colour = new(0.37f, 0.335f, 0.32f), Metal = 0.95f, Smooth = 0.3f, Wear = Wear.Metal, Pattern = CastPattern };
+        internal static readonly Finish StructAlu = new() { Name = "aluminium, machined", Colour = new(0.61f, 0.61f, 0.625f), Metal = 1f, Smooth = 0.53f, Wear = Wear.Metal };
+        internal static readonly Finish CastAlu = new() { Name = "cast aluminium", Colour = new(0.61f, 0.61f, 0.625f), Metal = 1f, Smooth = 0.53f, Wear = Wear.Metal, Pattern = CastPattern };
+        /// <summary>Engines are bare structure metal: cast steel, RHA steel tubing, dark, fasteners, exhaust, brass, rubber,
+        /// cast aluminium, polished, black.</summary>
+        internal static readonly Finish YellowHose = new() { Name = "hose, orange-brown", Colour = new(0.52f, 0.2f, 0.06f), Smooth = 0.38f, Wear = Wear.Plastic };
+        /// <summary>A woven wire screen: bright wires 16 mm apart (the atlas cannot hold a finer weave), dark between.</summary>
+        internal static (float Mul, float Smooth, float Height) ScreenPattern(Vector2 uv)
+        {
+            const float pitch = 0.016f;
+            float fu = uv.X / pitch, fv = uv.Y / pitch;
+            float du = MathF.Abs(fu - MathF.Round(fu)), dv = MathF.Abs(fv - MathF.Round(fv));
+            float wire = Math.Clamp(1f - (MathF.Min(du, dv) - 0.12f) / 0.1f, 0f, 1f);
+            return (0.1f + 0.9f * wire, -0.25f * (1f - wire), 4f * wire - 3f);
+        }
+        internal static readonly Finish WireScreen = new() { Name = "wire screen", Colour = new(0.5f, 0.5f, 0.5f), Metal = 1f, Smooth = 0.5f, Wear = Wear.Metal, Pattern = ScreenPattern };
+        internal static readonly Finish[] Turbine = { CastSteel, RhaSteel, DuctDark, Steel, HeatTint, Brass, Rubber, CastAlu, Polished, Bakelite, YellowHose, Stainless, WireScreen };
+        /// <summary>Gasoline piston engines, V and inline (user, 2026-12-28): cast steel block, machined steel piping, dark,
+        /// fasteners, cast steel exhaust manifold, brass, rubber, machined aluminium (valve cover, timing cover, small
+        /// parts: the basic aluminium), polished, black, cast aluminium (head, intake), cast steel.</summary>
+        /// <summary>Transmissions: every casting cast aluminium; steel shafts and levers, polished flanges.</summary>
+        internal static readonly Finish[] Transmission = { CastAlu, RhaSteel, DuctDark, Steel, CastAlu, Brass, Rubber, CastAlu, Polished, Bakelite };
+        /// <summary>Driveshafts: machined aluminium tube and flanges, cast aluminium joint housing.</summary>
+        internal static readonly Finish[] Driveshaft = { StructAlu, RhaSteel, DuctDark, Steel, StructAlu, Brass, Rubber, CastAlu, Polished, Bakelite };
+        internal static readonly Finish[] Piston = { CastSteel, RhaSteel, DuctDark, Steel, CastSteel, Brass, Rubber, StructAlu, Polished, Bakelite, CastAlu, CastSteel };
+        /// <summary>The radial: as the others, but the block (sub 0) is cast aluminium; its intake pipes are cast steel.</summary>
+        internal static readonly Finish[] PistonRadial = { CastAlu, RhaSteel, DuctDark, Steel, CastSteel, Brass, Rubber, StructAlu, Polished, Bakelite, CastAlu, CastSteel };
+        internal static readonly Finish CastIron = new() { Name = "cast iron", Colour = new(0.40f, 0.385f, 0.37f), Metal = 0.7f, Smooth = 0.32f, Wear = Wear.Metal, Pattern = CastPattern };
         internal static readonly Finish[] Turbo = { CastIron, CastAlu, Steel, DuctDark, Polished, HeatTint, BlackPaint };
         internal static readonly Finish FilterMedia = new() { Name = "filter paper", Colour = new(0.80f, 0.76f, 0.62f), Smooth = 0.12f, Wear = Wear.Plastic };
         internal static readonly Finish[] AirFilter = { TankPaint, Steel, DuctDark, TankPaint, Polished, RadiatorAlu, FilterMedia };
@@ -369,6 +393,27 @@ namespace ModuleOverhaul.Models
                 face[t] = nn.LengthSquared() > 1e-20f ? Vector3.Normalize(nn) : Vector3.UnitY;
             }
             var bvh = new Bvh(m);
+            // A kit of stacked pieces holds one copy of the repeated piece. Whatever varies along it has to come round
+            // to where it began, or every copy shows a line where it meets the next: the repeated piece is lit among
+            // copies of itself, and its noise and cast skin are cross-faded to repeat once per piece.
+            Bvh bvhMid = null; float j0 = 0f, j1 = 0f, jl = 0f;
+            if (m.JointZ != null && m.JointZ.Length == 2)
+            {
+                j0 = m.JointZ[0]; j1 = m.JointZ[1]; jl = j1 - j0;
+                var tile = new Mesh();
+                for (int t = 0; t < tris; t++)
+                {
+                    Vector3 a = m.P[m.T[3 * t]], b = m.P[m.T[3 * t + 1]], c = m.P[m.T[3 * t + 2]];
+                    float cz = (a.Z + b.Z + c.Z) / 3f;
+                    if (cz <= j0 || cz >= j1) continue;
+                    for (int k = -1; k <= 1; k++)
+                    {
+                        var o = new Vector3(0f, 0f, k * jl);
+                        tile.T.Add(tile.P.Count); tile.P.Add(a + o); tile.T.Add(tile.P.Count); tile.P.Add(b + o); tile.T.Add(tile.P.Count); tile.P.Add(c + o);
+                    }
+                }
+                if (tile.T.Count > 0) bvhMid = new Bvh(tile); else jl = 0f;
+            }
             var edges = new EdgeGrid(m, face);
 
             var baseC = new Vector3[texels]; var rough = new float[texels]; var metal = new float[texels];
@@ -382,7 +427,8 @@ namespace ModuleOverhaul.Models
                 {
                     int i = y * size + x, t = tri[i];
                     if (t < 0) continue;
-                    float w1 = bary[i].X, w2 = bary[i].Y, w0 = 1f - w1 - w2;
+                    float w1 = MathF.Max(0f, bary[i].X), w2 = MathF.Max(0f, bary[i].Y), w0 = MathF.Max(0f, 1f - bary[i].X - bary[i].Y);
+                    { float ws = w0 + w1 + w2; w0 /= ws; w1 /= ws; w2 /= ws; }   // a texel centre just outside its triangle samples the triangle's edge, not the air beside it
                     int ia = m.T[3 * t], ib = m.T[3 * t + 1], ic = m.T[3 * t + 2];
                     var p = m.P[ia] * w0 + m.P[ib] * w1 + m.P[ic] * w2;
                     var nrm = m.N[ia] * w0 + m.N[ib] * w1 + m.N[ic] * w2;
@@ -390,10 +436,25 @@ namespace ModuleOverhaul.Models
                     var muv = m.UV[ia] * w0 + m.UV[ib] * w1 + m.UV[ic] * w2;   // metres, chart-local
                     var f = finishes[Math.Clamp(m.Sub[t], 0, finishes.Length - 1)];
 
-                    float occ = Occlusion(bvh, p + face[t] * 0.0004f, nrm, rays, rng);
+                    var from = p;
+                    if (m.JointZ != null)
+                    {
+                        // Right at a joint plane the neighbouring kit piece is the wrong company: a buried face would read
+                        // open along its last row of texels, a pale line round every stacked piece. Sample 4 mm inside.
+                        const float inside = 0.004f;
+                        float cz = (m.P[ia].Z + m.P[ib].Z + m.P[ic].Z) / 3f;
+                        foreach (float jz in m.JointZ)
+                            if (MathF.Abs(p.Z - jz) < inside) from.Z = jz + (cz >= jz ? inside : -inside);
+                    }
+                    float tz = (m.P[ia].Z + m.P[ib].Z + m.P[ic].Z) / 3f;
+                    bool mid = jl > 0f && tz > j0 && tz < j1, after = jl > 0f && tz >= j1;
+                    float lap = mid ? Math.Clamp((p.Z - j0) / jl, 0f, 1f) : 0f;
+                    var back = new Vector3(0f, 0f, jl);
+                    float occ = Occlusion(mid ? bvhMid : bvh, from + face[t] * 0.0004f, nrm, rays, rng, face[t]);
                     float edge = edges.Proximity(p, face[t]);
                     float scratch = Scratches(muv, seed + m.Sub[t] * 31);
-                    float broad = Fbm(p * 40f, seed), fine = Fbm(p * 400f, seed + 5);
+                    float broad = after ? Fbm((p - back) * 40f, seed) : mid ? Fbm(p * 40f, seed) * (1f - lap) + Fbm((p - back) * 40f, seed) * lap : Fbm(p * 40f, seed);
+                    float fine = Fbm(p * 400f, seed + 5);
                     float s = Math.Clamp(MathF.Pow(edge, 1.4f) * 1.05f + (broad - 0.5f) * 0.35f + scratch * 0.55f, 0f, 1f);
                     float rubbed = f.WearBoost != null ? f.WearBoost(p, nrm) : 0f;    // rubbed parts: worn through first, polished bright
                     if (rubbed > 0f) s = Math.Clamp(s + rubbed * (0.75f + 0.5f * broad), 0f, 1f);
@@ -437,7 +498,20 @@ namespace ModuleOverhaul.Models
                             break;
                     }
 
-                    if (f.Pattern != null) { var pt = f.Pattern(muv); col *= pt.Mul; sm += pt.Smooth; h += pt.Height; }
+                    if (f.Pattern != null)
+                    {
+                        var pt = f.Pattern(muv);
+                        if (mid || after)
+                        {
+                            // Planar uv carries z in u on faces that look along x, in v on faces that look along y.
+                            var fa = Vector3.Abs(face[t]);
+                            var shift = fa.X >= fa.Y && fa.X >= fa.Z ? new Vector2(jl, 0f) : fa.Y >= fa.Z ? new Vector2(0f, jl) : Vector2.Zero;
+                            var pb = f.Pattern(muv - shift);
+                            float k = after ? 1f : lap;
+                            pt = (pt.Mul + (pb.Mul - pt.Mul) * k, pt.Smooth + (pb.Smooth - pt.Smooth) * k, pt.Height + (pb.Height - pt.Height) * k);
+                        }
+                        col *= pt.Mul; sm += pt.Smooth; h += pt.Height;
+                    }
                     if (f.Surface != null) { var su = f.Surface(muv, p, nrm); col = Linear(su.Colour) * (0.9f + 0.1f * occ); sm = su.Smooth; me = 0f; h = su.Height; }
                     baseC[i] = col; rough[i] = 1f - Math.Clamp(sm, 0.02f, 0.98f); metal[i] = Math.Clamp(me, 0f, 1f);
                     ao[i] = occ; height[i] = h; wearG[i] = f.TankPaint ? s : 0f; paint[i] = f.TankPaint ? f.PaintMask : 0f;
@@ -486,6 +560,29 @@ namespace ModuleOverhaul.Models
                 have = grown;
             }
 
+            // Then carry the nearest chart's values over the rest of the atlas (along rows, then columns), so no mip or
+            // filter ever blends a chart's edge with an empty, lighter background: that showed as a pale outline round
+            // every dark part (user, 2026-12-28).
+            {
+                void Copy(int i, int j) { baseC[i] = baseC[j]; rough[i] = rough[j]; metal[i] = metal[j]; ao[i] = ao[j]; wearG[i] = wearG[j]; paint[i] = paint[j]; grime[i] = grime[j]; nx[i] = 0f; ny[i] = 0f; }
+                var filled = (bool[])have.Clone();
+                for (int y = 0; y < size; y++)
+                {
+                    int last = -1;
+                    for (int x = 0; x < size; x++) { int i = y * size + x; if (have[i]) last = i; else if (last >= 0) { Copy(i, last); filled[i] = true; } }
+                    last = -1;
+                    for (int x = size - 1; x >= 0; x--) { int i = y * size + x; if (have[i]) last = i; else if (last >= 0 && !filled[i]) { Copy(i, last); filled[i] = true; } }
+                }
+                for (int x = 0; x < size; x++)
+                {
+                    int last = -1;
+                    for (int y = 0; y < size; y++) { int i = y * size + x; if (filled[i]) last = i; else if (last >= 0) { Copy(i, last); } }
+                    last = -1;
+                    for (int y = size - 1; y >= 0; y--) { int i = y * size + x; if (filled[i]) last = i; else if (last >= 0) { Copy(i, last); filled[i] = true; } }
+                }
+                for (int i = 0; i < texels; i++) have[i] = true;
+            }
+
             if (Environment.GetEnvironmentVariable("BAKE_DEBUG") == "1")
             {
                 var sum = new Dictionary<int, (double Ao, int N, int Dark)>();
@@ -508,7 +605,7 @@ namespace ModuleOverhaul.Models
 
         // ------------------------------------------------------------------ pieces
 
-        private static float Occlusion(Bvh bvh, Vector3 o, Vector3 n, int rays, Random rng)
+        private static float Occlusion(Bvh bvh, Vector3 o, Vector3 n, int rays, Random rng, Vector3 faceN = default)
         {
             if (rays <= 0) return 1f;
             var t1 = MathF.Abs(n.X) < 0.9f ? Vector3.Normalize(Vector3.Cross(n, Vector3.UnitX)) : Vector3.Normalize(Vector3.Cross(n, Vector3.UnitY));
@@ -521,6 +618,9 @@ namespace ModuleOverhaul.Models
                 float u = (k + (float)rng.NextDouble()) / rays, a = 2f * MathF.PI * (k * 0.618034f + rot);
                 float r = MathF.Sqrt(u);
                 var d = t1 * (r * MathF.Cos(a)) + t2 * (r * MathF.Sin(a)) + n * MathF.Sqrt(Math.Max(0f, 1f - u));
+                // A ray that dips under the texel's own flat face (the smooth normal leans off it on a faceted round) would
+                // hit the facet next door at once: a false shadow everywhere but at open ends, which showed as pale rings.
+                if (faceN != default && Vector3.Dot(d, faceN) < 0.05f) continue;
                 float t = bvh.Cast(o, d, AoDistance);
                 if (t < AoDistance) hit += 1f - 0.6f * (t / AoDistance);
             }
@@ -609,6 +709,14 @@ namespace ModuleOverhaul.Models
                         if (Vector3.Dot(n1, n2) > SharpCos) continue;
                     }
                     int c = l[0];
+                    if (m.JointZ != null)
+                    {
+                        // An edge lying in a plane where stacked pieces butt is inside the finished part, not a corner that wears.
+                        Vector3 ja = m.P[m.T[c]], jb = m.P[m.T[(c / 3) * 3 + (c % 3 + 1) % 3]];
+                        bool onJoint = false;
+                        foreach (float jz in m.JointZ) if (MathF.Abs(ja.Z - jz) < 0.001f && MathF.Abs(jb.Z - jz) < 0.001f) onJoint = true;
+                        if (onJoint) continue;
+                    }
                     Vector3 a = m.P[m.T[c]], b = m.P[m.T[(c / 3) * 3 + (c % 3 + 1) % 3]];
                     int s = segs.Count;
                     segs.Add((a, b, n1, n2));

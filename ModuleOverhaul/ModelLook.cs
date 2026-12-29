@@ -42,7 +42,7 @@ namespace ModuleOverhaul
         /// <summary>The drawn model of a part, if it has one (battle: the smoke launcher muzzle).</summary>
         internal static Transform LookOf(Radio radio) => radio != null && entries.TryGetValue(radio.Pointer, out var e) && e.Look != null ? e.Look.transform : null;
 
-        internal static bool Has(Parts.Def def) => def != null && (def.Kind == ModuleKind.Battery || def.Kind == ModuleKind.DriverControls || def.Kind == ModuleKind.Radio || def.Kind == ModuleKind.SmokeLauncher || def.Kind == ModuleKind.Extinguisher || def.Fcs == FcsType.Mechanical || def.Fcs == FcsType.Electronic || def.Fcs == FcsType.Digital || def.Kind == ModuleKind.Stabiliser || def.Kind == ModuleKind.Radiator || def.Kind == ModuleKind.Recuperator || def.Kind == ModuleKind.Turbo || def.Kind == ModuleKind.Intercooler || def.Kind == ModuleKind.AirFilter || def.Kind == ModuleKind.LaserWarning || def.Kind is ModuleKind.ApsRadar or ModuleKind.ApsControl or ModuleKind.ApsLauncher);
+        internal static bool Has(Parts.Def def) => def != null && (def.Kind == ModuleKind.Battery || def.Kind == ModuleKind.DriverControls || def.Kind == ModuleKind.Radio || def.Kind == ModuleKind.SmokeLauncher || def.Kind == ModuleKind.Extinguisher || def.Fcs == FcsType.Mechanical || def.Fcs == FcsType.Electronic || def.Fcs == FcsType.Digital || def.Kind == ModuleKind.Stabiliser || def.Kind == ModuleKind.Radiator || def.Kind == ModuleKind.Turbo || def.Kind == ModuleKind.Intercooler || def.Kind == ModuleKind.AirFilter || def.Kind == ModuleKind.LaserWarning || def.Kind is ModuleKind.ApsRadar or ModuleKind.ApsControl or ModuleKind.ApsLauncher);
 
         internal static void Track(Radio radio, Parts.Def def)
         {
@@ -75,7 +75,6 @@ namespace ModuleOverhaul
             if (def.Kind == ModuleKind.SmokeLauncher) return ("smoke launcher", Models.SmokeModel.Build, Bake.Smoke);
             if (def.Kind == ModuleKind.Radio) { var v = def.Rdo; return ("radio " + v, () => Models.RadioModel.Build(v), Bake.Radio); }
             if (def.Kind == ModuleKind.Radiator) { var v = def.Rad; return ("radiator " + v, () => Models.RadiatorModel.Build(v), Bake.Radiator); }
-            if (def.Kind == ModuleKind.Recuperator) return ("recuperator", Models.RecuperatorModel.Build, Bake.Recuperator);
             if (def.Kind == ModuleKind.Turbo) return ("turbocharger", Models.TurboModel.Build, Bake.Turbo);
             if (def.Kind == ModuleKind.Intercooler) return ("intercooler", Models.IntercoolerModel.Build, Bake.Intercooler);
             if (def.Kind == ModuleKind.ApsRadar)
@@ -102,6 +101,8 @@ namespace ModuleOverhaul
             TurbineModel.Prewarm();
             PistonModel.Prewarm();
             FuelTankLook.Prewarm();
+            DriveshaftLook.Prewarm();
+            TransmissionLook.Prewarm();
             foreach (var d in Parts.All)
             {
                 if (!Has(d)) continue;
@@ -171,7 +172,7 @@ namespace ModuleOverhaul
             if (Mathf.Abs(ls.x) < 1e-5f || Mathf.Abs(ls.y) < 1e-5f || Mathf.Abs(ls.z) < 1e-5f) return;
             if (e.Look == null) Create(e);
             BakedLook.PlaceLook(e.Look.transform, e.Radio); // world scale 1 (the model is in metres), turned and mirrored as the game's own model
-            if (e.Def.Kind is ModuleKind.Radiator or ModuleKind.Recuperator or ModuleKind.Turbo or ModuleKind.Intercooler || e.Def.Kind == ModuleKind.Battery && e.Def.MaxSize != Vector3.zero) Stretch(e.Look.transform, e.Radio, e.Def, e.Bat);   // resizable: the model follows the part
+            if (e.Def.Kind is ModuleKind.Radiator or ModuleKind.Turbo or ModuleKind.Intercooler || e.Def.Kind == ModuleKind.Battery && e.Def.MaxSize != Vector3.zero) Stretch(e.Look.transform, e.Radio, e.Def, e.Bat);   // resizable: the model follows the part
             BakedLook.SyncHighlight(e.Renderer, e.Radio);
             if (!e.Built)
             {
@@ -258,7 +259,7 @@ namespace ModuleOverhaul
         private static void Stretch(Transform look, Radio radio, Parts.Def def, Models.BatteryModel.Variant bat)
         {
             var w = Era.WorldSize(radio);
-            var s = def.Kind == ModuleKind.Recuperator ? Models.RecuperatorModel.ModelSize() : def.Kind == ModuleKind.Battery ? Bat.Size(bat)
+            var s = def.Kind == ModuleKind.Battery ? Bat.Size(bat)
                   : def.Kind == ModuleKind.Turbo ? Models.TurboModel.ModelSize() : def.Kind == ModuleKind.Intercooler ? Models.IntercoolerModel.ModelSize() : Models.RadiatorModel.ModelSize(def.Rad);
             if (s.X <= 0f || s.Y <= 0f || s.Z <= 0f) return;
             if (def.Kind == ModuleKind.Turbo)
