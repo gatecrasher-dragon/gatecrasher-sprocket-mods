@@ -52,7 +52,7 @@ namespace AmmoOverhaul
 
         // ------------------------------------------------------------------ magazine placement
 
-        private static bool LocalBox(Transform frame, Transform root, string namePrefix, out Vector3 lo, out Vector3 hi)
+        internal static bool LocalBox(Transform frame, Transform root, string namePrefix, out Vector3 lo, out Vector3 hi)
         {
             lo = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
             hi = new Vector3(float.MinValue, float.MinValue, float.MinValue);
@@ -128,14 +128,60 @@ namespace AmmoOverhaul
         }
 
         /// <summary>The magazine feeding the gun of this rack finder: the nearest one.</summary>
+        /// <summary>The ammo box a gun with several is drawing from, by its rack finder.</summary>
+        private static readonly Dictionary<IntPtr, MagazineEntry> activeBox = new();
+
         internal static MagazineEntry MagazineOf(VehicleAmmoRackFinder finder)
         {
             if (finder == null || !magazines.TryGetValue(finder.Pointer, out var list)) return null;
+            activeBox.TryGetValue(finder.Pointer, out var active);
+            MagazineEntry first = null;
             foreach (var m in list)
             {
-                try { if (m.Rack != null && m.Rack.behaviour != null) return m; } catch { }
+                try
+                {
+                    if (m.Rack == null || m.Rack.behaviour == null || !AmmoBelts.Feeds(m.Rack)) continue; // an ammo box feeds only through a belt that fits
+                    if (active != null && ReferenceEquals(m, active)) return m;
+                    first ??= m;
+                }
+                catch { }
             }
-            return null;
+            return first;
+        }
+
+        /// <summary>
+        /// Ammo boxes (user, 2026-12-29): a gun fed by two boxes swaps between them freely, with no reload, while the
+        /// box it turns to has rounds. Picks the box for the wanted type: one that holds only that type, else one whose
+        /// pattern has it, else the box in use while it has rounds, else any box with rounds.
+        /// </summary>
+        private static MagazineEntry PickBox(VehicleAmmoRackFinder finder, string want, MagazineEntry current)
+        {
+            try
+            {
+                if (finder == null || current?.Rack == null || !magazines.TryGetValue(finder.Pointer, out var list) || list.Count < 2) return current;
+                if (Magazines.StyleOf(current.Rack.shellSlotBlueprintSlot?.Blueprint) != MagazineStyle.Belt) return current;
+                int kind = want == null ? -1 : Array.IndexOf(AmmoKinds.Labels, want);
+                MagazineEntry best = null; int bestScore = 0;
+                foreach (var m in list)
+                {
+                    AmmoRackBehaviour b = null;
+                    try { b = m.Rack != null ? m.Rack.behaviour : null; } catch { }
+                    if (b == null || b.AmountStored <= 0 || !AmmoBelts.Feeds(m.Rack)) continue;
+                    bool mine = ReferenceEquals(m, current);
+                    int score = mine ? 2 : 1;
+                    if (want != null)
+                    {
+                        if (RackMix.IsMixed(b)) { if (kind >= 0 && RackMix.CountOf(b, kind) > 0) score += 10; }
+                        else if (AmmoSelect.LabelOf(b) == want) score += 20;
+                    }
+                    if (score > bestScore) { bestScore = score; best = m; }
+                }
+                if (best == null) return current;
+                if (!ReferenceEquals(best, current)) Plugin.Verb($"Autocannon: belt feed turned to ammo box '{best.Rack.name}'{(want != null ? $" for {want}" : "")}.");
+                activeBox[finder.Pointer] = best;
+                return best;
+            }
+            catch { return current; }
         }
 
         /// <summary>True when this load task belongs to an autocannon (its rack finder was refreshed as one).</summary>
@@ -213,6 +259,9 @@ namespace AmmoOverhaul
 
             string want = null;
             try { want = AmmoSelect.Want(task); } catch { }
+            // Two ammo boxes: turn to the one that holds what is wanted, at once.
+            var picked = PickBox(finder, want, mag);
+            if (picked != null && !ReferenceEquals(picked, mag)) { mag = picked; try { m = mag.Rack.behaviour; } catch { } }
             string have = AmmoSelect.LabelOf(m);
             bool typeOk = want == null || have == want || RackMix.IsMixed(m);
             // The AI weighs the magazine change before giving up a part-used magazine.
@@ -577,7 +626,7 @@ namespace AmmoOverhaul
                             var loadTask = task.TryCast<LoadTask>();
                             var magazine = loadTask != null ? MagazineOf(FinderOf(loadTask))?.Rack : null;
                             float gap = GapMetres(cannon, magazine);
-                            g.TooFar = EnforceGap != null && EnforceGap.Value && !float.IsNaN(gap) && gap > GapLimitMetres;
+                            g.TooFar = Magazines.StyleOf(slot) != MagazineStyle.Belt && EnforceGap != null && EnforceGap.Value && !float.IsNaN(gap) && gap > GapLimitMetres;
                             Plugin.Logger.LogInfo($"Autocannon '{g.Name}': magazine gap {(float.IsNaN(gap) ? "unknown" : $"{gap * 100f:0.#} cm")} (limit {GapLimitMetres * 100f:0.#} cm" +
                                                   $"{(g.TooFar ? ", too far: the gun cannot fire" : "")}).");
                         }

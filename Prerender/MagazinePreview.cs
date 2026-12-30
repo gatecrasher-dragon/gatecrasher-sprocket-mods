@@ -250,12 +250,13 @@ static class MagazineModel
     /// through place (into the scene, in its units); unitsPerMetre is the scene's scale. Surface UVs are the
     /// scene position; strip v is the length along the edge times edgeVPerUnit. Returns the strip count.
     /// </summary>
-    public static int Append(LitMesh o, Body g, Func<Vector3, Vector3> place, float unitsPerMetre, int surfaceMaterial, int edgeMaterial, float edgeVPerUnit)
+    public static int Append(LitMesh o, Body g, Func<Vector3, Vector3> place, float unitsPerMetre, int surfaceMaterial, int edgeMaterial, float edgeVPerUnit, float smoothDeg = 0f)
     {
         float u = unitsPerMetre, k = Math.Clamp(g.K, 0.5f, 1.6f);
         var v = new List<Vector3>(g.V.Count);
         foreach (var p in g.V) v.Add(place(p));
         var tris = g.T;
+        int first = o.P.Count;
 
         Vector2 Uv(Vector3 p, Vector3 n)
         {
@@ -300,6 +301,26 @@ static class MagazineModel
                 list.Add(i0 < i1 ? (p, q, opp, f) : (q, p, opp, f));
             }
             Edge(ia, ib, a, b, c); Edge(ib, ic, b, c, a); Edge(ic, ia, c, a, b);
+        }
+
+        // Magazines.BuildMesh's smooth shading: a corner takes the average of the faces round its point within the angle.
+        if (smoothDeg > 0f)
+        {
+            float cos = MathF.Cos(smoothDeg * MathF.PI / 180f);
+            var at = new Dictionary<int, List<Vector3>>();
+            foreach (var fc in faces)
+                foreach (var p in new[] { fc.a, fc.b, fc.c })
+                {
+                    int id = Id(p);
+                    if (!at.TryGetValue(id, out var ns)) at[id] = ns = new List<Vector3>(6);
+                    ns.Add(fc.n);
+                }
+            for (int j = 0; j < faces.Count * 6; j++)
+            {
+                Vector3 n = faces[j / 6].n, sum = Vector3.Zero;
+                foreach (var m in at[Id(o.P[first + j])]) if (Vector3.Dot(m, n) >= cos) sum += m;
+                if (sum.LengthSquared() > 1e-10f) o.N[first + j] = Vector3.Normalize(sum) * (j % 6 < 3 ? 1f : -1f);
+            }
         }
 
         static bool Inside(Vector3 p, Vector3 a, Vector3 b, Vector3 c, Vector3 n)

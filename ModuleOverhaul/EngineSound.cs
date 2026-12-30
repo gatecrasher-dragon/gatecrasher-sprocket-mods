@@ -147,10 +147,107 @@ namespace ModuleOverhaul
                         return;
                     }
                     pending.Remove(__instance.Pointer);
-                    var set = Resolve(key);
-                    if (set != null) Apply(__instance, engine, set, key);
+                    Switch(__instance, engine, key);
                 }
                 catch (Exception e) { Plugin.Logger.LogError($"Engine sound failed: {e.Message}"); pending.Remove(__instance.Pointer); }
+            }
+
+            /// <summary>After the first pick: follows the engine's type when the player changes it (fuel, strokes,
+            /// layout), to another set or back to the vanilla sound.</summary>
+            private static void Postfix(EngineAudioController __instance)
+            {
+                if (applied.Count == 0 || !applied.TryGetValue(__instance.Pointer, out var was)) return;
+                try
+                {
+                    IntPtr engine = Raw.P(__instance.Pointer, AcEngine);
+                    string key = TypeOfBehaviour(engine);
+                    if (key == null || string.Equals(key, was, StringComparison.OrdinalIgnoreCase)) return;
+                    Switch(__instance, engine, key);
+                }
+                catch (Exception e) { Plugin.Logger.LogError($"Engine sound change failed: {e.Message}"); applied.Remove(__instance.Pointer); }
+            }
+        }
+
+        /// <summary>The controller's own vanilla setup, kept from before any change of ours.</summary>
+        private sealed class Original
+        {
+            public Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<AudioClip> Running;
+            public AudioClip A, B, Idle, Start, Stop, Acc;
+            public bool IdleLoop, StartLoop, StopLoop, AccLoop;
+            public float AccVolume, PitchMultiplier;
+            public Sprocket.Range AccMapping, PitchMapping, PitchRange;
+        }
+
+        private static readonly Dictionary<IntPtr, Original> originals = new();
+        private static readonly Dictionary<IntPtr, string> applied = new();   // controller -> type key it now sounds as
+
+        private static Original Keep(EngineAudioController c)
+        {
+            if (originals.TryGetValue(c.Pointer, out var o)) return o;
+            if (originals.Count > 1024) originals.Clear();
+            o = new Original
+            {
+                Running = c.runningClips,
+                A = c.runningA?.requestedClip, B = c.runningB?.requestedClip, Idle = c.idle?.requestedClip,
+                Start = c.startup?.requestedClip, Stop = c.shutdown?.requestedClip, Acc = c.accelerate?.requestedClip,
+                IdleLoop = c.idle?.loop ?? true, StartLoop = c.startup?.loop ?? false, StopLoop = c.shutdown?.loop ?? false, AccLoop = c.accelerate?.loop ?? true,
+                AccVolume = c.accelerate?.volumeMultiplier ?? 1f, PitchMultiplier = c.pitchMultiplier,
+                AccMapping = c.accelerationVolumeMapping, PitchMapping = c.pitchRPMMapping, PitchRange = c.pitchRange,
+            };
+            originals[c.Pointer] = o;
+            return o;
+        }
+
+        /// <summary>Puts the controller's vanilla setup back; channels playing one of our clips go back to the vanilla
+        /// clip it stood in for.</summary>
+        private static void Restore(EngineAudioController c, Original o)
+        {
+            var back = new Dictionary<IntPtr, AudioClip>();
+            void Back(AudioClip now, AudioClip was) { if (now != null && was != null && now.Pointer != was.Pointer) back.TryAdd(now.Pointer, was); }
+            var cur = c.runningClips;
+            if (cur != null && o.Running != null)
+                for (int i = 0; i < Math.Min(cur.Length, o.Running.Length); i++) Back(cur[i], o.Running[i]);
+            c.runningClips = o.Running;
+            if (c.runningA != null) { Back(c.runningA.requestedClip, o.A); c.runningA.requestedClip = o.A; }
+            if (c.runningB != null) { Back(c.runningB.requestedClip, o.B); c.runningB.requestedClip = o.B; }
+            if (c.idle != null) { Back(c.idle.requestedClip, o.Idle); c.idle.requestedClip = o.Idle; c.idle.loop = o.IdleLoop; }
+            if (c.startup != null) { Back(c.startup.requestedClip, o.Start); c.startup.requestedClip = o.Start; c.startup.loop = o.StartLoop; }
+            if (c.shutdown != null) { Back(c.shutdown.requestedClip, o.Stop); c.shutdown.requestedClip = o.Stop; c.shutdown.loop = o.StopLoop; }
+            if (c.accelerate != null) { Back(c.accelerate.requestedClip, o.Acc); c.accelerate.requestedClip = o.Acc; c.accelerate.loop = o.AccLoop; c.accelerate.volumeMultiplier = o.AccVolume; }
+            c.accelerationVolumeMapping = o.AccMapping;
+            c.pitchRPMMapping = o.PitchMapping;
+            c.pitchRange = o.PitchRange;
+            c.pitchMultiplier = o.PitchMultiplier;
+            spoolControllers.Remove(c.Pointer);
+            SwapPlaying(c, back);
+        }
+
+        /// <summary>The controller sounds as the given type: vanilla first, then the type's set if it has one.</summary>
+        private static void Switch(EngineAudioController c, IntPtr engine, string key)
+        {
+            var o = Keep(c);
+            bool wasOurs = applied.TryGetValue(c.Pointer, out var was) && Resolve(was) != null;
+            if (applied.Count > 1024) applied.Clear();
+            applied[c.Pointer] = key;
+            if (wasOurs) Restore(c, o);
+            var set = Resolve(key);
+            if (set != null) Apply(c, engine, set, key);
+            else if (wasOurs) Plugin.Verb($"Engine sound: {key} (vanilla).");
+        }
+
+        /// <summary>Channels already playing a clip in the map switch to its counterpart at the same point in the loop.</summary>
+        private static void SwapPlaying(EngineAudioController c, Dictionary<IntPtr, AudioClip> map)
+        {
+            if (map.Count == 0) return;
+            foreach (var ch in new[] { c.aChannel, c.bChannel, c.cChannel })
+            {
+                var src = ch?.source;
+                var now = src?.clip;
+                if (now == null || !map.TryGetValue(now.Pointer, out var to)) continue;
+                bool playing = src.isPlaying;
+                float t = to.length > 0f ? src.time % to.length : 0f;
+                src.clip = to;
+                if (playing) { src.time = t; src.Play(); src.time = t; }
             }
         }
 
@@ -168,18 +265,54 @@ namespace ModuleOverhaul
 
         private static void Apply(EngineAudioController c, IntPtr engine, EngineSoundSet set, string key)
         {
+            // Every vanilla clip replaced, against its replacement: used for the layers the set gives no clip of its
+            // own (the acceleration layer) and for channels already playing a vanilla clip.
+            var swap = new Dictionary<IntPtr, AudioClip>();
+            var found = new List<string>();
+            void Note(AudioClip from, AudioClip to)
+            {
+                if (from == null || to == null || from.Pointer == to.Pointer) return;
+                if (swap.TryAdd(from.Pointer, to)) found.Add($"{from.name} -> {to.name}");
+            }
             var running = c.runningClips;
             if (set.Running != null && set.Running.Length > 0 && running != null)
             {
+                // A new array: the vanilla one may be shared with other engines, and is kept to switch back to.
+                var mine = new AudioClip[running.Length];
                 for (int i = 0; i < running.Length; i++)
-                    running[i] = set.Running[Math.Min(set.Running.Length - 1, i * set.Running.Length / Math.Max(1, running.Length))];
-                if (c.runningA != null) c.runningA.requestedClip = set.Running[0];
-                if (c.runningB != null) c.runningB.requestedClip = set.Running[0];
+                {
+                    var ours = set.Running[Math.Min(set.Running.Length - 1, i * set.Running.Length / Math.Max(1, running.Length))];
+                    Note(running[i], ours);
+                    mine[i] = ours;
+                }
+                c.runningClips = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<AudioClip>(mine);
+                if (c.runningA != null) { Note(c.runningA.requestedClip, set.Running[0]); c.runningA.requestedClip = set.Running[0]; }
+                if (c.runningB != null) { Note(c.runningB.requestedClip, set.Running[0]); c.runningB.requestedClip = set.Running[0]; }
             }
-            if (set.Idle != null && c.idle != null) { c.idle.requestedClip = set.Idle; c.idle.loop = true; }
-            if (set.Start != null && c.startup != null) { c.startup.requestedClip = set.Start; c.startup.loop = false; }
-            if (set.Stop != null && c.shutdown != null) { c.shutdown.requestedClip = set.Stop; c.shutdown.loop = false; }
-            if (set.Rev != null && c.accelerate != null) { c.accelerate.requestedClip = set.Rev; c.accelerate.loop = true; }
+            if (set.Idle != null && c.idle != null) { Note(c.idle.requestedClip, set.Idle); c.idle.requestedClip = set.Idle; c.idle.loop = true; }
+            if (set.Start != null && c.startup != null) { Note(c.startup.requestedClip, set.Start); c.startup.requestedClip = set.Start; c.startup.loop = false; }
+            if (set.Stop != null && c.shutdown != null) { Note(c.shutdown.requestedClip, set.Stop); c.shutdown.requestedClip = set.Stop; c.shutdown.loop = false; }
+            if (c.accelerate != null)
+            {
+                // The acceleration layer plays over the running loops while the engine speeds up. With no rev of its
+                // own, a set plays its own version of whatever vanilla clip the layer had (else its highest loop),
+                // so no vanilla sound is left under ours.
+                var old = c.accelerate.requestedClip;
+                AudioClip ours = set.Rev
+                    ?? (old != null && swap.TryGetValue(old.Pointer, out var mapped) ? mapped : null)
+                    ?? (set.Running != null && set.Running.Length > 0 ? set.Running[Math.Max(0, set.Running.Length - 2)] : null);
+                if (ours != null) { Note(old, ours); c.accelerate.requestedClip = ours; c.accelerate.loop = true; }
+                // Without a rev of its own the layer would only double the running loop (user, 2026-12-30: "it simply
+                // overlays the current engine sound, doubling it"): silence it.
+                if (set.Rev == null)
+                {
+                    c.accelerate.volumeMultiplier = 0f;
+                    c.accelerationVolumeMapping = new Sprocket.Range(0f, 0f);
+                }
+            }
+            // Channels already playing a vanilla clip switch to ours at the same point in the loop.
+            SwapPlaying(c, swap);
+            if (found.Count > 0) Plugin.Verb($"Engine sound {key}: vanilla clips replaced: {string.Join(", ", found)}.");
             if (!set.KeepPitch)
             {
             float max = Math.Max(100f, new EngineBehaviour(engine).MaxRPM);
@@ -195,6 +328,8 @@ namespace ModuleOverhaul
         {
             if (spoolControllers.Count > 1024) spoolControllers.Clear();
             if (seen.Count > 4096) seen.Clear();
+            if (applied.Count > 1024) applied.Clear();
+            if (originals.Count > 1024) originals.Clear();
         }
     }
 }

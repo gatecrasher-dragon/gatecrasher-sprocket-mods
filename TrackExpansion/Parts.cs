@@ -46,6 +46,10 @@ namespace TrackExpansion
                 Description = "M26 Pershing road wheel.", Asset = "m26-road-wheel", Kind = Kind.Wheel,
                 StandInMesh = WheelMesh, StandInMaterial = WheelMat,
                 Fields = WheelFields(false, 660, 152, 1.0f, 1.0f, 0.2f, 0.15f), Diameter = 0.660f, Width = 0.152f },
+            new Def { Guid = "7e1a3c52-9d40-4b8e-a6f1-2c0d5e8b4a12", Name = "teT34SteelRoadWheel", Title = "T-34 Steel Road Wheel",
+                Description = "T-34 all-steel road wheel, Stalingrad type.", Asset = "t34-steel", Kind = Kind.Wheel,
+                StandInMesh = WheelMesh, StandInMaterial = WheelMat,
+                Fields = WheelFields(false, 1000, 212, 1.0f, 1.0f, 0.0f, 0.15f), Diameter = 1.000f, Width = 0.212f },
             new Def { Guid = "7e1a3c52-9d40-4b8e-a6f1-2c0d5e8b4a0a", Name = "teBradleyRoadWheel", Title = "M2 Bradley Road Wheel",
                 Description = "M2 Bradley road wheel.", Asset = "bradley-road-wheel", Kind = Kind.Wheel,
                 StandInMesh = WheelMesh, StandInMaterial = WheelMat,
@@ -53,7 +57,7 @@ namespace TrackExpansion
             new Def { Guid = "7e1a3c52-9d40-4b8e-a6f1-2c0d5e8b4a03", Name = "teM26Sprocket", Title = "M26 Drive Sprocket",
                 Description = "M26 Pershing drive sprocket.", Asset = "m26-sprocket", Kind = Kind.Sprocket,
                 StandInMesh = SprocketMesh, StandInMaterial = SprocketMat,
-                Fields = WheelFields(true, 724, 568, 0.89f, 0.9f, 0.4f, 0.3f), Diameter = 0.724f, Width = 0.568f },
+                Fields = WheelFields(true, 724, 568, 0.89f, 0.797f, 0.4f, 0.3f), Diameter = 0.724f, Width = 0.568f },
             new Def { Guid = "7e1a3c52-9d40-4b8e-a6f1-2c0d5e8b4a04", Name = "teM26T80E1Track", Title = "T80E1 Track",
                 Description = "M26 Pershing T80E1 track link.", Asset = "m26-t80e1-link", Kind = Kind.Link,
                 StandInMesh = LinkMesh, StandInMaterial = LinkMat,
@@ -91,6 +95,34 @@ namespace TrackExpansion
                 Description = "Tiger II drive sprocket.", Asset = "tiger2-sprocket", Kind = Kind.Sprocket,
                 StandInMesh = SprocketMesh, StandInMaterial = SprocketMat,
                 Fields = WheelFields(true, 1000, 200, 0.89f, 0.9f, 0.4f, 0.3f), Diameter = 1.000f, Width = 0.200f },
+            new Def { Guid = "7e1a3c52-9d40-4b8e-a6f1-2c0d5e8b4a13", Name = "teT72Sprocket", Title = "T-72 Drive Sprocket",
+                Description = "T-72 drive sprocket.", Asset = "t72-sprocket", Kind = Kind.Sprocket,
+                StandInMesh = SprocketMesh, StandInMaterial = SprocketMat,
+                Fields = WheelFields(true, 700, 604, 0.89f, 0.794f, 0.4f, 0.3f), Diameter = 0.700f, Width = 0.604f },
+            new Def { Guid = "7e1a3c52-9d40-4b8e-a6f1-2c0d5e8b4a14", Name = "teT72RoadWheel", Title = "T-72 Road Wheel",
+                Description = "T-72 road wheel.", Asset = "t72-roadwheel", Kind = Kind.Wheel,
+                StandInMesh = WheelMesh, StandInMaterial = WheelMat,
+                Fields = WheelFields(false, 750, 156, 1.0f, 1.0f, 0.2f, 0.15f), Diameter = 0.750f, Width = 0.156f },
+            new Def { Guid = "7e1a3c52-9d40-4b8e-a6f1-2c0d5e8b4a15", Name = "teT55Sprocket", Title = "T-55 Drive Sprocket",
+                Description = "T-55 drive sprocket.", Asset = "t55-sprocket", Kind = Kind.Sprocket,
+                StandInMesh = SprocketMesh, StandInMaterial = SprocketMat,
+                Fields = WheelFields(true, 700, 604, 0.89f, 0.794f, 0.4f, 0.3f), Diameter = 0.700f, Width = 0.604f },
+            new Def { Guid = "7e1a3c52-9d40-4b8e-a6f1-2c0d5e8b4a16", Name = "teT55Idler", Title = "T-55 Idler",
+                Description = "T-55 idler.", Asset = "t55-idler", Kind = Kind.Wheel,
+                StandInMesh = WheelMesh, StandInMaterial = WheelMat,
+                Fields = WheelFields(false, 660, 170, 1.0f, 1.0f, 0.2f, 0.15f), Diameter = 0.660f, Width = 0.170f },
+            new Def { Guid = "7e1a3c52-9d40-4b8e-a6f1-2c0d5e8b4a17", Name = "teT64Sprocket", Title = "T-64 Drive Sprocket",
+                Description = "T-64 drive sprocket.", Asset = "t64-sprocket", Kind = Kind.Sprocket,
+                StandInMesh = SprocketMesh, StandInMaterial = SprocketMat,
+                Fields = WheelFields(true, 632, 330, 0.89f, 0.705f, 0.4f, 0.3f), Diameter = 0.632f, Width = 0.330f },
+            new Def { Guid = "7e1a3c52-9d40-4b8e-a6f1-2c0d5e8b4a18", Name = "teType90Sprocket", Title = "Type 90 Drive Sprocket",
+                Description = "Type 90 drive sprocket.", Asset = "type90-sprocket", Kind = Kind.Sprocket,
+                StandInMesh = SprocketMesh, StandInMaterial = SprocketMat,
+                Fields = WheelFields(true, 730, 380, 0.89f, 0.767f, 0.4f, 0.3f), Diameter = 0.730f, Width = 0.380f },
+            new Def { Guid = "7e1a3c52-9d40-4b8e-a6f1-2c0d5e8b4a19", Name = "teLeopard2Sprocket", Title = "Leopard 2 Drive Sprocket",
+                Description = "Leopard 2 drive sprocket.", Asset = "leopard2-sprocket", Kind = Kind.Sprocket,
+                StandInMesh = SprocketMesh, StandInMaterial = SprocketMat,
+                Fields = WheelFields(true, 744, 574, 0.89f, 0.744f, 0.4f, 0.3f), Diameter = 0.744f, Width = 0.574f },
             new Def { Guid = "7e1a3c52-9d40-4b8e-a6f1-2c0d5e8b4a10", Name = "teShermanT51Track", Title = "T51 Track",
                 Description = "M4 Sherman T51 smooth rubber block track link.", Asset = "sherman-t51-link", Kind = Kind.Link,
                 StandInMesh = LinkMesh, StandInMaterial = LinkMat,
@@ -182,6 +214,18 @@ namespace TrackExpansion
             return $"{s[..8]}-{s[8..12]}-{s[12..16]}-{s[16..20]}-{s[20..]}";
         }
 
+        /// <summary>Where our rebuilt sprockets seat the track: the game wraps the track's inner face at diameter/2 x
+        /// beltDepthFraction, and it belongs on the tooth root (user, 2026-12-29). Root radius over the part file's radius,
+        /// from each model's own root (Models\Vanilla*.cs).</summary>
+        private static readonly Dictionary<string, float> RootDepth = new()
+        {
+            ["cometSprocketWheel"] = 0.865f,      // 432.3 mm root, 1000 mm part
+            ["m4SprocketWheel"] = 0.793f,         // 261.6 mm root (gap centre 286.3 less 24.7), 660 mm part
+            ["strvM42SprocketWheel"] = 0.863f,    // 356.7 mm root, 827 mm part
+            ["tigerISprocketWheel"] = 0.896f,     // 448 mm root, 1000 mm part
+            ["valentineSprocketWheel"] = 0.878f,  // 439 mm root, 1000 mm part
+        };
+
         private static Def FromVanilla((string File, string Asset, string AltAsset, Kind Kind) v, string json)
         {
             string vName = Field(json, "name");
@@ -191,7 +235,10 @@ namespace TrackExpansion
                 Asset = v.Asset, AltAsset = v.AltAsset, Kind = v.Kind,
                 StandInMesh = Field(json, "meshGuid"), StandInMaterial = Field(json, "materialGuid"),
             };
-            d.Template = json;
+            if (RootDepth.TryGetValue(v.File, out var depth))
+                d.Template = System.Text.RegularExpressions.Regex.Replace(json, "\"beltDepthFraction\"\\s*:\\s*[0-9.]+",
+                    "\"beltDepthFraction\": " + depth.ToString(CultureInfo.InvariantCulture));
+            else d.Template = json;
             return d;
         }
 

@@ -12,7 +12,7 @@ namespace AmmoOverhaul
     {
         public const string Guid = "sprocket.ammooverhaul";
         public const string Name = "Ammunition Overhaul";
-        public const string Version = "1.1.4";
+        public const string Version = "1.1.5";
 
         internal static ManualLogSource Logger;
         internal static ConfigEntry<bool> VanillaRacksEnabled;
@@ -60,7 +60,7 @@ namespace AmmoOverhaul
             LauncherConfig.Bind(Config);
             AutocannonRules.Bind(Config);
             RackLod.Bind(Config);
-            AutocannonFeed.Bind(Config); MagazineArt.Bind(Config); MagazineDamage.Bind(Config); AutocannonFx.Bind(Config);
+            AutocannonFeed.Bind(Config); AmmoBelts.Bind(Config); MagazineArt.Bind(Config); MagazineDamage.Bind(Config); AutocannonFx.Bind(Config);
             LoadingZone.Bind(Config); LoadingPosition.Bind(Config);
             MissileWarheadConfig.Bind(Config);
             Migrations.Run(Config);

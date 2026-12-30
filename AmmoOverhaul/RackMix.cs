@@ -47,8 +47,36 @@ namespace AmmoOverhaul
         }
 
         /// <summary>Rounds per type in a rack of this capacity: the mix, capped, and the main type filling the rest.</summary>
-        internal static int[] Counts(AmmoRackBlueprint bp, ShellSlotBlueprint slot, int capacity)
+        /// <summary>An ammo box (magazine style Belt): its loadout is a repeating belt pattern, not counts (user, 2026-12-29).</summary>
+        internal static bool IsBelt(RackKind kind, ShellSlotBlueprint slot) => kind == RackKind.Magazine && Magazines.StyleOf(slot) == MagazineStyle.Belt;
+
+        /// <summary>
+        /// An ammo box's belt pattern, in firing order: the main type as many times as set (at least once), then each
+        /// other type; 1 AP and 2 HE give AP, HE, HE, repeated down the belt. Null when the box holds one type.
+        /// </summary>
+        internal static int[] Seq(AmmoRackBlueprint bp, ShellSlotBlueprint slot)
         {
+            var mix = MixOf(bp);
+            if (mix == null) return null;
+            int main = AmmoCapacity.AmmoTypeOf(bp, slot);
+            var seq = new List<int>();
+            for (int r = 0; r < Math.Max(1, main < mix.Length ? mix[main] : 1); r++) seq.Add(main);
+            bool other = false;
+            for (int k = 0; k < mix.Length && k < AmmoKinds.Count; k++)
+                if (k != main) for (int r = 0; r < mix[k]; r++) { seq.Add(k); other = true; }
+            return other ? seq.ToArray() : null;
+        }
+
+        internal static int[] Counts(AmmoRackBlueprint bp, ShellSlotBlueprint slot, int capacity, bool belt = false)
+        {
+            if (belt)
+            {
+                var bc = new int[AmmoKinds.Count];
+                var seq = Seq(bp, slot);
+                if (seq == null) bc[AmmoCapacity.AmmoTypeOf(bp, slot)] = capacity;
+                else for (int j = 0; j < capacity; j++) bc[seq[j % seq.Length]]++;
+                return bc;
+            }
             var c = new int[AmmoKinds.Count];
             int main = AmmoCapacity.AmmoTypeOf(bp, slot), used = 0;
             var mix = MixOf(bp);
@@ -116,6 +144,15 @@ namespace AmmoOverhaul
                 var kind = RackKinds.Of(rack);
                 if (MixOf(bp) == null || !Allowed(kind, rack, slot)) return null;
                 int n = models.Count;
+                bool belt = IsBelt(kind, slot);
+                if (belt)
+                {
+                    var pattern = Seq(bp, slot);
+                    if (pattern == null) return null;
+                    var bt = new int[n];
+                    for (int i = 0; i < n; i++) bt[i] = pattern[(n - 1 - i) % pattern.Length]; // the highest index fires first
+                    return bt;
+                }
                 var counts = Counts(bp, slot, n);
                 int main = AmmoCapacity.AmmoTypeOf(bp, slot);
                 var types = new int[n];
@@ -168,6 +205,8 @@ namespace AmmoOverhaul
         internal sealed class Live
         {
             public int[] Counts, Initial;
+            /// <summary>An ammo box's repeating belt pattern, in firing order (null: not an ammo box).</summary>
+            public int[] Seq;
             public ProjectileTypeID[] Ids;
             public bool[] Has;
             public bool Magazine;
@@ -193,7 +232,10 @@ namespace AmmoOverhaul
                 var slot = rack.shellSlotBlueprintSlot?.Blueprint;
                 var kind = RackKinds.Of(rack);
                 if (MixOf(bp) == null || !Allowed(kind, rack, slot)) { plain.Add(b.Pointer); return; }
-                var counts = Counts(bp, slot, b.Capacity);
+                bool belt = IsBelt(kind, slot);
+                var beltSeq = belt ? Seq(bp, slot) : null;
+                if (belt && beltSeq == null) { plain.Add(b.Pointer); return; }
+                var counts = Counts(bp, slot, b.Capacity, belt);
                 int main = AmmoCapacity.AmmoTypeOf(bp, slot);
                 var l = new Live { Ids = new ProjectileTypeID[AmmoKinds.Count], Has = new bool[AmmoKinds.Count], Magazine = kind == RackKind.Magazine, Name = rack.name };
                 var register = IProjectileTypeRegister.Instance;
@@ -220,6 +262,7 @@ namespace AmmoOverhaul
                     }
                 l.Counts = counts;
                 l.Initial = (int[])counts.Clone();
+                l.Seq = beltSeq;
                 live[b.Pointer] = l;
                 Plugin.Verb($"Mixed rack '{rack.name}': {Describe(counts)}{(l.Magazine ? " (magazine: even spread)" : "")}.");
             }
@@ -266,6 +309,14 @@ namespace AmmoOverhaul
         private static int Next(Live l, AmmoRackBehaviour b)
         {
             int best = -1;
+            if (l.Seq != null)
+            {
+                int start = 0, left = 0;
+                foreach (var n in l.Initial) start += n;
+                foreach (var n in l.Counts) left += n;
+                int k = l.Seq[Math.Max(0, start - left) % l.Seq.Length];
+                if (l.Counts[k] > 0) return k;
+            }
             if (l.Magazine)
             {
                 float most = -1f;

@@ -99,7 +99,7 @@ namespace ModuleOverhaul
                 "Engine speed the CVT holds: 0 = the engine's downshift speed, 1 = its maximum speed.");
             CvtRatioRate = cfg.Bind(s, "CVT ratio change rate", 1.5f, "How fast the CVT ratio may change, in ratio-fractions per second.");
             PivotFactor = cfg.Bind(s, "Neutral pivot speed (default)", 0.3f,
-                "Track speed in a neutral pivot, as a share of first gear's, for gearboxes that do not set their own (designer: Pivot speed %).");
+                "Track speed held in a neutral pivot, as a share of first gear's top speed, for gearboxes that do not set their own (designer: Pivot speed %).");
             RegenOffBrakeGain = cfg.Bind(s, "Steering brake gain", 8f, "How hard the inner brake works to hold the turn when regenerative steering is off.");
             ClutchBrakeLowSpeed = cfg.Bind(s, "Clutch-brake vanilla steering below speed", 16.1f,
                 "Below this speed (km/h) a clutch-brake transmission steers the vanilla way (steering clutch and brake), regenerative or not.");
@@ -429,10 +429,12 @@ namespace ModuleOverhaul
             public float CvtHigh;      // CVT: highest ratio (lowest speed)
             public float CvtLow;       // CVT: lowest ratio (top speed)
             public bool Pivot;         // neutral pivot this tick (double differential / CVT only), set by the driver postfix
+            public float PivotLimit = 1f; // neutral pivot: throttle ceiling's integral part (speed governor)
+            public float PivotBrake;   // neutral pivot: brake on both tracks when the throttle alone cannot hold the speed
             public bool ServiceBrake;  // driver is braking or holding stopped: vanilla brakes untouched
             public bool WasPivoting;   // last tick's action was Pivoting (for the log)
             public bool LowSpeed = true; // clutch-brake below the vanilla-steering speed (starts at rest)
-            public bool LoggedSetup;
+            public bool LoggedSetup, LoggedPivot;
         }
 
         [HarmonyPatch(typeof(TransmissionBlock), nameof(TransmissionBlock.GetBehaviour))]
@@ -474,7 +476,7 @@ namespace ModuleOverhaul
         // ClutchBraking / PowertrainBehaviour raw offsets (research-powertrain.md, research-drivetrain.md).
         private const int SteerTarget = 0x1C, LeftState = 0x20, RightState = 0x30, Outputs = 0x40, SteerBuildup = 0xD8, TransmissionField = 0xD0;
         private const int Ks = 0x100, Cap = 0x104, MainEngaged = 0x1F8, LeftEngaged = 0x1F9, RightEngaged = 0x1FA, LeftBrake = 0x1FC, RightBrake = 0x200;
-        private const int ClutchInternal = 0x1B8, IdealGear = 0x40;
+        private const int ClutchInternal = 0x1B8, IdealGear = 0x40, AppliedThrottle = 0xC8;
         private const int OutStride = 0x34, SprocketSpeed = 0x1C, BeltGroundVelocity = 0x3C;
         // TransmissionBehaviour: managed driveRatios 0x10, job 0x20 (driveGears ptr +0), externalState ptr 0x58, internalState ptr 0x68.
         private const int TbDriveRatios = 0x10, TbDriveGears = 0x20, TbExternal = 0x58, TbInternal = 0x68, ActiveRatio = 0x10, ActiveGear = 0x15;
@@ -535,9 +537,9 @@ namespace ModuleOverhaul
                     if (serviceBrake) { l.Brake = 0f; return; }
                     if (l.Pivot)
                     {
-                        // Neutral pivot through the steering link: gear in, every clutch in, no brakes.
+                        // Neutral pivot through the steering link: gear in, every clutch in, brakes only from the speed governor.
                         B(beh, MainEngaged, 1); B(beh, LeftEngaged, 1); B(beh, RightEngaged, 1);
-                        W(beh, LeftBrake, 0f); W(beh, RightBrake, 0f);
+                        W(beh, LeftBrake, l.PivotBrake); W(beh, RightBrake, l.PivotBrake);
                         return;
                     }
                     bool turning = Math.Abs(steer) > 0.05f;
@@ -640,14 +642,39 @@ namespace ModuleOverhaul
             }
 
             float left = l.BaseL, right = l.BaseR;
+            if (!(l.Pivot && turning)) { l.PivotLimit = 1f; l.PivotBrake = 0f; l.LoggedPivot = false; }
             if (l.Pivot && turning)
             {
-                // Neutral pivot: the tracks counter-rotate (outer forward, inner back) at the pivot share of first gear.
-                // Pivots start from rest in first gear. The pivot is torque-bound (the tracks scrub sideways long before
-                // the engine reaches its speed), so a deeper final drive pivots faster: the final drive x share slows it.
-                float k = l.Settings.Pivot;
-                left = l.BaseL * k; right = l.BaseR * k;
+                // Neutral pivot: the tracks counter-rotate (outer forward, inner back) in first gear's own final drive.
+                // The pivot share is a governed speed, not a gearing: the measured track speed is held at that share of
+                // first gear's top speed by a throttle ceiling, and by the brakes where idle alone turns the tank faster.
+                // (Scaling the final drive by the share ran backwards either way: a shallower drive pivots faster on a
+                // tank with power to spare, a deeper one on a tank without.)
                 if (rightInner) right = -right; else left = -left;
+                float wt = 0f;
+                IntPtr engine = IntPtr.Zero;
+                try { engine = l.Keep.Engine?.Pointer ?? IntPtr.Zero; } catch { }
+                float[] range = tb == IntPtr.Zero ? null : Range(tb);
+                IntPtr ls = P(beh, LeftState), rs = P(beh, RightState);
+                if (engine != IntPtr.Zero && range != null && ls != IntPtr.Zero && rs != IntPtr.Zero)
+                    wt = l.Settings.Pivot * F(engine, EngineMaxSpeed) / (range[1] * Math.Max(1e-4f, Math.Abs(l.BaseL)));
+                if (wt > 1e-3f)
+                {
+                    float w = 0.5f * (Math.Abs(F(ls, SprocketSpeed)) + Math.Abs(F(rs, SprocketSpeed)));
+                    float e = Math.Clamp((wt - w) / wt, -1f, 1f);
+                    l.PivotLimit = Math.Clamp(l.PivotLimit + 2f * e * dt, 0f, 1f);
+                    float ceiling = Math.Clamp(l.PivotLimit + 1.5f * e, 0f, 1f);
+                    if (F(beh, AppliedThrottle) > ceiling) W(beh, AppliedThrottle, ceiling);
+                    // Past 10% over with the throttle already cut: brake both tracks.
+                    float brake = Math.Clamp((w / wt - 1.1f) * 3f, 0f, 1f);
+                    l.PivotBrake += Math.Clamp(brake - l.PivotBrake, -4f * dt, 4f * dt);
+                    W(beh, LeftBrake, l.PivotBrake); W(beh, RightBrake, l.PivotBrake);
+                    if (!l.LoggedPivot && Plugin.Verbose.Value)
+                    {
+                        l.LoggedPivot = true;
+                        Plugin.Verb($"Drivetrain: pivot governed at {l.Settings.Pivot * 100f:0}% of first gear, sprocket speed {wt:0.##} (first gear ratio {range[1]:0.##}, final drive {Math.Abs(l.BaseL):0.##}).");
+                    }
+                }
             }
             else if (rho > 0f)
             {
@@ -713,7 +740,8 @@ namespace ModuleOverhaul
                 float target = op + Math.Clamp(l.Settings.HeldSpeed, 0f, 1f) * Math.Max(0f, max - op);
                 // Split shaft speed = sprocket speed x final drive; engine speed = split speed x ratio.
                 float split = 0.5f * (Math.Abs(F(ls, SprocketSpeed) * F(outs, 0)) + Math.Abs(F(rs, SprocketSpeed) * F(outs, OutStride)));
-                float want = split > 0.5f ? target / split : hi;
+                // A neutral pivot stays in the highest ratio (first gear): its speed is a share of first gear's.
+                float want = l.Pivot ? hi : split > 0.5f ? target / split : hi;
                 l.CvtWant = want; l.CvtHigh = hi; l.CvtLow = lo;
                 want = Math.Clamp(want, lo, hi);
                 float step = Math.Max(0.01f, l.Settings.Rate) * (hi - lo) * dt;

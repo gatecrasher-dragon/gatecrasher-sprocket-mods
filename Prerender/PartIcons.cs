@@ -93,7 +93,7 @@ static class PartIcons
     }
 
     /// <summary>Renders one icon (on black and on white for the alpha) and saves it under every name.</summary>
-    static void Icon(string o, string[] names, LitMesh mesh, IReadOnlyList<LitMaterial> mats, Vector3 dir, Vector3 focus, float r, List<(string, string, Image)> sheet)
+    internal static void Icon(string o, string[] names, LitMesh mesh, IReadOnlyList<LitMaterial> mats, Vector3 dir, Vector3 focus, float r, List<(string, string, Image)> sheet)
     {
         var view = new LitView(dir, 1f, focus);
         var black = LitRenderer.Render(mesh, mats, view, Size, Size, new V(0, 0, 0), new V(0, 0, 0), r);

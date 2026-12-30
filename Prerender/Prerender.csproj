@@ -22,6 +22,7 @@
     <Compile Include="..\ModuleOverhaul\BustleModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
     <Compile Include="..\ModuleOverhaul\BustleRules.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
     <Compile Include="..\AmmoOverhaul\SurfaceRelief.cs" Link="AmmoOverhaul\%(Filename)%(Extension)" />
+    <Compile Include="..\AmmoOverhaul\BeltPath.cs" Link="AmmoOverhaul\%(Filename)%(Extension)" />
     <Compile Include="..\ModuleOverhaul\EraModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
     <Compile Include="..\ModuleOverhaul\EraKit.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />
     <Compile Include="..\ModuleOverhaul\StabModel.cs" Link="ModuleOverhaul\%(Filename)%(Extension)" />

@@ -59,7 +59,7 @@ namespace TrackExpansion.Models
             m.AppendMirrorX(half);
 
             var game = new Gear.Mesh();
-            game.Append(m, Matrix4x4.CreateTranslation(0f, -PadTop, LinkPitch / 2f) * Matrix4x4.CreateRotationZ(MathF.PI));
+            game.Append(m, Matrix4x4.CreateTranslation(0f, -PadTop, PinGap / 2f) * Matrix4x4.CreateRotationZ(MathF.PI));   // the shoe centred on its two pins: the hinges fall mid-connector (user, 2026-12-29)
             return game;
         }
 

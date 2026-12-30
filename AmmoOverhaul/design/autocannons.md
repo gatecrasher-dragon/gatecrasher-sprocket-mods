@@ -182,3 +182,34 @@ Vehicle shader facts, if a painted material is ever wanted: textures _BaseColour
 - **Magazine gap.** AutocannonFeed.GapMetres: box-to-box distance between the breech's meshes and the magazine body, in the breech's frame.
 - **AI and the magazine-swap cost.** An AI autocannon gives up a part-used magazine for another type only after it has wanted that type for at least as long as the magazine change takes ([Autocannon] "AI magazine swap patience", a multiple of that time). The player's swaps are immediate. `AiAmmoApi` version 3 adds `SwitchSeconds(task, label)` and `MagazineRounds(task)` so the AI Overhaul can weigh the cost itself.
 - **No loading position (user, 2026-12-16).** Autocannons are exempt from the loading-position rule and have no loading zone; the magazine will get its own requirements (not specified yet).
+## Ammo box and belt (user, 2026-12-29)
+
+Rules from the user:
+- An ammo box feeds an autocannon through a belt drawn from the box to the gun. Rounds are fitted along the belt; the last one lies along the bore.
+- The belt may meet the gun from ANY side (diagonally, underneath, from above): cannons cannot be rolled in the game, so there is no fixed feed port. Only the rounds have to line up.
+- Quarter and half turns are possible, but harder as rounds grow in length and diameter.
+- A belt cannot clip armour, another part, another belt or itself.
+- Two boxes may feed one gun, one from each side. With different ammunition in them the player swaps between them freely, with no reload time, until that box is empty.
+- The ammunition in a box is a repeating belt: 1 AP and 2 HE make a repeating three-round pattern.
+- The box follows the magazine logic: two axes resize, the third is fixed (the round's length).
+
+Built (not in the game yet):
+- `BeltPath.cs`: the solver. Rounds one pitch apart (1.12 x rim diameter). Per link: wrap 30 deg; sideways bend until the noses close by a quarter diameter; twist until the ends step 0.6 diameter apart (twist goes where the belt runs straight). `SolveAround` tries every 10 deg round the bore and several curves, and keeps the shortest belt inside the limits; `Space` holds what it must clear (a callback for the vehicle, and the belts already drawn). Reasons: belt turn too tight, belt bends sideways too sharply, belt twists too sharply, ammo box too close to the gun, belt blocked.
+- Check sheet: `Prerender belt` -> design\belt-paths.png.
+
+My plan, not yet confirmed by the user: the box is a fourth Magazine style ("Ammo box"), not held to the breech-gap rule; its pattern comes from the per-type counts the racks already have (RackMix).
+
+### In the game (built 2026-12-29, not yet tested in game)
+
+- Magazine style 3, "Ammo box" (`MagazineStyle.Belt`). Rounds lie across the box (x, fixed to the round's length); z sets the rounds per layer, y the layers. Open top, low front wall.
+- User: the belt always leaves the box forward (+z); the player turns the box to send it elsewhere; the belt cannot be grabbed. Tilt the box up and the belt reaches the top of the breech; it may cross over the breech to enter the far side.
+- `AmmoBelts.cs`: finds the nearest autocannon of the box's shell size, solves in the breech's frame, draws copies of the box's round models plus two link plates per joint. Designer: full search with clearance (Physics.OverlapCapsule; the box's and the breech's own colliders ignored), again whenever the box or gun moves and once a second. Battle: one full search without clearance at spawn (that verdict stands), then the same arrival angle re-solved at up to 10 Hz while the gun moves (config "Belt follows the gun in battle"; user: if too costly, draw once and leave it).
+- A box feeds only through a belt that fits (`AmmoBelts.Feeds`); the magazine gap rule does not apply to it. Panel row "Belt".
+- Two boxes: `AutocannonFeed.PickBox` turns to the box holding the wanted type at once, no reload, while it has rounds.
+- Belt pattern: the box's loadout sliders are rounds per repeat (`RackMix.Seq`): main type first, then the others.
+- Elevation (user, 2026-12-29: pre-check the whole range and warn; if the player goes ahead, the gun is limited the way the loading angle limits it): `AmmoBelts.Range` steps outward from rest until the belt no longer fits; the panel row adds "gun held to A to B deg"; the verdict (fits, angle, round direction, range) is saved with the rack (`ammoOverhaulBelt`); in battle `LoadingPosition.SetLimit` holds the elevation target to that range during the axis update. Traverse (user, 2026-12-29: must be checked) is swept the same way: the mount's own azimuth, and the turret ring when the box and the gun are not carried by the same ring (`AmmoBelts.Rings`); limits go on `azimuthHandle` and the turret's `physicsHandle`. During any sweep, what moves with the gun (barrel, mantlet, the turret's own parts) is not an obstacle: the user's gameplay decision. Unverified: the sign of the sweep angle against the game's axis angle.
+- Not done: the belt's rounds are not part of the stock; preview sheet still shows the old box (belt out of the top).
+
+### Ammo box model (approved by user, 2026-12-29)
+
+Sheet: design/ammo-box.png. Rectangular body on the drum's parts: closed lid with a rim, two hinges on the far side from the feed mouth, no lid bolts, no lid handle. A folding handle lying flat in a rectangular pocket on each long face (the other pair when the long ones are too low; none on a box too low for either). One diagonal pressed line in each half of every side panel, mirrored across the handle. Rounds are hidden in battle, as for the drum.

@@ -96,7 +96,7 @@ namespace AmmoOverhaul
 
         private static FloatProperty rpm, recoil;
         private static BoolProperty fluted, fixedGroup;
-        private static StringProperty mechanismRow, maxRow, firesRow, groupsRow, impulseRow, capacityRow, sustainedRow, gapRow;
+        private static StringProperty mechanismRow, maxRow, firesRow, groupsRow, impulseRow, capacityRow, sustainedRow, gapRow, beltRow;
         private static Il2CppSystem.Collections.Generic.List<string> styleOptions;
         private static EraChoice styleChoice;
         private static UnityEngine.Events.UnityAction<int> onStyle;
@@ -155,8 +155,12 @@ namespace AmmoOverhaul
                 catch (Exception e) { Plugin.Verb($"Magazine style list failed: {e.Message}"); }
                 capacityRow.Value = MagazineSummary(editor);
                 gui.Readonly(capacityRow);
-                gapRow.Value = MagazineGap(editor);
-                gui.Readonly(gapRow);
+                if (Magazines.StyleOf(activeSlot) == MagazineStyle.Belt) { beltRow.Value = BeltState(editor); gui.Readonly(beltRow); }
+                else
+                {
+                    gapRow.Value = MagazineGap(editor);
+                    gui.Readonly(gapRow);
+                }
             }
             finally { gui.EndDropdown(); }
         }
@@ -190,7 +194,8 @@ namespace AmmoOverhaul
             impulseRow = new StringProperty("Recoil impulse", "", "");
             capacityRow = new StringProperty("Magazine capacity", "", "");
             gapRow = new StringProperty("Magazine gap", "", "");
-            styleChoice = new EraChoice(Magazines.StyleLabels, new[] { "mag.box", "mag.tray", "mag.drum" });
+            beltRow = new StringProperty("Belt", "", "");
+            styleChoice = new EraChoice(Magazines.StyleLabels, new[] { "mag.box", "mag.tray", "mag.drum", "mag.belt" });
             styleOptions = new Il2CppSystem.Collections.Generic.List<string>();
             foreach (var label in Magazines.StyleLabels) styleOptions.Add(label);
             onStyle = DelegateSupport.ConvertDelegate<UnityEngine.Events.UnityAction<int>>(new Action<int>(i => { int v = styleChoice.Value(i); if (v >= 0) SetStyle(v); }));
@@ -205,9 +210,29 @@ namespace AmmoOverhaul
             RodData.SetMagazine(slot, style);
             try { slot.MarkModified(); } catch { }
             try { activeBlueprint?.MarkModified(); } catch { }
-            Plugin.Verb($"Autocannon editor: magazine set to {Magazines.StyleLabels[Math.Clamp(style, 0, 2)]}.");
+            Plugin.Verb($"Autocannon editor: magazine set to {Magazines.StyleLabels[Math.Clamp(style, 0, 3)]}.");
             RodUi.RebuildRacks("Magazine style change");
             RedrawWhenReleased();
+        }
+
+        /// <summary>Each ammo box's belt: fits with its round count, or why not.</summary>
+        private static string BeltState(CannonEditor editor)
+        {
+            try
+            {
+                var cannon = editor.Component;
+                var root = cannon?.VehicleRoot;
+                if (root == null) return "-";
+                var parts = new System.Collections.Generic.List<string>();
+                foreach (var rack in root.GetComponentsInChildren<Sprocket.Vehicles.AmmunitionStorage.AmmoRack>(true))
+                {
+                    if (rack == null || rack.ShellSizeBlueprintID != cannon.ShellSizeBlueprintID || !Magazines.IsMagazine(rack)) continue;
+                    var belt = AmmoBelts.Of(rack);
+                    parts.Add(belt == null ? "-" : belt.State);
+                }
+                return parts.Count == 0 ? "No ammo box" : string.Join("; ", parts);
+            }
+            catch { return "-"; }
         }
 
         /// <summary>Distance between the magazine and the breech, against the limit.</summary>

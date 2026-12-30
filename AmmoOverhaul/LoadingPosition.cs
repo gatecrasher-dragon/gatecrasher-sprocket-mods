@@ -232,6 +232,77 @@ namespace AmmoOverhaul
             }
         }
 
+        // ------------------------------------------------------------------ standing limits (ammo box belts)
+
+        private sealed class AxisLimit { public Func<int> Handle; public float Lo, Hi; public bool Wrap; }
+        private static readonly Dictionary<long, AxisLimit> limits = new();
+        private static readonly List<(IntPtr element, float target)> limitSwaps = new();
+        private static readonly List<long> deadLimits = new();
+
+        /// <summary>
+        /// Holds an aiming axis between two angles for as long as the limit stands (an ammo box's belt reaches no
+        /// further). The gunner's target is held to the range only while the axes are integrated, as for a loading
+        /// position, so sights and the AI still see where the gunner aims. handle: the axis's index in the game's
+        /// axis array (-1 once it is gone, which ends the limit). wrap: the axis turns all the way round (a turret).
+        /// </summary>
+        internal static void SetAxisLimit(long key, string what, Func<int> handle, float lo, float hi, bool wrap)
+        {
+            limits[key] = new AxisLimit { Handle = handle, Lo = Math.Min(lo, hi), Hi = Math.Max(lo, hi), Wrap = wrap };
+            Plugin.Logger.LogInfo($"Belt limit: {what} held between {lo:0.#} and {hi:0.#} deg.");
+        }
+
+        /// <summary>The elevation and azimuth axes of a cannon's mount (null without one).</summary>
+        internal static LayingDriveBehaviour DriveOf(Cannon cannon)
+        {
+            try
+            {
+                var mechanism = cannon != null ? cannon.VerticalAimingMechanism : null;
+                return mechanism != null ? new Il2CppSystem.Object(mechanism.Pointer).TryCast<LayingDriveBehaviour>() : null;
+            }
+            catch { return null; }
+        }
+
+        internal static void ClearLimits(long key) { limits.Remove(key); limits.Remove(key + 1); limits.Remove(key + 2); }
+
+        internal static void BeforeLimits()
+        {
+            limitSwaps.Clear();
+            if (limits.Count == 0) return;
+            var axes = RotationAxisPhysicsRegister.axes;
+            if (axes == null) return;
+            IntPtr array = axes.Pointer;
+            long length = Marshal.ReadInt64(array, ArrayLength);
+            deadLimits.Clear();
+            foreach (var kv in limits)
+            {
+                var l = kv.Value;
+                try
+                {
+                    int handle = l.Handle();
+                    if (handle < 0) { deadLimits.Add(kv.Key); continue; }
+                    if (handle >= length) continue;
+                    IntPtr p = array + ArrayData + handle * ElementSize;
+                    bool loading = false;
+                    for (int s = 0; s < swaps.Count; s++) if (swaps[s].Element == p) { loading = true; break; }
+                    if (loading) continue;
+                    float target = ReadF(p, Target);
+                    float seen = l.Wrap ? Mathf.DeltaAngle(0f, target) : target;
+                    float held = Mathf.Clamp(seen, l.Lo, l.Hi);
+                    if (Math.Abs(held - seen) < 1e-4f) continue;
+                    limitSwaps.Add((p, target));
+                    WriteF(p, Target, l.Wrap ? target + (held - seen) : held);
+                }
+                catch { deadLimits.Add(kv.Key); }
+            }
+            foreach (var k in deadLimits) limits.Remove(k);
+        }
+
+        internal static void AfterLimits()
+        {
+            for (int i = limitSwaps.Count - 1; i >= 0; i--) WriteF(limitSwaps[i].element, Target, limitSwaps[i].target);
+            limitSwaps.Clear();
+        }
+
         internal static void AfterAxes()
         {
             for (int i = 0; i < swaps.Count; i++)
@@ -266,10 +337,12 @@ namespace AmmoOverhaul
         {
             try { LoadingPosition.BeforeAxes(); }
             catch (Exception e) { Plugin.Logger.LogError($"Loading position (before axes) failed: {e.Message}"); }
+            try { LoadingPosition.BeforeLimits(); } catch { }
         }
 
         private static void Postfix()
         {
+            try { LoadingPosition.AfterLimits(); } catch { }
             try { LoadingPosition.AfterAxes(); }
             catch (Exception e) { Plugin.Logger.LogError($"Loading position (after axes) failed: {e.Message}"); }
         }

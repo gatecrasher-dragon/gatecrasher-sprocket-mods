@@ -395,7 +395,7 @@ namespace AmmoOverhaul
         {
             if (slot == null) return;
             if (!entries.TryGetValue(slot.Pointer, out var e)) entries[slot.Pointer] = e = new Entry { KeepAlive = slot };
-            e.Magazine = Math.Clamp(style, 0, 2);
+            e.Magazine = Math.Clamp(style, 0, 3);
         }
 
         /// <summary>The shell slot uses a necked (bottlenecked) case: its propellant is set above the straight case's.</summary>

@@ -89,7 +89,9 @@ size the mesh was built at; the game scales from that. So:
   axle says so with these numbers.
 - **The belt runs on the tyre or rim.** For a road wheel the running surface is the outer diameter. For a
   sprocket, `beltDepthFraction` sets how deep the belt sits relative to the outer (tooth tip) diameter, so the
-  mesh's tooth tips are the outer diameter and the root circle follows from the real part. The numbers are
+  mesh's tooth tips are the outer diameter and the root circle follows from the real part. Rule (user, 2026-12-29):
+  `beltDepthFraction` = tooth root radius / part radius, so the track.s inner face sits on the deepest point of the
+  tooth gap, never on the tips. Rebuilt vanilla sprockets get theirs in `Parts.RootDepth`. The numbers are
   read off the finished mesh and written into the part file, then checked in game against the belt.
 - **Width and diameter scale separately.** The game scales the face plane by diameter and the axle direction by
   width. A circle on the face stays a circle (round rule holds), but anything with depth along the axle

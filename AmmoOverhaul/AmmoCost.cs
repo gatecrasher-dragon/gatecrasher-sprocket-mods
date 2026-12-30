@@ -53,7 +53,7 @@ namespace AmmoOverhaul
                 if (kind == RackKind.Charge) return;
                 int capacity = Math.Max(0, rack.capacity);
                 if (capacity == 0) return;
-                var counts = RackMix.Counts(rack.Blueprint, slot, capacity);
+                var counts = RackMix.Counts(rack.Blueprint, slot, capacity, RackMix.IsBelt(RackKinds.Of(rack), slot));
                 float extra = 0f;
                 for (int k = 0; k < counts.Length; k++)
                     if (counts[k] > 0) extra += counts[k] * ExtraPerRound(slot, k);

@@ -52,6 +52,8 @@ namespace Prerender
             if (args.Length > 1 && args[1] == "pistons") { StereoPreview.RunPistons(outDir); return; }
             if (args.Length > 1 && args[1] == "pistoncheck") { PistonCheck.Run(); return; }
             if (args.Length > 1 && args[1] == "stab") { StereoPreview.RunStabilisers(outDir, args.Length > 2 ? args[2] : "all"); return; }
+            if (args.Length > 1 && args[1] == "belt") { BeltPreview.Run(outDir); return; }
+            if (args.Length > 1 && args[1] == "trackicons") { TrackIcons.Run(outDir, args.Length > 2 ? args[2] : "all"); return; }
             if (args.Length > 1 && args[1] == "parts") { PartIcons.Run(outDir, args.Length > 2 ? args[2] : "all"); return; }
             if (args.Length > 1 && args[1] == "baked") { BakePreview.Run(outDir, args.Length > 2 ? args[2] : "all"); return; }
             if (args.Length > 1 && args[1] == "battery") { StereoPreview.RunBattery(outDir); return; }
@@ -62,6 +64,8 @@ namespace Prerender
             if (args.Length > 1 && args[1] == "autocannons-clay") { Breeches.AutocannonPreview.Clay(outDir); return; }
             if (args.Length > 1 && args[1] == "all-breeches") { Breeches.AutocannonPreview.Together(outDir); return; }
             if (args.Length > 1 && args[1] == "feed") { Breeches.FeedPreview.Run(outDir); return; }
+            if (args.Length > 1 && args[1] == "ammobox") { Breeches.AmmoBoxPreview.Run(outDir); return; }
+            if (args.Length > 1 && args[1] == "acbelt") { Breeches.AutocannonBeltPreview.Run(outDir); return; }
             if (args.Length > 1 && args[1] == "breech-example") { Breeches.BreechPreview.Example(outDir, args.Length > 2 ? int.Parse(args[2]) : 0); return; }
             string texDir = Path.Combine(outDir, "textures");
             Directory.CreateDirectory(texDir);

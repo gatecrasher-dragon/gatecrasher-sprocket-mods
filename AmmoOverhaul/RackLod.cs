@@ -11,7 +11,7 @@ namespace AmmoOverhaul
     /// Battle rendering of every ammo rack (vanilla, projectile, charge) and magazine:
     ///  - beyond the grey-box distance from the camera the rack shows the game's low-detail grey box
     ///    (AmmoRackModel.SetOptimizedModeActive, which vanilla only uses for designer overlays);
-    ///  - closer, racks draw their rounds as usual, except box and drum magazines, which are closed: their
+    ///  - closer, racks draw their rounds as usual, except box and drum magazines and ammo boxes, which are closed: their
     ///    body is drawn and the rounds inside are not. A shell tray is open and shows its rounds.
     /// A rack is in battle once AmmoRack.EnableBehaviour has run for it (the designer never enables behaviours).
     /// </summary>
@@ -60,7 +60,8 @@ namespace AmmoOverhaul
         internal static void ApplyClosed(AmmoRack rack, AmmoRackModel model)
         {
             if (!InBattle(rack) || (RackKinds.Of(rack) != RackKind.Magazine && MagazineSpares.Of(rack) == null)) return;
-            bool closed = Magazines.StyleOf(rack.shellSlotBlueprintSlot?.Blueprint) != MagazineStyle.Tray;
+            var lodStyle = Magazines.StyleOf(rack.shellSlotBlueprintSlot?.Blueprint);
+            bool closed = lodStyle != MagazineStyle.Tray;
             var root = model?.shellVisualizations?.Root;
             if (root != null && root.gameObject.activeSelf == closed) root.gameObject.SetActive(!closed);
         }
@@ -133,6 +134,7 @@ namespace AmmoOverhaul
         private void Update()
         {
             try { RackLod.Tick(); } catch { }
+            try { AmmoBelts.Tick(); } catch { }
         }
     }
 }

@@ -10,7 +10,7 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
-    <Version>1.1.4</Version>
+    <Version>1.1.5</Version>
     <!-- Path to the Sprocket install. Override with: dotnet build -p:SprocketDir="..." -->
     <SprocketDir Condition="'$(SprocketDir)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Sprocket</SprocketDir>
     <!-- Set to true to copy the built DLL into BepInEx\plugins after building. -->
@@ -49,6 +49,8 @@
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Vehicles.Weapons.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Vehicles.Cannons.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.LayingDriveDesigner.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.Motors.dll" Private="false" />
+    <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.TurretDesign.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.WeaponFramework.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.VehicleOptimizations.dll" Private="false" />
     <Reference Include="$(SprocketDir)\BepInEx\interop\Sprocket.EffectsFramework.dll" Private="false" />

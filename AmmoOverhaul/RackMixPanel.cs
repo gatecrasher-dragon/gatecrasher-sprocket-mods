@@ -18,6 +18,8 @@ namespace AmmoOverhaul
     [HarmonyPatch(typeof(AmmoRackProperties), nameof(AmmoRackProperties.OnGUI))]
     internal static class RackMixPanel
     {
+        /// <summary>Most rounds of one type in one repeat of an ammo box's belt.</summary>
+        private const int MaxPerRepeat = 10;
         internal static readonly Dictionary<IntPtr, int> Capacity = new();
         internal static readonly HashSet<IntPtr> Spare = new();
         private static AmmoRackProperties shown;
@@ -54,9 +56,28 @@ namespace AmmoOverhaul
                 }
 
                 int main = AmmoCapacity.AmmoTypeOf(rack, slot);
-                var counts = RackMix.Counts(rack, slot, capacity);
+                bool belt = RackMix.IsBelt(kind, slot);
+                var counts = RackMix.Counts(rack, slot, capacity, belt);
                 var mix = RackMix.MixOf(rack) ?? new int[AmmoKinds.Count];
                 var drawer = new IGUIElementDrawer(layout.Pointer);
+                if (belt)
+                {
+                    // Ammo box: rounds of each type per repeat of the belt.
+                    drawer.Header("Belt pattern");
+                    drawer.Slider(labels[main], Mathf.Max(1, mix[main]), 1f, MaxPerRepeat, sets[main]);
+                    addable.Clear();
+                    var beltNames = new Il2CppGeneric.List<string>();
+                    beltNames.Add("Add type");
+                    for (int k = 0; k < labels.Length; k++)
+                    {
+                        if (k == main || AmmoKinds.Entry(slot, k) == null) continue;
+                        if (mix[k] > 0) drawer.Slider(labels[k], mix[k], 0f, MaxPerRepeat, sets[k]);
+                        else if (AmmoKinds.Invented(k)) { addable.Add(k); beltNames.Add(labels[k]); }
+                    }
+                    if (addable.Count > 0) drawer.Dropdown("Add", new Il2CppGeneric.IReadOnlyList<string>(beltNames.Pointer), 0, add, null);
+                    drawer.InfoField(RackMix.Describe(counts), 1);
+                    return;
+                }
                 drawer.Header("Loadout");
                 drawer.InfoField($"{labels[main]}: {counts[main]}", 1);
                 addable.Clear();
@@ -88,6 +109,19 @@ namespace AmmoOverhaul
                 if (!p.blueprintSource.TryGetBlueprint(rack.ShellSlotBlueprintID, out slot) || slot == null) return;
                 int main = AmmoCapacity.AmmoTypeOf(rack, slot);
                 var mix = (int[])(RackMix.MixOf(rack) ?? new int[AmmoKinds.Count]).Clone();
+                RackPropertiesKindPatch.Kinds.TryGetValue(p.Pointer, out var kind);
+                if (RackMix.IsBelt(kind, slot))
+                {
+                    int per = Mathf.Clamp(Mathf.RoundToInt(value), type == main ? 1 : 0, MaxPerRepeat);
+                    if (per == (type == main ? Mathf.Max(1, mix[type]) : mix[type])) return;
+                    mix[type] = per;
+                    bool any = false; for (int k = 0; k < mix.Length; k++) if (k != main && mix[k] > 0) any = true;
+                    RackMix.SetMix(rack, any ? mix : null); // one type only: an ordinary box
+                    Plugin.Verb($"Belt pattern: {RackMix.Describe(RackMix.Counts(rack, slot, capacity, true))}.");
+                    p.RequestRedraw();
+                    try { RodUi.RebuildRacks("Belt pattern change"); } catch { }
+                    return;
+                }
                 int others = 0; for (int k = 0; k < mix.Length; k++) if (k != type && k != main) others += mix[k];
                 int n = Mathf.Clamp(Mathf.RoundToInt(value), 0, Mathf.Max(0, capacity - others));
                 if (n == mix[type]) return;

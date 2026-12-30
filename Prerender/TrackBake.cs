@@ -200,7 +200,7 @@ static class TrackBake
     static Func<Vector3, Vector3, float> LinkGrime(float pinHeight, float thickness, float pitch, float pinGap = 0f)
     {
         var pins = pinGap > 0f && MathF.Abs(pinGap - pitch) > 1e-4f
-            ? new[] { pitch / 2f, -pitch / 2f, pitch / 2f - pinGap }
+            ? new[] { pinGap / 2f, -pinGap / 2f, -pitch + pinGap / 2f }   // double pin, shoe centred: its two pins and the connectors' far eyes
             : new[] { pitch / 2f, -pitch / 2f };
         float reach = MathF.Max(pinHeight, 0.022f) + 0.010f;           // round the tube, the bushing and the connector eyes
         return (p, n) =>
@@ -1651,6 +1651,245 @@ static class TrackBake
         return Math.Clamp(body + cone + roots + bores - clean, 0f, 1f);
     }
 
+    // ---- T-72 drive sprocket (Soviet stampings). User 2026-12-28: paint wears all across the teeth, off the hub, and off
+    // everything that sticks out: the stadium bolt heads, the spokes' outer edges, the drum's shoulder, the holed ring's rim.
+    static float T72SprocketWear(Vector3 p, Vector3 n)
+    {
+        float r = MathF.Sqrt(p.Y * p.Y + p.Z * p.Z), ax = MathF.Abs(p.X), patch = Patch(p);
+        float th = MathF.Atan2(p.Z, p.Y);
+        var s = TrackExpansion.Models.T72.Teeth;
+        float teeth = 0f;
+        if (ax > 0.255f && r > 0.250f)
+        {
+            float d = -TrackExpansion.Models.SovietTeeth.Outline(s, r, th);            // metres in from the toothed edge
+            float f = MathF.Max(Smooth01(0.268f, 0.292f, r), Math.Clamp(1f - d / 0.035f, 0f, 1f));
+            teeth = f * MathF.Sqrt(f) * (0.85f + 0.25f * patch);
+        }
+        float bolts = Smooth01(0.279f, 0.285f, ax) * Smooth01(0.220f, 0.226f, r) * (1f - Smooth01(0.254f, 0.260f, r));
+        float hub = p.X > 0f ? Smooth01(0.212f, 0.224f, p.X) * (1f - Smooth01(0.096f, 0.104f, r)) : 0f;          // flange, bolts, cap, nut
+        float t5 = MathF.IEEERemainder(th, MathF.PI / 2f), lat = MathF.Abs(r * MathF.Sin(t5));
+        float spokes = p.X > 0.150f && r > 0.090f && r < 0.235f && lat < 0.042f
+                     ? (0.35f + 0.65f * Smooth01(0.018f, 0.034f, lat)) * Smooth01(0.2f, 0.7f, n.X) : 0f;
+        float shoulder = p.X < -0.150f && p.X > -0.262f ? Smooth01(0.242f, 0.250f, r) : 0f;
+        float holed = p.X > 0.028f && p.X < 0.062f ? Smooth01(0.238f, 0.249f, r) : 0f;
+        float paint = 0.65f * MathF.Min(bolts + hub + 0.8f * spokes + 0.7f * shoulder + 0.8f * holed, 1f) * (0.6f + 0.4f * patch);
+        return MathF.Max(teeth, MathF.Max(paint, Scuff(p, r, 0.26f)));
+    }
+
+    /// <summary>Mud packs on the drum, behind the spokes, round the holed ring and in the tooth roots; the worn faces stay clean.</summary>
+    static float T72SprocketGrime(Vector3 p, Vector3 n)
+    {
+        float r = MathF.Sqrt(p.Y * p.Y + p.Z * p.Z), ax = MathF.Abs(p.X);
+        float body = 0.34f + 0.12f * Patch(p * 1.3f);
+        float drum = p.X > -0.230f && p.X < 0.200f ? 0.22f + 0.10f * (1f - Smooth01(0.150f, 0.240f, r)) : 0f;
+        float roots = ax > 0.255f && r > 0.200f && r < 0.285f ? 0.18f * (1f - Smooth01(0.270f, 0.285f, r)) : 0f;
+        float clean = ax > 0.255f ? 0.45f * Smooth01(0.278f, 0.300f, r) : 0f;
+        float hubClean = p.X > 0.215f && r < 0.100f ? 0.25f : 0f;
+        return Math.Clamp(body + drum + roots - clean - hubClean, 0f, 1f);
+    }
+
+    // ---- T-72 road wheel. User 2026-12-29: grime packs into the pockets quickly; the paint wears off the pockets' edges
+    // and the dust cover. The tread rubber is the shared rubber; the heavy rim bead takes knocks too.
+    static float T72WheelWear(Vector3 p, Vector3 n)
+    {
+        Radial(p, n, out float r);
+        if (r > 0.3205f) return 0f;                                                  // the tyre
+        float patch = Patch(p), th = MathF.Atan2(p.Z, p.Y);
+        float d = TrackExpansion.Models.T72.WheelPocket(r, th);                      // metres from the pocket's edge
+        float lip = (1f - Smooth01(0.002f, 0.012f, MathF.Abs(d))) * Smooth01(-0.024f, -0.012f, p.X) * (p.X < 0.010f ? 1f : 0f);
+        float cover = p.X > 0.012f && r < 0.072f ? 0.75f + 0.25f * Smooth01(0.030f, 0.060f, r) : 0f;   // flange, bolts, dome
+        float plate = p.X > 0.006f && r < 0.090f ? 0.45f : 0f;                     // the hex plate's edges
+        float bead = p.X > 0.045f && r > 0.296f ? 0.55f : 0f;
+        float paint = MathF.Min(lip * (0.85f + 0.25f * patch) + MathF.Max(cover, plate) * (0.7f + 0.3f * patch) + bead * (0.6f + 0.4f * patch), 1f);
+        return MathF.Max(paint, Scuff(p, r, 0.32f));
+    }
+
+    /// <summary>Mud packs into the pockets first, then the dish's bottom corner and the face; the dust cover, the bead and the
+    /// tread stay cleaner.</summary>
+    static float T72WheelGrime(Vector3 p, Vector3 n)
+    {
+        Radial(p, n, out float r);
+        float th = MathF.Atan2(p.Z, p.Y), patch = Patch(p * 1.3f);
+        float d = TrackExpansion.Models.T72.WheelPocket(r, th);
+        float pocket = p.X < -0.006f && p.X > -0.040f && r < 0.300f ? 1f - Smooth01(-0.012f + 0.010f * patch, 0.008f, d) : 0f;   // a soft, noisy reach out of the pocket
+        float floor = pocket * (0.15f * (1f - Smooth01(-0.026f, -0.012f, p.X)));
+        float dish = r > 0.080f && r < 0.300f && p.X < 0.040f ? 0.38f + 0.12f * Smooth01(0.230f, 0.275f, r) * (1f - Smooth01(0.285f, 0.300f, r)) : 0f;
+        float cover = p.X > 0.012f && r < 0.072f ? 0.25f : 0f;
+        float tyre = r > 0.320f ? 0.22f + 0.10f * (1f - Smooth01(0.340f, 0.370f, r)) : 0f;
+        float g = MathF.Max(MathF.Max(dish, 0.80f * pocket + floor), tyre) + 0.12f * (patch - 0.5f) - cover;
+        return Math.Clamp(g, 0f, 1f);
+    }
+
+    // ---- T-55 drive sprocket (Soviet stampings, pointed teeth): as the T-72's. Paint goes all across the teeth, then the
+    // hub, the bolt heads, the spokes' outer edges and the drum's flared rim; mud packs on the drum and in the tooth roots.
+    static float T55SprocketWear(Vector3 p, Vector3 n)
+    {
+        float r = MathF.Sqrt(p.Y * p.Y + p.Z * p.Z), ax = MathF.Abs(p.X), patch = Patch(p);
+        float th = MathF.Atan2(p.Z, p.Y);
+        var s = TrackExpansion.Models.T55.Teeth;
+        float teeth = 0f;
+        if (ax > 0.255f && r > 0.250f)
+        {
+            float d = -TrackExpansion.Models.SovietTeeth.Outline(s, r, th);
+            float f = MathF.Max(Smooth01(0.268f, 0.292f, r), Math.Clamp(1f - d / 0.035f, 0f, 1f));
+            teeth = f * MathF.Sqrt(f) * (0.85f + 0.25f * patch);
+        }
+        float bolts = Smooth01(0.279f, 0.285f, ax) * Smooth01(0.220f, 0.226f, r) * (1f - Smooth01(0.254f, 0.260f, r));
+        float hub = p.X > 0f ? Smooth01(0.212f, 0.224f, p.X) * (1f - Smooth01(0.096f, 0.104f, r)) : 0f;
+        float t5 = MathF.IEEERemainder(th, 2f * MathF.PI / 5f), lat = MathF.Abs(r * MathF.Sin(t5));
+        float spokes = p.X > 0.150f && r > 0.090f && r < 0.235f && lat < 0.036f
+                     ? (0.35f + 0.65f * Smooth01(0.016f, 0.030f, lat)) * Smooth01(0.2f, 0.7f, n.X) : 0f;
+        float flare = p.X < -0.200f && p.X > -0.262f ? Smooth01(0.244f, 0.254f, r) : 0f;
+        float paint = 0.65f * MathF.Min(bolts + hub + 0.8f * spokes + 0.7f * flare, 1f) * (0.6f + 0.4f * patch);
+        return MathF.Max(teeth, MathF.Max(paint, Scuff(p, r, 0.26f)));
+    }
+
+    static float T55SprocketGrime(Vector3 p, Vector3 n)
+    {
+        float r = MathF.Sqrt(p.Y * p.Y + p.Z * p.Z), ax = MathF.Abs(p.X);
+        float body = 0.34f + 0.12f * Patch(p * 1.3f);
+        float drum = p.X > -0.230f && p.X < 0.200f ? 0.22f + 0.10f * (1f - Smooth01(0.140f, 0.240f, r)) : 0f;
+        float roots = ax > 0.255f && r > 0.200f && r < 0.285f ? 0.18f * (1f - Smooth01(0.270f, 0.285f, r)) : 0f;
+        float clean = ax > 0.255f ? 0.45f * Smooth01(0.278f, 0.300f, r) : 0f;
+        float hubClean = p.X > 0.215f && r < 0.100f ? 0.25f : 0f;
+        return Math.Clamp(body + drum + roots - clean - hubClean, 0f, 1f);
+    }
+
+    // ---- T-55 idler: all painted steel. The tread band rolls on the track: bare first. Then the band's front lip and the
+    // scallops' edges, the ribs' front edges, the cap flange, bolts and dome; mud packs on the disc between the ribs.
+    static float T55IdlerWear(Vector3 p, Vector3 n)
+    {
+        float nr = Radial(p, n, out float r);
+        float patch = Patch(p), ax = MathF.Abs(p.X);
+        float tread = Smooth01(0.3270f, 0.3295f, r) * Smooth01(0.5f, 0.8f, nr);
+        float lip = p.X > 0f ? Smooth01(0.300f, 0.318f, r) * Smooth01(0.020f, 0.075f, p.X) * 0.75f : 0f;
+        float th = MathF.Atan2(p.Z, p.Y), tr = MathF.IEEERemainder(th, 2f * MathF.PI / 10f);
+        float lat = MathF.Abs(r * MathF.Sin(tr));
+        float ribs = p.X > 0.010f && r > 0.120f && r < 0.300f && lat < 0.010f ? 0.7f * Smooth01(0.1f, 0.6f, n.X) : 0f;
+        float cap = p.X > 0.030f && r < 0.132f ? 0.8f : 0f;
+        float paint = MathF.Min(MathF.Max(tread * (0.9f + 0.2f * patch), (lip + ribs + cap) * (0.65f + 0.35f * patch)), 1f);
+        return MathF.Max(paint, Scuff(p, r, 0.32f));
+    }
+
+    static float T55IdlerGrime(Vector3 p, Vector3 n)
+    {
+        float r = MathF.Sqrt(p.Y * p.Y + p.Z * p.Z), patch = Patch(p * 1.3f);
+        float disc = r > 0.110f && r < 0.300f && p.X < 0.030f ? 0.45f + 0.15f * (1f - Smooth01(0.150f, 0.290f, r)) : 0.30f;
+        float tread = 0.35f * Smooth01(0.320f, 0.328f, r);
+        float cap = p.X > 0.030f && r < 0.132f ? 0.20f : 0f;
+        return Math.Clamp(disc + 0.14f * (patch - 0.5f) - tread - cap, 0f, 1f);
+    }
+
+    // ---- T-64 drive sprocket (Soviet stampings, wide gaps for the double-pin track). Paint wears all across the teeth,
+    // off the round bolt heads, the hub and dust cap, and the spokes' pocket walls; mud packs in the spoke pockets.
+    static float T64SprocketWear(Vector3 p, Vector3 n)
+    {
+        float r = MathF.Sqrt(p.Y * p.Y + p.Z * p.Z), ax = MathF.Abs(p.X), patch = Patch(p);
+        float th = MathF.Atan2(p.Z, p.Y);
+        var s = TrackExpansion.Models.T64.SovietRing;
+        float teeth = 0f;
+        if (ax > 0.120f && r > 0.215f)
+        {
+            float d = -TrackExpansion.Models.SovietTeeth.Outline(s, r, th);
+            float f = MathF.Max(Smooth01(0.262f, 0.290f, r), Math.Clamp(1f - d / 0.030f, 0f, 1f));
+            teeth = f * MathF.Sqrt(f) * (0.85f + 0.25f * patch);
+        }
+        float bolts = Smooth01(0.137f, 0.141f, ax) * Smooth01(0.220f, 0.224f, r) * (1f - Smooth01(0.250f, 0.256f, r));
+        float hub = p.X > 0.095f && r < 0.092f ? Smooth01(0.095f, 0.125f, p.X) : 0f;
+        float sp = MathF.IEEERemainder(th, 2f * MathF.PI / 3f), lat = MathF.Abs(r * MathF.Sin(sp)), along = r * MathF.Cos(sp);
+        float hw = 0.036f + 0.20f * MathF.Max(along - 0.080f, 0f);
+        float walls = p.X > 0.060f && along > 0.080f && along < 0.236f ? (1f - Smooth01(0.004f, 0.012f, MathF.Abs(lat - (hw - 0.005f)))) * Smooth01(0.2f, 0.7f, n.X) : 0f;
+        float lip = p.X > 0.105f && r > 0.190f && r < 0.215f ? 0.6f : 0f;
+        float paint = 0.65f * MathF.Min(bolts + hub + 0.8f * walls + lip, 1f) * (0.6f + 0.4f * patch);
+        return MathF.Max(teeth, MathF.Max(paint, Scuff(p, r, 0.24f)));
+    }
+
+    static float T64SprocketGrime(Vector3 p, Vector3 n)
+    {
+        float r = MathF.Sqrt(p.Y * p.Y + p.Z * p.Z), ax = MathF.Abs(p.X), patch = Patch(p * 1.3f);
+        float body = 0.32f + 0.12f * patch;
+        float th = MathF.Atan2(p.Z, p.Y);
+        float sp = MathF.IEEERemainder(th, 2f * MathF.PI / 3f), lat = MathF.Abs(r * MathF.Sin(sp)), along = r * MathF.Cos(sp);
+        float hw = 0.036f + 0.20f * MathF.Max(along - 0.080f, 0f);
+        float pocket = p.X > 0.040f && along > 0.092f && along < 0.218f
+                     ? 0.40f * (1f - Smooth01(-0.010f + 0.008f * patch, 0.004f, lat - (hw - 0.010f))) : 0f;
+        float drum = ax < 0.120f && r > 0.185f && r < 0.215f ? 0.20f : 0f;
+        float roots = ax > 0.120f && r > 0.215f && r < 0.262f ? 0.16f * (1f - Smooth01(0.245f, 0.262f, r)) : 0f;
+        float clean = ax > 0.120f ? 0.45f * Smooth01(0.262f, 0.285f, r) : 0f;
+        float hubClean = p.X > 0.100f && r < 0.092f ? 0.25f : 0f;
+        return Math.Clamp(body + pocket + drum + roots - clean - hubClean, 0f, 1f);
+    }
+
+    // ---- Type 90 drive sprocket (stamped rings, wide double-pin gaps, deep dish with six D windows). Paint wears all
+    // across the teeth, off the bolts in the tooth pockets, the hub plate, cap and nuts, and the D windows' edges; mud
+    // packs down in the dish and on the back cone.
+    static float Type90SprocketWear(Vector3 p, Vector3 n)
+    {
+        float r = MathF.Sqrt(p.Y * p.Y + p.Z * p.Z), ax = MathF.Abs(p.X), patch = Patch(p);
+        float th = MathF.Atan2(p.Z, p.Y);
+        var s = TrackExpansion.Models.Type90.Ring;
+        float teeth = 0f;
+        if (ax > 0.145f && r > 0.255f)
+        {
+            float d = -TrackExpansion.Models.SovietTeeth.Outline(s, r, th);
+            float f = MathF.Max(Smooth01(0.300f, 0.330f, r), Math.Clamp(1f - d / 0.030f, 0f, 1f));
+            teeth = f * MathF.Sqrt(f) * (0.85f + 0.25f * patch);
+        }
+        float bolts = Smooth01(0.163f, 0.167f, ax) * Smooth01(0.260f, 0.264f, r) * (1f - Smooth01(0.292f, 0.298f, r));
+        float hub = p.X > 0.040f && r < 0.180f ? Smooth01(0.040f, 0.070f, p.X) : 0f;
+        float win = p.X > 0.040f && r > 0.172f && r < 0.240f ? 1f - Smooth01(0.002f, 0.010f, TrackExpansion.Models.Type90.Window(r, th) + 0.004f) : 0f;
+        float paint = 0.65f * MathF.Min(bolts + hub + 0.7f * win, 1f) * (0.6f + 0.4f * patch);
+        return MathF.Max(teeth, MathF.Max(paint, Scuff(p, r, 0.28f)));
+    }
+
+    static float Type90SprocketGrime(Vector3 p, Vector3 n)
+    {
+        float r = MathF.Sqrt(p.Y * p.Y + p.Z * p.Z), ax = MathF.Abs(p.X), patch = Patch(p * 1.3f);
+        float body = 0.32f + 0.12f * patch;
+        float dish = p.X > 0.040f && p.X < 0.140f && r > 0.170f && r < 0.240f ? 0.30f * (1f - Smooth01(0.200f, 0.238f, r)) : 0f;
+        float cone = p.X < -0.020f && ax < 0.140f ? 0.20f : 0f;
+        float roots = ax > 0.145f && r > 0.255f && r < 0.300f ? 0.16f * (1f - Smooth01(0.285f, 0.300f, r)) : 0f;
+        float clean = ax > 0.145f ? 0.45f * Smooth01(0.300f, 0.325f, r) : 0f;
+        float hubClean = p.X > 0.050f && r < 0.180f ? 0.25f : 0f;
+        return Math.Clamp(body + dish + cone + roots - clean - hubClean, 0f, 1f);
+    }
+
+    // ---- Leopard 2 sprocket (our design). Pins rub the gaps and flanks of both machined rings bare; paint goes off the
+    // band bolts, the hub bolts and nut, the boss edge and the honeycomb cell walls' lips. Grime packs the deep dish and
+    // the closed hub pockets, the drum behind and the bolt band, never the tips.
+    static float Leopard2SprocketWear(Vector3 p, Vector3 n)
+    {
+        float r = MathF.Sqrt(p.Y * p.Y + p.Z * p.Z), ax = MathF.Abs(p.X), patch = Patch(p);
+        float th = MathF.Atan2(p.Z, p.Y);
+        var s = TrackExpansion.Models.Leopard2.Outline;
+        float teeth = 0f;
+        if (ax > 0.250f && r > 0.262f)
+        {
+            float d = -TrackExpansion.Models.SovietTeeth.Outline(s, r, th);
+            float f = MathF.Max(Smooth01(0.305f, 0.335f, r), Math.Clamp(1f - d / 0.030f, 0f, 1f));
+            teeth = f * MathF.Sqrt(f) * (0.85f + 0.25f * patch);
+        }
+        float bolts = Smooth01(0.274f, 0.278f, ax) * Smooth01(0.230f, 0.234f, r) * (1f - Smooth01(0.262f, 0.266f, r));
+        float hub = p.X > 0.170f && r < 0.136f ? Smooth01(0.172f, 0.180f, p.X) : 0f;
+        float lips = p.X > 0.150f && r > 0.128f && r < 0.226f ? 1f - Smooth01(0.002f, 0.010f, MathF.Abs(TrackExpansion.Models.Leopard2.Window(r, th) - 0.005f)) : 0f;
+        float paint = 0.65f * MathF.Min(bolts + hub + 0.6f * lips, 1f) * (0.6f + 0.4f * patch);
+        return MathF.Max(teeth, MathF.Max(paint, Scuff(p, r, 0.30f)));
+    }
+
+    static float Leopard2SprocketGrime(Vector3 p, Vector3 n)
+    {
+        float r = MathF.Sqrt(p.Y * p.Y + p.Z * p.Z), ax = MathF.Abs(p.X), patch = Patch(p * 1.3f);
+        float th = MathF.Atan2(p.Z, p.Y);
+        float body = 0.32f + 0.12f * patch;
+        float dish = p.X > 0.120f && p.X < 0.265f && r > 0.130f && r < 0.240f ? 0.30f * (1f - Smooth01(0.200f, 0.240f, p.X)) : 0f;
+        float pockets = p.X > 0.150f && r < 0.136f ? 0.25f * (1f - Smooth01(-0.004f, 0.006f, TrackExpansion.Models.Leopard2.Pocket(r, th))) * (1f - Smooth01(0.166f, 0.176f, p.X)) : 0f;
+        float drum = p.X < -0.060f && ax < 0.250f ? 0.20f : 0f;
+        float band = ax > 0.250f && r < 0.268f ? 0.14f * (1f - Smooth01(0.275f, 0.282f, ax)) : 0f;
+        float clean = ax > 0.250f ? 0.45f * Smooth01(0.305f, 0.330f, r) : 0f;
+        float hubClean = p.X > 0.174f && r < 0.060f ? 0.25f : 0f;
+        return Math.Clamp(body + dish + pockets + drum + band - clean - hubClean, 0f, 1f);
+    }
+
     // ---- Vanilla M4 sprocket (Sprocket_M4). The track's pins rub the gaps, shoulders and flanks bare first, fading into
     // the ring faces; paint goes off the ring bolts, the hub lip, the nuts, the bore lip and the axle nut, and the back
     // cap's edge.
@@ -1922,6 +2161,27 @@ static class TrackBake
         if (which is "vanillawheel3")
             Part(o, "vanilla-wheel3", "Road wheel 3", new[] { TrackExpansion.Models.Vanilla.Wheel3(120, false), TrackExpansion.Models.Vanilla.Wheel3(60, true), TrackExpansion.Models.Vanilla.Wheel3(36, true) },
                  WheelTread, 2048, new Vector3(0.8f, 0.35f, 1f), 0.60f, 12, Wheel3Wear, Wheel3Grime);
+        if (which is "t72wheel")
+            Part(o, "t72-roadwheel", "T-72 road wheel", new[] { TrackExpansion.Models.T72.RoadWheel(false), TrackExpansion.Models.T72.RoadWheel(true), TrackExpansion.Models.T72.RoadWheel(true) },
+                 WheelTread, 2048, new Vector3(0.8f, 0.35f, 1f), 0.38f, 12, T72WheelWear, T72WheelGrime);
+        if (which is "t55sprocket")
+            Part(o, "t55-sprocket", "T-55 drive sprocket", new[] { TrackExpansion.Models.T55.Sprocket(false), TrackExpansion.Models.T55.Sprocket(true), TrackExpansion.Models.T55.Sprocket(true) },
+                 WheelTread, 2048, new Vector3(0.8f, 0.35f, 1f), 0.40f, 14, T55SprocketWear, T55SprocketGrime);
+        if (which is "t55idler")
+            Part(o, "t55-idler", "T-55 idler", new[] { TrackExpansion.Models.T55Idler.Idler(false), TrackExpansion.Models.T55Idler.Idler(true), TrackExpansion.Models.T55Idler.Idler(true) },
+                 WheelTread, 2048, new Vector3(0.8f, 0.35f, 1f), 0.40f, 10, T55IdlerWear, T55IdlerGrime);
+        if (which is "t64sprocket")
+            Part(o, "t64-sprocket", "T-64 drive sprocket", new[] { TrackExpansion.Models.T64.CastSprocket(false), TrackExpansion.Models.T64.CastSprocket(true), TrackExpansion.Models.T64.CastSprocket(true) },
+                 WheelTread, 2048, new Vector3(0.8f, 0.35f, 1f), 0.40f, 12, T64SprocketWear, T64SprocketGrime);
+        if (which is "type90sprocket")
+            Part(o, "type90-sprocket", "Type 90 drive sprocket", new[] { TrackExpansion.Models.Type90.Sprocket(false), TrackExpansion.Models.Type90.Sprocket(true), TrackExpansion.Models.Type90.Sprocket(true) },
+                 WheelTread, 2048, new Vector3(0.8f, 0.35f, 1f), 0.40f, 13, Type90SprocketWear, Type90SprocketGrime);
+        if (which is "leopard2sprocket")
+            Part(o, "leopard2-sprocket", "Leopard 2 drive sprocket", new[] { TrackExpansion.Models.Leopard2.Sprocket(false), TrackExpansion.Models.Leopard2.Sprocket(true), TrackExpansion.Models.Leopard2.Sprocket(true) },
+                 WheelTread, 2048, new Vector3(0.8f, 0.35f, 1f), 0.40f, 11, Leopard2SprocketWear, Leopard2SprocketGrime);
+        if (which is "t72sprocket")
+            Part(o, "t72-sprocket", "T-72 drive sprocket", new[] { TrackExpansion.Models.T72.Sprocket(false), TrackExpansion.Models.T72.Sprocket(true), TrackExpansion.Models.T72.Sprocket(true) },
+                 WheelTread, 2048, new Vector3(0.8f, 0.35f, 1f), 0.40f, 14, T72SprocketWear, T72SprocketGrime);
         if (which is "vanillacomet")
             Part(o, "vanilla-comet", "Comet sprocket", new[] { TrackExpansion.Models.Vanilla.Comet(160, false), TrackExpansion.Models.Vanilla.Comet(80, true), TrackExpansion.Models.Vanilla.Comet(40, true) },
                  WheelTread, 2048, new Vector3(0.8f, 0.35f, 1f), 0.60f, 20, CometWear, CometGrime);

@@ -119,7 +119,7 @@ namespace TrackExpansion.Models
 
         /// <summary>A pressed profile through `corners`, each inside corner rounded with an arc of its radius in `radii`
         /// (0 keeps it sharp), tangent to both sides; `n` points per arc.</summary>
-        private static List<Vector2> Rounded(IList<Vector2> corners, IList<float> radii, int n)
+        internal static List<Vector2> Rounded(IList<Vector2> corners, IList<float> radii, int n)
         {
             var o = new List<Vector2> { corners[0] };
             for (int i = 1; i < corners.Count - 1; i++)

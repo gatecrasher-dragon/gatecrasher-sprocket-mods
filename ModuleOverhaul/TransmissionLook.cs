@@ -32,13 +32,51 @@ namespace ModuleOverhaul
         {
             public TransmissionBlock Block;
             public TransmissionBlockModel Tbm;
-            public readonly Dictionary<IntPtr, Mesh> Meshes = new();
+            public Shared Uses;       // the built model this transmission shows
             public readonly Dictionary<IntPtr, Bounds> Vanilla = new();
             public int Sig;
+            public float[] SigVals;   // the measured sizes and placements, compared with a tolerance (float noise away from the origin)
             public bool Dirty = true, Failed;
             public int Tries;
             public Transform Pivot;   // inline case: the gear editor's gears hang under it
             public readonly List<(int Which, Vector3 Pos, Vector3 Facing)> Ports = new();   // 0 input, 1 left, 2 right
+        }
+
+        /// <summary>One built model, a mesh per piece (the sorted shrouds, the input, the sorted outputs), shared by every
+        /// transmission of the same design: only the first one of a design pays for the build.</summary>
+        private sealed class Shared
+        {
+            public int Key;
+            public float[] Vals;
+            public Mesh[] Meshes;
+            public readonly List<(int Which, Vector3 Pos, Vector3 Facing)> Ports = new();
+            public int Users, Written;
+        }
+
+        private static readonly List<Shared> shared = new();
+
+        private static void Show(Seg s, Mesh um, VehicleMaterial material)
+        {
+            s.Model.SetMesh(new Il2CppReferenceArray<Mesh>(new[] { um }));
+            s.Model.SetShadowProxy(um);
+            s.Model.SetInteractionMesh(um);
+            if (material != null) s.Model.SetMaterial(material);
+        }
+
+        private static Shared FindShared(int key, List<float> vals, int pieces)
+        {
+            foreach (var s in shared) if (s.Key == key && s.Meshes.Length == pieces && Near(vals, s.Vals)) return s;
+            return null;
+        }
+
+        /// <summary>Drops a transmission's hold on its model; the last one out destroys the meshes.</summary>
+        private static void Release(Entry en)
+        {
+            var s = en.Uses;
+            en.Uses = null;
+            if (s == null || --s.Users > 0) return;
+            foreach (var m in s.Meshes) if (m != null) UnityEngine.Object.Destroy(m);
+            shared.Remove(s);
         }
 
         private static readonly Dictionary<IntPtr, Entry> entries = new();
@@ -328,10 +366,15 @@ namespace ModuleOverhaul
             catch (Exception e) { if (!gearsLogged) { gearsLogged = true; Plugin.Logger.LogError($"Transmission gears failed: {e.Message}"); } }
         }
         private static int Hash(int h, float v) => unchecked(h * 31 + (int)Mathf.Round(v * 20000f));
-        private static int Hash(int h, Aff m)
+        private static void Add(List<float> l, Aff m) { l.Add(m.a); l.Add(m.b); l.Add(m.c); l.Add(m.d); l.Add(m.e); l.Add(m.f); l.Add(m.g); l.Add(m.h); l.Add(m.i); l.Add(m.x); l.Add(m.y); l.Add(m.z); }
+
+        /// <summary>The same measurements within 1 mm (0.001 on the rotation terms): a moving vehicle far from the origin
+        /// reads its pieces a little differently every time, and that must not rebuild the model.</summary>
+        private static bool Near(List<float> a, float[] b)
         {
-            h = Hash(h, m.a); h = Hash(h, m.b); h = Hash(h, m.c); h = Hash(h, m.d); h = Hash(h, m.e); h = Hash(h, m.f);
-            h = Hash(h, m.g); h = Hash(h, m.h); h = Hash(h, m.i); h = Hash(h, m.x); h = Hash(h, m.y); return Hash(h, m.z);
+            if (b == null || a.Count != b.Length) return false;
+            for (int k = 0; k < b.Length; k++) if (MathF.Abs(a[k] - b[k]) > 1e-3f) return false;
+            return true;
         }
 
         private static float Ax(Vector3 v, int axis) => axis == 0 ? v.x : axis == 1 ? v.y : v.z;
@@ -394,10 +437,12 @@ namespace ModuleOverhaul
 
             var baked = Look(kind);
             var atlas = baked?.Maps.UV;
-            int sig = Hash(Hash(Hash(Hash(Hash(Hash(Hash(17, n), (int)kind), atlas != null ? 1 : 0), floor), kc), cLat), dir);
-            for (int k = 0; k < n; k++) { sig = Hash(Hash(sig, slabLo[k]), slabHi[k]); sig = Hash(sig, shrouds[k].W); sig = unchecked(sig * 31 + shrouds[k].Id.GetHashCode()); }
-            sig = Hash(sig, input.W); sig = unchecked(sig * 31 + input.Id.GetHashCode());
-            foreach (var o in outputs) { sig = Hash(sig, o.W); sig = unchecked(sig * 31 + o.Id.GetHashCode()); }
+            int sig = Hash(Hash(Hash(Hash(Hash(17, n), (int)kind), atlas != null ? 1 : 0), dir), outputs.Count);
+            int key = sig;   // the design, without this transmission's own pieces
+            var vals = new List<float> { floor, kc, cLat };
+            for (int k = 0; k < n; k++) { vals.Add(slabLo[k]); vals.Add(slabHi[k]); Add(vals, shrouds[k].W); sig = unchecked(sig * 31 + shrouds[k].Id.GetHashCode()); }
+            Add(vals, input.W); sig = unchecked(sig * 31 + input.Id.GetHashCode());
+            foreach (var o in outputs) { Add(vals, o.W); sig = unchecked(sig * 31 + o.Id.GetHashCode()); }
             if (!assembled.TryGetValue((kind, n), out var mesh)) assembled[(kind, n)] = mesh = Build(kind, n);
             // Where our flanges are, in our model: the driveshaft ports are put on them.
             if (!flanges.TryGetValue((kind, n), out var fl)) flanges[(kind, n)] = fl = Flanges(kind, mesh);
@@ -411,14 +456,38 @@ namespace ModuleOverhaul
             float sectionsMid = Models.GearboxInlineModel.InputLength + n * L * 0.5f;
             Gears(en, inline, toBlock, new Vector3(vmid, floor, cLat), new Vector3(vmid, floor + 0.05f * kc, rigid.oz + rigid.sz * sectionsMid),
                   L * kc / Mathf.Max(1e-5f, (vn - v0) / n));
-            if (sig == en.Sig) return true;
+            if (sig == en.Sig && Near(vals, en.SigVals)) return true;
+
+            outputs.Sort((p, q) => Ax(p.Lo + p.Hi, axis).CompareTo(Ax(q.Lo + q.Hi, axis)));
+            var all = new List<Seg>(shrouds) { input };
+            all.AddRange(outputs);
+
+            VehicleMaterial material = null;
+            if (baked != null && !materials.TryGetValue(kind, out material))
+            {
+                var mat = BakedLook.Unpainted(Key(kind), baked);
+                if (mat != null) materials[kind] = material = new VehicleMaterial(mat);
+            }
+
+            // Another transmission of this design already built it: show the same meshes.
+            var hit = FindShared(key, vals, all.Count);
+            if (hit != null)
+            {
+                if (hit != en.Uses) { hit.Users++; Release(en); en.Uses = hit; }
+                for (int k = 0; k < all.Count; k++) Show(all[k], hit.Meshes[k], material);
+                en.Ports.Clear();
+                en.Ports.AddRange(hit.Ports);
+                ApplyPorts(en);
+                en.Sig = sig;
+                en.SigVals = vals.ToArray();
+                return true;
+            }
 
             var kit = Kit(kind);
             var kitStart = new Dictionary<int, int>();
             foreach (var mk in kit.Marks) kitStart[mk.Kind] = mk.V;
 
 
-            outputs.Sort((p, q) => Ax(p.Lo + p.Hi, axis).CompareTo(Ax(q.Lo + q.Hi, axis)));
             float j0 = lon ? 0f : -n * L * 0.5f, jn = j0 + n * L;
             int section = 0;
             var used = new HashSet<Seg>();
@@ -506,24 +575,15 @@ namespace ModuleOverhaul
             }
             ApplyPorts(en);
 
-            VehicleMaterial material = null;
-            if (baked != null && !materials.TryGetValue(kind, out material))
-            {
-                var mat = BakedLook.Unpainted(Key(kind), baked);
-                if (mat != null) materials[kind] = material = new VehicleMaterial(mat);
-            }
-            var all = new List<Seg>(shrouds) { input };
-            all.AddRange(outputs);
+            // A new model of this design, kept for every later transmission like it. Never written over in place:
+            // others may be showing the old one.
+            var made = new Shared { Key = key, Vals = vals.ToArray(), Meshes = new Mesh[all.Count], Users = 1 };
+            made.Ports.AddRange(en.Ports);
             int written = 0;
-            foreach (var s in all)
+            for (int k = 0; k < all.Count; k++)
             {
-                if (!en.Meshes.TryGetValue(s.Id, out var um) || um == null)
-                {
-                    um = new Mesh { name = MeshName, hideFlags = HideFlags.DontUnloadUnusedAsset };
-                    um.MarkDynamic();
-                    en.Meshes[s.Id] = um;
-                }
-                um.Clear();
+                var s = all[k];
+                var um = new Mesh { name = MeshName, hideFlags = HideFlags.DontUnloadUnusedAsset };
                 um.indexFormat = IndexFormat.UInt32;
                 um.vertices = new Il2CppStructArray<Vector3>(s.V.ToArray());
                 um.normals = new Il2CppStructArray<Vector3>(s.N.ToArray());
@@ -531,13 +591,16 @@ namespace ModuleOverhaul
                 um.SetTriangles(new Il2CppStructArray<int>(s.T.ToArray()), 0);
                 um.RecalculateBounds();
                 if (s.V.Count > 0) try { um.RecalculateTangents(); } catch { }
-                s.Model.SetMesh(new Il2CppReferenceArray<Mesh>(new[] { um }));
-                s.Model.SetShadowProxy(um);
-                s.Model.SetInteractionMesh(um);
-                if (material != null) s.Model.SetMaterial(material);
+                made.Meshes[k] = um;
+                Show(s, um, material);
                 written += s.V.Count;
             }
+            made.Written = written;
+            Release(en);
+            en.Uses = made;
+            shared.Add(made);
             en.Sig = sig;
+            en.SigVals = vals.ToArray();
             if (!logged)
             {
                 logged = true;
@@ -588,7 +651,7 @@ namespace ModuleOverhaul
             if (dead == null) return;
             foreach (var k in dead)
             {
-                foreach (var m in entries[k].Meshes.Values) if (m != null) UnityEngine.Object.Destroy(m);
+                Release(entries[k]);
                 entries.Remove(k);
             }
         }

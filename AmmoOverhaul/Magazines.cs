@@ -10,6 +10,8 @@ namespace AmmoOverhaul
         Box = 0,
         Tray = 1,
         Drum = 2,
+        /// <summary>Ammo box: rounds lie across the box (x), folded in layers; a belt leaves its front (+z) to the gun (AmmoBelts).</summary>
+        Belt = 3,
     }
 
     /// <summary>
@@ -32,7 +34,7 @@ namespace AmmoOverhaul
     /// </summary>
     internal static class Magazines
     {
-        public static readonly string[] StyleLabels = { "Box", "Shell tray", "Drum" };
+        public static readonly string[] StyleLabels = { "Box", "Shell tray", "Drum", "Ammo box" };
 
         // Clay model reference round: 42 mm wide, 290 mm long. Detail sizes scale with the round.
         private const float ClayDia = 0.042f, ClayLen = 0.29f;
@@ -41,7 +43,7 @@ namespace AmmoOverhaul
         /// <summary>Shoulder diameter over base diameter of a necked case body (the taper that bends the stack).</summary>
         private const float ShoulderOverBase = 0.90f;
 
-        internal static MagazineStyle StyleOf(ShellSlotBlueprint slot) => (MagazineStyle)Math.Clamp(RodData.Magazine(slot), 0, 2);
+        internal static MagazineStyle StyleOf(ShellSlotBlueprint slot) => (MagazineStyle)Math.Clamp(RodData.Magazine(slot), 0, 3);
 
         internal static bool IsMagazine(AmmoRack rack) => RackKinds.Of(rack) == RackKind.Magazine;
 
@@ -57,6 +59,8 @@ namespace AmmoOverhaul
             /// <summary>Per round, in firing order (first fired first): stack position s and across offset x, or drum ring position.</summary>
             public readonly List<(float x, float s)> Slots = new();
             public float BodyMassKg;
+            /// <summary>Length of the case body from the rear: a necked case narrows past it. The whole round for a straight case.</summary>
+            public float BodyLen;
 
             public string Key => $"{Style}:{(Curved ? 1 : 0)}:{Columns}:{Rows}:{Capacity}:{RoundDia:0.0000}:{RoundLen:0.0000}:{Size.x:0.0000}:{Size.y:0.0000}:{Size.z:0.0000}";
 
@@ -85,6 +89,7 @@ namespace AmmoOverhaul
             l.K = k; l.KL = kl;
             float T = 0.003f * Math.Clamp(k, 0.5f, 1.5f);
             l.Curved = false; // curved magazines are dropped: a necked round stacks straight like any other
+            l.BodyLen = necked ? Math.Min(l.RoundLen, NeckedCase.Lengths(calibreMm, caseMm).body / 1000f) : l.RoundLen;
             float wedge = 0f;
             if (l.Curved)
             {
@@ -133,6 +138,28 @@ namespace AmmoOverhaul
                     l.Size = new Vector3(2f * bx, l.SB + ends, l.RoundLen + 0.008f * k);
                     for (int i = 0; i < l.Rows; i++) l.Slots.Add((0f, rd / 2f + i * pitch));
                     l.BodyMassKg = 0f; // a tray is massless: only its rounds weigh
+                    break;
+                }
+                case MagazineStyle.Belt:
+                {
+                    // Rounds across the box (x), side by side along z at the belt's pitch, in layers up the height.
+                    float pitch = AmmoOverhaul.Belts.BeltPath.Pitch(rd), wall = T + 0.003f * k;
+                    l.Columns = Math.Max(1, (int)MathF.Round((wanted.z - 2f * wall) / pitch));
+                    float fixedH = TopAbove(k, T) + T + 0.002f * k;
+                    l.Rows = Math.Max(1, (int)MathF.Round((wanted.y - fixedH) / rd));
+                    if (l.Rows * l.Columns < MinRounds) l.Columns = MinRounds;
+                    l.Capacity = l.Rows * l.Columns;
+                    l.Pitch = pitch;
+                    l.Size = new Vector3(l.RoundLen + 2f * (0.004f * k + T), fixedH + l.Rows * rd, l.Columns * pitch + 2f * wall);
+                    // From the top layer down; each layer runs back the other way, as a folded belt lies. Slot x: place along z.
+                    for (int r = 0; r < l.Rows; r++)
+                        for (int c = 0; c < l.Columns; c++)
+                        {
+                            int col = r % 2 == 0 ? l.Columns - 1 - c : c; // the top layer ends at the front, where the belt leaves
+                            l.Slots.Add(((col - (l.Columns - 1) / 2f) * pitch, rd / 2f + r * rd));
+                        }
+                    float area = 2f * l.Size.y * l.Size.z + 2f * l.Size.y * l.Size.x + 2f * l.Size.x * l.Size.z;
+                    l.BodyMassKg = area * T * SheetSteelDensity * 1.3f;
                     break;
                 }
                 default:
@@ -395,7 +422,14 @@ namespace AmmoOverhaul
                 // long the round: with the nose at the pivot, the pivot goes the round's own length ahead of it.
                 float len = Math.Abs(e.localScale.z);
                 if (len < 0.2f * l.RoundLen || len > 3f * l.RoundLen) len = l.RoundLen;
-                if (l.Style == MagazineStyle.Drum)
+                if (l.Style == MagazineStyle.Belt)
+                {
+                    float yTop = l.Size.y - TopAbove(l.K, 0.003f * Math.Clamp(l.K, 0.5f, 1.5f));
+                    // Nose toward +x; the element's pivot is its -z end (the rim when its nose is its +z end).
+                    p = new Vector3(-l.RoundLen / 2f + (nose > 0 ? 0f : len), yTop - s, x);
+                    phi = 0f;
+                }
+                else if (l.Style == MagazineStyle.Drum)
                 {
                     p = new Vector3(x, l.Size.y / 2f + s, nose > 0 ? -l.RoundLen / 2f : l.RoundLen / 2f - len);
                     phi = 0f;
@@ -407,10 +441,11 @@ namespace AmmoOverhaul
                     p = ToModel(l, m, nose);
                 }
                 e.localPosition = p + offsets[c] - rootPos;
-                e.localRotation = Quaternion.AngleAxis(-phi * Mathf.Rad2Deg * nose, Vector3.right) * baseRot;
+                e.localRotation = l.Style == MagazineStyle.Belt ? Quaternion.AngleAxis(90f * nose, Vector3.up) * baseRot : Quaternion.AngleAxis(-phi * Mathf.Rad2Deg * nose, Vector3.right) * baseRot;
             }
             try { array.SetVisualizationCount(Math.Min(total, Math.Max(0, (int)model.DisplayCap == 0 ? total : model.DisplayCap))); } catch { }
             RackLod.ApplyClosed(rack, model);
+            try { if (l.Style == MagazineStyle.Belt && copies == 1 && RackKinds.Of(rack) == RackKind.Magazine) AmmoBelts.Register(rack, l, nose, baseRot, parent != null ? parent : model.transform, model); else AmmoBelts.Remove(rack); } catch (Exception ex) { Plugin.Verb($"Belt setup failed: {ex.Message}"); }
 
             // Bodies: one object per copy, sharing the mesh, in the vehicle's structure material.
             var materials = MagazineArt.MaterialsFor(l.Style);
@@ -534,18 +569,20 @@ namespace AmmoOverhaul
             {
                 case MagazineStyle.Box: g.Box(); break;
                 case MagazineStyle.Tray: g.Tray(); break;
+                case MagazineStyle.Belt: g.AmmoBox(); break;
                 default: g.Drum(); break;
             }
             // Magazine frame to model frame; the drum is already built in model axes around its centre.
             var verts = new List<Vector3>(g.V.Count);
             foreach (var v in g.V)
             {
-                if (l.Style == MagazineStyle.Drum)
+                if (l.Style == MagazineStyle.Belt) verts.Add(v);
+                else if (l.Style == MagazineStyle.Drum)
                     verts.Add(new Vector3(v.x, v.y + l.Size.y / 2f, nose * (v.z - (l.RoundLen / 2f))));
                 else
                     verts.Add(ToModel(l, v, nose));
             }
-            var mesh = BuildMesh(verts, g.T, Math.Clamp(l.K, 0.5f, 1.6f), out int strips, l.Style == MagazineStyle.Drum ? DrumSmoothDeg : 0f);
+            var mesh = BuildMesh(verts, g.T, Math.Clamp(l.K, 0.5f, 1.6f), out int strips, l.Style == MagazineStyle.Drum ? DrumSmoothDeg : l.Style == MagazineStyle.Belt ? 30f : 0f);
             mesh.name = "AmmoOverhaul magazine " + key;
             mesh.hideFlags = HideFlags.DontUnloadUnusedAsset;
             if (meshes.Count > 64) meshes.Clear();
@@ -834,6 +871,154 @@ namespace AmmoOverhaul
                         Tri(rings[i][k], rings[i][n], rings[i + 1][n]);
                         Tri(rings[i][k], rings[i + 1][n], rings[i + 1][k]);
                     }
+            }
+
+            /// <summary>
+            /// Ammo box, in the model frame (rounds along x, y up from the bottom, centred in x and z): the drum's parts
+            /// on a rectangular body. Lidded, with a rim and hinges; a folding handle in a pocket on each long face; diagonal pressed lines in all four side panels;
+            /// the belt leaves forward (+z) through a mouth under the lid's hood. Prerender\AmmoBoxPreview.cs draws a copy.
+            /// </summary>
+            public void AmmoBox()
+            {
+                float k = l.K, t = 0.003f * Math.Clamp(k, 0.5f, 1.5f), hx = l.Size.x / 2f, hz = l.Size.z / 2f, h = l.Size.y, rd = l.RoundDia;
+                Func<Vector3, Vector3> id = v => v;
+                Vector3 X = Vector3.right, Y = Vector3.up, Z = Vector3.forward;
+
+                // Shell: the floor here; the four walls come below, two of them with a handle pocket.
+                float mouth = MathF.Max(2f * t, h - 1.6f * rd), chute = 0.35f * rd;
+                Box(new Vector3(-hx, 0f, -hz), new Vector3(hx, t, hz), id);
+        
+                // Lid with a rim down the back and the ends (the drum's end rims), carried forward as a hood over the mouth.
+                float lip = 0.003f * k, skirt = MathF.Min(0.012f * k, 0.25f * h);
+                Box(new Vector3(-hx - lip, h - t, -hz - lip), new Vector3(hx + lip, h, hz + chute), id);
+                Box(new Vector3(-hx - lip, h - skirt, -hz - lip), new Vector3(hx + lip, h - t, -hz), id);
+                foreach (float sx in new[] { -1f, 1f })
+                    Box(new Vector3(sx > 0 ? hx : -hx - lip, h - skirt, -hz), new Vector3(sx > 0 ? hx + lip : -hx, h - t, hz + chute), id);
+        
+                // Feed mouth (the drum's throat): a lip under the belt and a cheek at each end of the rounds.
+                Box(new Vector3(-hx, mouth - t, hz), new Vector3(hx, mouth, hz + chute), id);
+                foreach (float sx in new[] { -1f, 1f })
+                    Box(new Vector3(sx > 0 ? hx - t : -hx, mouth, hz), new Vector3(sx > 0 ? hx : -hx + t, h - t, hz + chute), id);
+        
+                // Stampings: one diagonal pressed line in each half of all four side panels, leaning one way on one half of a panel and the
+                // other way on the other half (mirrored across the handle, or across the middle of a panel without one).
+                float margin = 0.009f * k;
+                void Line(Vector3 a, Vector3 b, Vector3 n)
+                {
+                    float hw = 0.007f * k, hgt = 0.003f * k, ramp = 0.014f * k, len = Vector3.Distance(a, b);
+                    if (len < 2f * ramp + 0.004f * k) return;
+                    Vector3 axis = (b - a) / len, side = Vector3.Cross(n, axis);
+                    float[] ss = { 0f, ramp / 3f, 2f * ramp / 3f, ramp, len - ramp, len - 2f * ramp / 3f, len - ramp / 3f, len };
+                    const int across = 6;
+                    Vector3[] prev = null;
+                    foreach (float s in ss)
+                    {
+                        float x = Math.Clamp(MathF.Min(s, len - s) / ramp, 0f, 1f), e = x * x * (3f - 2f * x);
+                        var ring = new Vector3[across + 1];
+                        for (int j = 0; j <= across; j++)
+                        {
+                            float ang = MathF.PI * j / across;
+                            ring[j] = a + axis * s - side * (hw * MathF.Cos(ang)) + n * (hgt * e * MathF.Sin(ang));
+                        }
+                        if (prev != null)
+                            for (int j = 0; j < across; j++) Quad(prev[j], prev[j + 1], ring[j + 1], ring[j]);
+                        prev = ring;
+                    }
+                }
+                // One line corner to corner across a stretch of a panel (u0 to u1 along u, on the surface through at); lean: +1 rises toward +u.
+                void Fields(Vector3 at, Vector3 u, Vector3 n, float u0, float u1, float y0, float y1, float lean)
+                {
+                    float lo = y0 + margin, hi = y1 - margin, hw = 0.007f * k;
+                    if (hi - lo < 0.02f * k || u1 - u0 < 0.02f * k) return;
+                    Vector3 a = at + Y * lo + u * (lean > 0 ? u0 : u1), b = at + Y * hi + u * (lean > 0 ? u1 : u0);
+                    Vector3 dir = (b - a) / Vector3.Distance(a, b);
+                    Line(a + dir * hw, b - dir * hw, n);
+                }
+        
+                // A wall (outward normal n, u along it, outer surface at half from the centre) from y0 to y1, with fields up
+                // to yField. With a handle: a rectangular pocket let into the wall, and in it a handle that hangs from two
+                // pivot lugs and lies flat, below the wall's surface.
+                const float PocketW = 0.10f, PocketMin = 0.028f;
+                bool Fits(float halfW, float y0, float yField) => yField - y0 - 2f * margin >= PocketMin * k && 2f * halfW >= (PocketW + 0.03f) * k;
+                void Wall(Vector3 n, Vector3 u, float half, float halfW, float y0, float y1, float yField, bool handle)
+                {
+                    Vector3 P(float a, float y, float d) => n * (half - d) + u * a + Y * y;
+                    if (!handle)
+                    {
+                        foreach (float d in new[] { 0f, t }) Quad(P(-halfW, y0, d), P(halfW, y0, d), P(halfW, y1, d), P(-halfW, y1, d));
+                        Quad(P(-halfW, y1, 0f), P(halfW, y1, 0f), P(halfW, y1, t), P(-halfW, y1, t));
+                        Fields(n * half, u, n, -halfW + margin, -margin / 2f, y0, yField, 1f);
+                Fields(n * half, u, n, margin / 2f, halfW - margin, y0, yField, -1f);
+                        return;
+                    }
+                    float pw = PocketW * k, ph = MathF.Min(0.04f * k, yField - y0 - 2f * margin), pd = 0.010f * k;
+                    float a0 = -pw / 2f, a1 = pw / 2f, b0 = (y0 + yField) / 2f - ph / 2f, b1 = b0 + ph;
+                    float[] us = { -halfW, a0, a1, halfW }, ys = { y0, b0, b1, y1 };
+                    for (int i = 0; i < 3; i++)
+                        for (int j = 0; j < 3; j++)
+                        {
+                            if (i == 1 && j == 1) continue;
+                            foreach (float d in new[] { 0f, t }) Quad(P(us[i], ys[j], d), P(us[i + 1], ys[j], d), P(us[i + 1], ys[j + 1], d), P(us[i], ys[j + 1], d));
+                        }
+                    Quad(P(-halfW, y1, 0f), P(halfW, y1, 0f), P(halfW, y1, t), P(-halfW, y1, t));
+                    Quad(P(a0, b0, pd), P(a1, b0, pd), P(a1, b1, pd), P(a0, b1, pd));
+                    Quad(P(a0, b0, 0f), P(a1, b0, 0f), P(a1, b0, pd), P(a0, b0, pd));
+                    Quad(P(a0, b1, 0f), P(a1, b1, 0f), P(a1, b1, pd), P(a0, b1, pd));
+                    Quad(P(a0, b0, 0f), P(a0, b1, 0f), P(a0, b1, pd), P(a0, b0, pd));
+                    Quad(P(a1, b0, 0f), P(a1, b1, 0f), P(a1, b1, pd), P(a1, b0, pd));
+        
+                    float r = 0.0035f * k, w = pw / 2f - 0.012f * k, yt = b1 - 0.008f * k, yb = b0 + 0.007f * k, rc = MathF.Min(0.008f * k, (yt - yb) * 0.6f), dc = pd - r - 0.0005f * k;
+                    var path = new List<Vector3> { P(-w, yt, dc) };
+                    for (int i = 0; i <= 6; i++) { float a = i / 6f * MathF.PI / 2f; path.Add(P(-w + rc * (1f - MathF.Cos(a)), yb + rc * (1f - MathF.Sin(a)), dc)); }
+                    for (int i = 0; i <= 6; i++) { float a = i / 6f * MathF.PI / 2f; path.Add(P(w - rc * (1f - MathF.Sin(a)), yb + rc * (1f - MathF.Cos(a)), dc)); }
+                    path.Add(P(w, yt, dc));
+                    const int sides = 16;
+                    Vector3[] prev = null;
+                    for (int i = 0; i < path.Count; i++)
+                    {
+                        var tan = (path[Math.Min(i + 1, path.Count - 1)] - path[Math.Max(i - 1, 0)]).normalized;
+                        var side = (Vector3.Cross(tan, n)).normalized;
+                        var ring = new Vector3[sides];
+                        for (int s = 0; s < sides; s++) { float a = s * MathF.Tau / sides; ring[s] = path[i] + (n * MathF.Cos(a) + side * MathF.Sin(a)) * r; }
+                        if (prev != null)
+                            for (int s = 0; s < sides; s++) { int s1 = (s + 1) % sides; Quad(prev[s], prev[s1], ring[s1], ring[s]); }
+                        prev = ring;
+                    }
+                    foreach (float sg in new[] { -1f, 1f })
+                    {
+                        float l0 = sg * w - 0.006f * k, l1 = sg * w + 0.006f * k, m0 = yt - 0.004f * k, m1 = yt + 0.005f * k, d0 = pd - 2f * r - 0.002f * k;
+                        Quad(P(l0, m0, d0), P(l1, m0, d0), P(l1, m1, d0), P(l0, m1, d0));
+                        Quad(P(l0, m0, d0), P(l1, m0, d0), P(l1, m0, pd), P(l0, m0, pd));
+                        Quad(P(l0, m1, d0), P(l1, m1, d0), P(l1, m1, pd), P(l0, m1, pd));
+                        Quad(P(l0, m0, d0), P(l0, m1, d0), P(l0, m1, pd), P(l0, m0, pd));
+                        Quad(P(l1, m0, d0), P(l1, m1, d0), P(l1, m1, pd), P(l1, m0, pd));
+                    }
+                    Fields(n * half, u, n, -halfW + margin, a0 - margin, y0, yField, 1f);
+                    Fields(n * half, u, n, a1 + margin, halfW - margin, y0, yField, -1f);
+                }
+                // The handles go on the two long faces; on the other pair where the long ones have no room for the pocket.
+                float fieldTop = h - skirt, backTop = fieldTop - 0.008f * k;
+                bool fitEnds = Fits(hz, t, fieldTop), fitLong = Fits(hx - t, t, mouth - t) && Fits(hx - t, t, backTop);
+                bool onFrontBack = fitLong && (hx > hz || !fitEnds), onEnds = !onFrontBack && fitEnds;
+                Wall(-X, Z, hx, hz, t, h - t, fieldTop, onEnds);
+                Wall(X, Z, hx, hz, t, h - t, fieldTop, onEnds);
+                Wall(-Z, X, hz, hx - t, t, h - t, backTop, onFrontBack);
+                Wall(Z, X, hz, hx - t, t, mouth, mouth - t, onFrontBack);
+        
+                // Lid hinges on the far side from the mouth: a leaf on the body, a leaf on the lid's rim, knuckles between.
+                void Hinge(float xc)
+                {
+                    float r = 0.004f * k, len = 0.05f * k, y = h - skirt, z = -hz - lip - r * 0.6f;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float x0 = xc - len / 2f + i * len / 3f + 0.0006f * k, x1 = xc - len / 2f + (i + 1) * len / 3f - 0.0006f * k;
+                        Lathe(new[] { (x0, 0f), (x0, r), (x1, r), (x1, 0f) }, 16, p => new Vector3(p.z, y + p.y, z + p.x));
+                    }
+                    Lathe(new[] { (xc - len / 2f - 0.002f * k, 0f), (xc - len / 2f - 0.002f * k, 0.0018f * k), (xc + len / 2f + 0.002f * k, 0.0018f * k), (xc + len / 2f + 0.002f * k, 0f) }, 10, p => new Vector3(p.z, y + p.y, z + p.x));
+                    Box(new Vector3(xc - len / 2f, y - 0.012f * k, -hz - 0.0015f * k), new Vector3(xc + len / 2f, y, -hz), id);
+                    Box(new Vector3(xc - len / 2f, y, -hz - lip - 0.0015f * k), new Vector3(xc + len / 2f, h - t, -hz - lip), id);
+                }
+                if (hx > 0.09f * k) { Hinge(-0.55f * hx); Hinge(0.55f * hx); } else Hinge(0f);
             }
 
             private static Vector3 Rz(Vector3 p, float a) => new(p.x * MathF.Cos(a) - p.y * MathF.Sin(a), p.x * MathF.Sin(a) + p.y * MathF.Cos(a), p.z);
